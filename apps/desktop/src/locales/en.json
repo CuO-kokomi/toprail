@@ -1,0 +1,36 @@
+{
+  "app": {
+    "name": "Toprail",
+    "tagline": "Cross-platform command rail for AI coding agents"
+  },
+  "hud": {
+    "idle": "All agents idle",
+    "active_sessions": "{{count}} active",
+    "pending_approvals": "{{count}} awaiting approval",
+    "expand_hint": "Hover or click to expand"
+  },
+  "agents": {
+    "claude_code": "Claude Code",
+    "codex": "Codex CLI",
+    "opencode": "OpenCode",
+    "gemini_cli": "Gemini CLI",
+    "antigravity": "Antigravity"
+  },
+  "widgets": {
+    "agent_status": "Agents",
+    "usage_cost": "Usage & Cost",
+    "session_history": "Sessions",
+    "git_status": "Git",
+    "system_stats": "System",
+    "port_monitor": "Ports",
+    "docker": "Docker",
+    "focus_timer": "Focus Timer",
+    "clipboard": "Clipboard",
+    "translator": "Translator",
+    "quick_launch": "Quick Launch"
+  },
+  "overlay": {
+    "title": "Toprail Palette",
+    "close": "Close"
+  }
+}

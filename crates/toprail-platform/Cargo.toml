@@ -1,0 +1,18 @@
+[package]
+name = "toprail-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Cross-platform OS abstractions for Toprail (Dynamic Island windowing, click-through, clipboard concealment guards, keyring, terminal focus, launchers)."
+
+[dependencies]
+keyring.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toprail-core.workspace = true
+tracing.workspace = true
+which.workspace = true

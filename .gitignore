@@ -1,0 +1,39 @@
+# Rust / Cargo
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
+
+# Node / Frontend
+node_modules/
+**/node_modules/
+apps/desktop/dist/
+apps/desktop/.vite/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# Tauri generated artifacts
+crates/toprail-tauri/gen/
+crates/toprail-tauri/target/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Runtime & Local Secrets (NEVER commit)
+runtime.json
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+*.db
+*.db-shm
+*.db-wal

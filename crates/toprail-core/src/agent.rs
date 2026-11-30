@@ -1,0 +1,399 @@
+use std::fmt;
+use std::path::PathBuf;
+use std::str::FromStr;
+
+use async_trait::async_trait;
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::approval::{ApprovalRequest, QuestionRequest};
+use crate::error::CoreError;
+use crate::history::{ResumeOptions, SessionHistoryEntry, SpawnSpec};
+use crate::usage::{AgentUsageSnapshot, TokenTotals};
+
+/// Agent-neutral identifier serialized as a canonical `snake_case` string.
+///
+/// Primary v0.1 adapters (`ClaudeCode`, `Codex`, `OpenCode`, `GeminiCli`, `Antigravity`)
+/// are equal first-class citizens alongside future built-ins and `Custom(String)`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AgentId {
+    ClaudeCode,
+    Codex,
+    OpenCode,
+    GeminiCli,
+    Antigravity,
+    Cursor,
+    CopilotCli,
+    Cline,
+    RooCode,
+    Aider,
+    Custom(String),
+}
+
+impl AgentId {
+    pub const PRIMARY_V01: [AgentId; 5] = [
+        AgentId::ClaudeCode,
+        AgentId::Codex,
+        AgentId::OpenCode,
+        AgentId::GeminiCli,
+        AgentId::Antigravity,
+    ];
+
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::ClaudeCode => "claude_code",
+            Self::Codex => "codex",
+            Self::OpenCode => "opencode",
+            Self::GeminiCli => "gemini_cli",
+            Self::Antigravity => "antigravity",
+            Self::Cursor => "cursor",
+            Self::CopilotCli => "copilot_cli",
+            Self::Cline => "cline",
+            Self::RooCode => "roo_code",
+            Self::Aider => "aider",
+            Self::Custom(id) => id.as_str(),
+        }
+    }
+}
+
+impl fmt::Display for AgentId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for AgentId {
+    type Err = std::convert::Infallible;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let normalized = s.trim().to_ascii_lowercase().replace('-', "_");
+        let id = match normalized.as_str() {
+            "claude" | "claude_code" | "claudecode" => Self::ClaudeCode,
+            "codex" | "openai_codex" | "codex_cli" => Self::Codex,
+            "opencode" | "open_code" => Self::OpenCode,
+            "gemini" | "gemini_cli" | "geminicli" => Self::GeminiCli,
+            "antigravity" | "agy" => Self::Antigravity,
+            "cursor" => Self::Cursor,
+            "copilot" | "copilot_cli" | "github_copilot" => Self::CopilotCli,
+            "cline" => Self::Cline,
+            "roo" | "roo_code" | "roocode" => Self::RooCode,
+            "aider" => Self::Aider,
+            other => Self::Custom(other.to_string()),
+        };
+        Ok(id)
+    }
+}
+
+impl Serialize for AgentId {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for AgentId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Ok(AgentId::from_str(&raw).unwrap_or(AgentId::Custom(raw)))
+    }
+}
+
+/// Capability matrix advertised by each [`AgentAdapter`].
+///
+/// The UI enables or hides controls based strictly on these flags rather than
+/// branching on hardcoded agent names.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AgentCapabilities {
+    pub live_status: bool,
+    pub tool_detail: bool,
+    pub bidirectional_approval: bool,
+    pub interactive_questions: bool,
+    pub context_window: bool,
+    pub prompt_cache_ttl: bool,
+    pub rate_limit_quota: bool,
+    pub token_cost_telemetry: bool,
+    pub session_history: bool,
+    pub session_resume: bool,
+    pub terminal_focus: bool,
+    pub subagent_tracking: bool,
+}
+
+/// Static + discovered metadata for a registered coding agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AgentDescriptor {
+    pub id: AgentId,
+    /// Icon key resolved by the frontend icon registry (e.g. `"claude_code"`).
+    pub icon_key: String,
+    /// Semantic CSS variable/token name (e.g. `"agent-claude"`).
+    pub accent_token: String,
+    pub capabilities: AgentCapabilities,
+    pub installed: bool,
+    pub integration_installed: bool,
+    pub version: Option<String>,
+    pub binary_path: Option<String>,
+}
+
+/// Normalized lifecycle state for any AI coding agent session.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SessionState {
+    Idle,
+    Thinking,
+    RunningTool,
+    WaitingApproval,
+    WaitingAnswer,
+    WaitingUser,
+    Completed,
+    Error { code: AgentErrorCode },
+    Disconnected,
+}
+
+impl SessionState {
+    pub fn is_active(&self) -> bool {
+        matches!(self, Self::Thinking | Self::RunningTool)
+    }
+
+    /// Higher score = higher urgency for dominant-pill selection.
+    pub fn attention_priority(&self) -> u8 {
+        match self {
+            Self::WaitingApproval => 100,
+            Self::WaitingAnswer => 95,
+            Self::Error { .. } => 90,
+            Self::RunningTool => 70,
+            Self::Thinking => 65,
+            Self::WaitingUser => 50,
+            Self::Completed => 40,
+            Self::Idle => 20,
+            Self::Disconnected => 0,
+        }
+    }
+}
+
+/// Structured error categories surfaced by agents (localized on the frontend).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentErrorCode {
+    RateLimit,
+    QuotaExhausted,
+    AuthRequired,
+    AuthExpired,
+    OrgNotAllowed,
+    ContextOverflow,
+    NetworkError,
+    ToolFailed,
+    ProcessCrashed,
+    Unknown,
+}
+
+/// Normalized tool category for icon/color semantics across all agents.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolCategory {
+    Shell,
+    FileRead,
+    FileEdit,
+    FileWrite,
+    Search,
+    Web,
+    Mcp,
+    Subagent,
+    #[default]
+    Other,
+}
+
+/// Currently executing tool inside an active session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ActiveTool {
+    pub name: String,
+    pub category: ToolCategory,
+    /// Short, sanitized summary (command line, filename, or URL).
+    pub target: Option<String>,
+    pub started_at: DateTime<Utc>,
+}
+
+/// Tracks the 5-minute prompt-cache warmth TTL window so developers can avoid
+/// accidental cache-miss token spikes after stepping away briefly.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct PromptCacheWindow {
+    pub last_turn_at: DateTime<Utc>,
+    pub ttl_secs: u64,
+    pub expires_at: DateTime<Utc>,
+    pub cached_tokens: Option<u64>,
+}
+
+impl PromptCacheWindow {
+    pub const DEFAULT_TTL_SECS: u64 = 300;
+
+    pub fn from_turn(last_turn_at: DateTime<Utc>, ttl_secs: u64, cached_tokens: Option<u64>) -> Self {
+        let expires_at = last_turn_at + Duration::seconds(ttl_secs as i64);
+        Self {
+            last_turn_at,
+            ttl_secs,
+            expires_at,
+            cached_tokens,
+        }
+    }
+
+    pub fn remaining_secs(&self, now: DateTime<Utc>) -> u64 {
+        let diff = (self.expires_at - now).num_seconds();
+        if diff > 0 { diff as u64 } else { 0 }
+    }
+
+    pub fn is_warm(&self, now: DateTime<Utc>) -> bool {
+        self.remaining_secs(now) > 0
+    }
+}
+
+/// Live context window utilization for a session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ContextUsage {
+    pub used_tokens: Option<u64>,
+    pub window_size: Option<u64>,
+    pub used_percent: f64,
+    pub model: Option<String>,
+}
+
+/// Lightweight metadata for an active child subagent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct SubagentInfo {
+    pub id: String,
+    pub label: Option<String>,
+    pub state: SessionState,
+    pub active_tool: Option<ActiveTool>,
+    pub started_at: DateTime<Utc>,
+}
+
+/// Unified live session snapshot across all supported coding agents.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AgentSession {
+    pub id: String,
+    pub agent_id: AgentId,
+    pub state: SessionState,
+    pub active_tool: Option<ActiveTool>,
+    pub cwd: Option<String>,
+    pub project_name: Option<String>,
+    pub git_branch: Option<String>,
+    pub model: Option<String>,
+    pub pid: Option<u32>,
+    pub tty: Option<String>,
+    pub transcript_path: Option<String>,
+    pub started_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub context: Option<ContextUsage>,
+    pub prompt_cache: Option<PromptCacheWindow>,
+    pub subagents: Vec<SubagentInfo>,
+    pub last_summary: Option<String>,
+    pub turn_tokens: Option<TokenTotals>,
+    pub estimated_cost_usd: Option<f64>,
+}
+
+/// Raw inbound hook payload delivered by `toprail-hook` or an HTTP hook.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct RawHookEvent {
+    pub agent_id: AgentId,
+    pub event_name: String,
+    pub session_id: Option<String>,
+    pub pid: Option<u32>,
+    pub cwd: Option<String>,
+    pub received_at: DateTime<Utc>,
+    pub payload: serde_json::Value,
+}
+
+/// Normalized event produced by an [`AgentAdapter`] from a raw hook payload.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum NormalizedAgentEvent {
+    SessionUpdated { session: AgentSession },
+    SessionEnded { agent_id: AgentId, session_id: String },
+    ApprovalRequested { request: ApprovalRequest },
+    QuestionRequested { request: QuestionRequest },
+    UsageReported { snapshot: AgentUsageSnapshot },
+    ContextReported {
+        agent_id: AgentId,
+        session_id: String,
+        context: ContextUsage,
+        cost_usd: Option<f64>,
+    },
+}
+
+/// Context passed into adapter integration installers (`toprail install` / UI).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct HookInstallContext {
+    pub hook_binary_path: PathBuf,
+    pub server_port: u16,
+    pub dry_run: bool,
+    pub enable_statusline: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallStatus {
+    Installed,
+    AlreadyInstalled,
+    Uninstalled,
+    PreviewOnly,
+    SkippedNotFound,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct InstallChange {
+    pub file_path: String,
+    pub backup_path: Option<String>,
+    pub diff_preview: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct InstallReport {
+    pub agent_id: AgentId,
+    pub status: InstallStatus,
+    pub changes: Vec<InstallChange>,
+}
+
+/// Agent-agnostic adapter trait implemented equally by every supported AI coding agent.
+#[async_trait]
+pub trait AgentAdapter: Send + Sync {
+    fn id(&self) -> AgentId;
+
+    fn descriptor(&self) -> AgentDescriptor;
+
+    async fn normalize_hook_event(&self, raw: RawHookEvent) -> Option<NormalizedAgentEvent>;
+
+    async fn poll_passive_sessions(&self) -> Vec<AgentSession>;
+
+    async fn fetch_usage_telemetry(&self) -> Option<AgentUsageSnapshot>;
+
+    async fn scan_session_history(&self, since: Option<DateTime<Utc>>)
+        -> Vec<SessionHistoryEntry>;
+
+    fn build_resume_command(
+        &self,
+        entry: &SessionHistoryEntry,
+        opts: &ResumeOptions,
+    ) -> Option<SpawnSpec>;
+
+    async fn preview_install(&self, ctx: &HookInstallContext) -> Result<InstallReport, CoreError> {
+        let mut preview_ctx = ctx.clone();
+        preview_ctx.dry_run = true;
+        self.install_integration(&preview_ctx).await
+    }
+
+    async fn install_integration(
+        &self,
+        ctx: &HookInstallContext,
+    ) -> Result<InstallReport, CoreError>;
+
+    async fn uninstall_integration(
+        &self,
+        ctx: &HookInstallContext,
+    ) -> Result<InstallReport, CoreError>;
+}

@@ -1,0 +1,15 @@
+{
+  "identifier": "default",
+  "description": "Default capability set for Toprail HUD and overlay windows",
+  "windows": ["hud", "overlay"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-ignore-cursor-events",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-set-focus",
+    "core:window:allow-start-dragging",
+    "opener:default",
+    "notification:default"
+  ]
+}

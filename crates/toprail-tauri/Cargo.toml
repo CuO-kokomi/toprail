@@ -1,0 +1,38 @@
+[package]
+name = "toprail-tauri"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Tauri v2 cross-platform desktop HUD shell for Toprail."
+
+[lib]
+name = "toprail_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "toprail-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tauri.workspace = true
+tauri-plugin-autostart.workspace = true
+tauri-plugin-global-shortcut.workspace = true
+tauri-plugin-notification.workspace = true
+tauri-plugin-opener.workspace = true
+tokio.workspace = true
+toprail-adapters.workspace = true
+toprail-core.workspace = true
+toprail-platform.workspace = true
+toprail-server.workspace = true
+toprail-widgets.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

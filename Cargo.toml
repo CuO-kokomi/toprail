@@ -1,0 +1,75 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/toprail-core",
+    "crates/toprail-adapters",
+    "crates/toprail-server",
+    "crates/toprail-hook-cli",
+    "crates/toprail-widgets",
+    "crates/toprail-platform",
+    "crates/toprail-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+repository = "https://github.com/toprail-dev/toprail"
+homepage = "https://toprail.dev"
+authors = ["Toprail Contributors"]
+
+[workspace.dependencies]
+# Internal workspace crates
+toprail-core = { path = "crates/toprail-core" }
+toprail-adapters = { path = "crates/toprail-adapters" }
+toprail-server = { path = "crates/toprail-server" }
+toprail-widgets = { path = "crates/toprail-widgets" }
+toprail-platform = { path = "crates/toprail-platform" }
+
+# Async & serialization
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.43", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.12", features = ["v4", "serde"] }
+
+# HTTP / Server / Security
+axum = "0.8"
+http = "1.2"
+rand = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+subtle = "2.6"
+
+# Storage / CLI / Paths
+clap = { version = "4.5", features = ["derive"] }
+dirs = "6.0"
+rusqlite = { version = "0.32", features = ["bundled"] }
+which = "7.0"
+
+# Widget & system utilities
+bollard = "0.18"
+keyring = "3.6"
+listeners = "0.2"
+notify = "8.0"
+regex = "1.11"
+sysinfo = "0.33"
+whatlang = "0.16"
+
+# Tauri v2
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
+tauri-build = { version = "2", features = [] }
+tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = "s"
+strip = true
