@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  AppWindow,
   ArrowLeftRight,
   Check,
   ClipboardPaste,
   Copy,
+  KeyRound,
+  PanelTop,
   Send,
+  Settings2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -19,13 +24,13 @@ interface ViewProps {
 }
 
 const ENGINES: readonly TranslationEngineKind[] = [
+  'local_agent_cli',
   'ollama_local',
   'open_ai_compatible',
   'anthropic_api',
   'gemini_api',
   'deep_l',
   'libre_translate',
-  'local_agent_cli',
 ];
 
 const LANG_OPTIONS = [
@@ -41,49 +46,289 @@ const LANG_OPTIONS = [
   'ru',
 ] as const;
 
+const LOCAL_CLI_PRESETS = ['claude', 'codex', 'gemini', 'opencode'] as const;
+
+interface StoredTranslatorPrefs {
+  engine: TranslationEngineKind;
+  cliPreset: string;
+  baseUrls: Partial<Record<TranslationEngineKind, string>>;
+  models: Partial<Record<TranslationEngineKind, string>>;
+}
+
+const PREFS_STORAGE_KEY = 'toprail_translator_prefs_v1';
+
+function loadPrefs(): StoredTranslatorPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StoredTranslatorPrefs>;
+      return {
+        engine:
+          parsed.engine && ENGINES.includes(parsed.engine) ? parsed.engine : 'local_agent_cli',
+        cliPreset: parsed.cliPreset || 'claude',
+        baseUrls: parsed.baseUrls ?? {},
+        models: parsed.models ?? {},
+      };
+    }
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+  return {
+    engine: 'local_agent_cli',
+    cliPreset: 'claude',
+    baseUrls: {},
+    models: {},
+  };
+}
+
+function savePrefs(prefs: StoredTranslatorPrefs) {
+  try {
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function presetIdForEngine(engine: TranslationEngineKind, cliPreset: string): string {
+  switch (engine) {
+    case 'open_ai_compatible':
+      return 'openai';
+    case 'anthropic_api':
+      return 'anthropic';
+    case 'gemini_api':
+      return 'gemini';
+    case 'ollama_local':
+      return 'ollama';
+    case 'deep_l':
+      return 'deepl';
+    case 'libre_translate':
+      return 'libretranslate';
+    case 'local_agent_cli':
+      return cliPreset || 'claude';
+  }
+}
+
+function engineNeedsApiKey(engine: TranslationEngineKind): boolean {
+  return (
+    engine === 'open_ai_compatible' ||
+    engine === 'anthropic_api' ||
+    engine === 'gemini_api' ||
+    engine === 'deep_l'
+  );
+}
+
+function defaultBaseUrlHint(engine: TranslationEngineKind): string {
+  switch (engine) {
+    case 'ollama_local':
+      return 'http://127.0.0.1:11434';
+    case 'open_ai_compatible':
+      return 'https://api.openai.com/v1';
+    case 'anthropic_api':
+      return 'https://api.anthropic.com';
+    case 'gemini_api':
+      return 'https://generativelanguage.googleapis.com';
+    case 'deep_l':
+      return 'https://api-free.deepl.com';
+    case 'libre_translate':
+      return 'http://127.0.0.1:5000';
+    case 'local_agent_cli':
+      return '';
+  }
+}
+
+function defaultModelHint(engine: TranslationEngineKind): string {
+  switch (engine) {
+    case 'ollama_local':
+      return 'qwen2.5:7b';
+    case 'open_ai_compatible':
+      return 'gpt-4o-mini';
+    case 'anthropic_api':
+      return 'claude-haiku-4-5';
+    case 'gemini_api':
+      return 'gemini-2.5-flash';
+    default:
+      return '';
+  }
+}
+
+function looksChinese(text: string): boolean {
+  const cjk = text.match(/[\u4e00-\u9fff]/g)?.length ?? 0;
+  return cjk >= 2 && cjk / Math.max(1, text.replace(/\s+/g, '').length) > 0.2;
+}
+
+function looksJapanese(text: string): boolean {
+  return /[\u3040-\u30ff]/.test(text);
+}
+
+function looksKorean(text: string): boolean {
+  return /[\uac00-\ud7af]/.test(text);
+}
+
 export function TranslatorView({ compact = false, onClose }: ViewProps) {
   const { t, i18n } = useTranslation();
-  const { translations, translating, translate } = useHudStore();
+  const {
+    settings,
+    translations,
+    translating,
+    translationError,
+    translatorDraft,
+    translate,
+    setTranslatorDraft,
+    clearTranslationError,
+    updateSettings,
+    openFeatureView,
+  } = useHudStore();
 
+  const initialPrefs = useRef<StoredTranslatorPrefs>(loadPrefs());
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const isComposingRef = useRef(false);
+
+  const primaryLocaleTarget = i18n.language.startsWith('zh') ? i18n.language : 'zh-CN';
   const [sourceLang, setSourceLang] = useState<string>('auto');
-  const [targetLang, setTargetLang] = useState<string>(i18n.language === 'en' ? 'zh-CN' : 'en');
-  const [engine, setEngine] = useState<TranslationEngineKind>('ollama_local');
-  const [sourceText, setSourceText] = useState<string>(translations[0]?.source_text ?? '');
-  const [outputText, setOutputText] = useState<string>(translations[0]?.translated_text ?? '');
+  const [targetLang, setTargetLang] = useState<string>(
+    i18n.language.startsWith('zh') ? 'en' : 'zh-CN',
+  );
+  const [prefs, setPrefs] = useState<StoredTranslatorPrefs>(initialPrefs.current);
+  const [sourceText, setSourceText] = useState<string>(
+    translatorDraft?.text ?? translations[0]?.source_text ?? '',
+  );
+  const [outputText, setOutputText] = useState<string>(
+    translatorDraft?.text ? '' : (translations[0]?.translated_text ?? ''),
+  );
   const [detectedLang, setDetectedLang] = useState<string | null>(
-    translations[0]?.detected_source_lang ?? null,
+    translatorDraft?.text ? null : (translations[0]?.detected_source_lang ?? null),
   );
   const [copied, setCopied] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [hasKey, setHasKey] = useState(false);
+  const [keyDraft, setKeyDraft] = useState('');
+  const [keySavedFlash, setKeySavedFlash] = useState(false);
 
-  const runTranslate = async (overrideText?: string) => {
-    const text = (overrideText ?? sourceText).trim();
-    if (!text) return;
-    const res = await translate({
-      text,
-      source_lang: sourceLang === 'auto' ? null : sourceLang,
-      target_lang: targetLang,
-      engine,
-      preset_id: null,
-      base_url: null,
-      model: null,
+  const engine = prefs.engine;
+  const presetId = presetIdForEngine(engine, prefs.cliPreset);
+
+  // Auto-focus source textarea cleanly when opened (unless config drawer is open).
+  useEffect(() => {
+    if (configOpen) return;
+    const id = requestAnimationFrame(() => {
+      inputRef.current?.focus();
     });
-    if (res) {
-      setOutputText(res.translated_text);
-      setDetectedLang(res.detected_source_lang);
+    return () => cancelAnimationFrame(id);
+  }, [configOpen]);
+
+  // Query OS keyring presence whenever active engine changes.
+  useEffect(() => {
+    if (!engineNeedsApiKey(engine)) {
+      setHasKey(true);
+      return;
     }
-  };
+    let cancelled = false;
+    void tauriBridge.hasTranslatorApiKey(presetId).then((present) => {
+      if (!cancelled) setHasKey(present);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [engine, presetId]);
+
+  const updatePrefs = useCallback((updater: (prev: StoredTranslatorPrefs) => StoredTranslatorPrefs) => {
+    setPrefs((prev) => {
+      const next = updater(prev);
+      savePrefs(next);
+      return next;
+    });
+  }, []);
+
+  // Compute smart effective target when source is auto-detect (auto-reverse matching pairs).
+  const resolveEffectiveTarget = useCallback(
+    (text: string): string => {
+      if (sourceLang !== 'auto') return targetLang;
+      if (looksChinese(text) && targetLang.startsWith('zh')) {
+        return 'en';
+      }
+      if (looksJapanese(text) && targetLang === 'ja') {
+        return 'en';
+      }
+      if (looksKorean(text) && targetLang === 'ko') {
+        return 'en';
+      }
+      if (
+        !looksChinese(text) &&
+        !looksJapanese(text) &&
+        !looksKorean(text) &&
+        /[a-zA-Z]{2,}/.test(text) &&
+        targetLang === 'en'
+      ) {
+        return primaryLocaleTarget;
+      }
+      return targetLang;
+    },
+    [primaryLocaleTarget, sourceLang, targetLang],
+  );
+
+  const runTranslate = useCallback(
+    async (overrideText?: string, overrideEngine?: TranslationEngineKind) => {
+      const text = (overrideText ?? sourceText).trim();
+      if (!text) return;
+      const activeEngine = overrideEngine ?? engine;
+      const activePreset = presetIdForEngine(activeEngine, prefs.cliPreset);
+      const effTarget = resolveEffectiveTarget(text);
+      if (effTarget !== targetLang) {
+        setTargetLang(effTarget);
+      }
+      const res = await translate({
+        text,
+        source_lang: sourceLang === 'auto' ? null : sourceLang,
+        target_lang: effTarget,
+        engine: activeEngine,
+        preset_id: activePreset,
+        base_url: prefs.baseUrls[activeEngine]?.trim() || null,
+        model: prefs.models[activeEngine]?.trim() || null,
+      });
+      if (res) {
+        setOutputText(res.translated_text);
+        setDetectedLang(res.detected_source_lang);
+      }
+    },
+    [engine, prefs.baseUrls, prefs.cliPreset, prefs.models, resolveEffectiveTarget, sourceLang, sourceText, targetLang, translate],
+  );
+
+  // Consume any draft injected by TranslatorWidget's "Paste & Translate" button.
+  useEffect(() => {
+    if (!translatorDraft) return;
+    const { text, autoRun } = translatorDraft;
+    setTranslatorDraft(null);
+    setSourceText(text);
+    setOutputText('');
+    setDetectedLang(null);
+    clearTranslationError();
+    if (autoRun && text.trim()) {
+      void runTranslate(text);
+    }
+  }, [clearTranslationError, runTranslate, setTranslatorDraft, translatorDraft]);
 
   const handlePaste = async () => {
     const text = (await tauriBridge.readClipboardText()).trim();
     if (text) {
       setSourceText(text);
+      clearTranslationError();
       void runTranslate(text);
+    } else {
+      inputRef.current?.focus();
     }
+  };
+
+  const handleClear = () => {
+    setSourceText('');
+    setOutputText('');
+    setDetectedLang(null);
+    clearTranslationError();
+    inputRef.current?.focus();
   };
 
   const handleSwap = () => {
     const nextSource = targetLang;
-    const nextTarget = sourceLang === 'auto' ? detectedLang ?? 'en' : sourceLang;
+    const nextTarget = sourceLang === 'auto' ? (detectedLang ?? (targetLang === 'en' ? 'zh-CN' : 'en')) : sourceLang;
     setSourceLang(nextSource);
     setTargetLang(nextTarget);
     if (outputText) {
@@ -107,9 +352,33 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     window.speechSynthesis.speak(utterance);
   };
 
+  const handleSaveApiKey = async () => {
+    await tauriBridge.setTranslatorApiKey(presetId, keyDraft.trim());
+    const present = await tauriBridge.hasTranslatorApiKey(presetId);
+    setHasKey(present);
+    setKeyDraft('');
+    setKeySavedFlash(true);
+    clearTranslationError();
+    setTimeout(() => setKeySavedFlash(false), 1200);
+  };
+
+  const handleTogglePlacement = async () => {
+    const nextMode =
+      settings.overlay_mode === 'centered_overlay' ? 'inline_island' : 'centered_overlay';
+    await updateSettings({ overlay_mode: nextMode });
+    if (nextMode === 'centered_overlay') {
+      await openFeatureView('translator', false);
+    } else {
+      await tauriBridge.toggleOverlayWindow(false);
+      await openFeatureView('translator', true);
+    }
+  };
+
+  const isOverlayMode = settings.overlay_mode === 'centered_overlay';
+
   return (
     <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
-      {/* Controls bar */}
+      {/* Header controls bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5">
           <select
@@ -133,7 +402,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             onClick={handleSwap}
             aria-label={t('translator.swap_languages')}
             title={t('translator.swap_languages')}
-            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/18 flex items-center justify-center text-white/80"
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/18 flex items-center justify-center text-white/80 transition-colors"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
           </button>
@@ -155,7 +424,11 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         <div className="flex items-center gap-1.5">
           <select
             value={engine}
-            onChange={(e) => setEngine(e.target.value as TranslationEngineKind)}
+            onChange={(e) => {
+              const next = e.target.value as TranslationEngineKind;
+              updatePrefs((prev) => ({ ...prev, engine: next }));
+              clearTranslationError();
+            }}
             aria-label={t('translator.engine_label')}
             className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[11px] font-semibold text-indigo-200 outline-none"
           >
@@ -165,6 +438,49 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => void handleTogglePlacement()}
+            title={
+              isOverlayMode
+                ? t('translator.placement_inline')
+                : t('translator.placement_overlay')
+            }
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10.5px] font-semibold transition-colors ${
+              isOverlayMode
+                ? 'bg-teal-400/18 text-teal-200 border border-teal-400/30'
+                : 'bg-white/10 hover:bg-white/18 text-white/75'
+            }`}
+          >
+            {isOverlayMode ? (
+              <AppWindow className="w-3 h-3 shrink-0" />
+            ) : (
+              <PanelTop className="w-3 h-3 shrink-0" />
+            )}
+            <span className="whitespace-nowrap">
+              {isOverlayMode
+                ? t('translator.placement_overlay')
+                : t('translator.placement_inline')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setConfigOpen((v) => !v)}
+            aria-label={t('translator.engine_settings')}
+            title={t('translator.engine_settings')}
+            className={`relative w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+              configOpen
+                ? 'bg-indigo-400/25 text-indigo-200 border border-indigo-400/40'
+                : 'bg-white/10 hover:bg-white/18 text-white/75'
+            }`}
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            {engineNeedsApiKey(engine) && !hasKey && (
+              <span className="absolute top-0.5 end-0.5 w-1.5 h-1.5 rounded-full bg-amber-400" />
+            )}
+          </button>
 
           {compact && onClose && (
             <button
@@ -179,14 +495,142 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         </div>
       </div>
 
+      {/* Collapsible inline Engine / BYOK Keyring / Ollama / Local CLI config panel */}
+      {configOpen && (
+        <div
+          data-translator-config="true"
+          className="rounded-xl bg-white/[0.06] border border-white/12 p-2.5 flex flex-wrap items-end gap-2 shrink-0 text-[11px]"
+        >
+          {engine === 'local_agent_cli' ? (
+            <label className="flex flex-col gap-1 min-w-[140px]">
+              <span className="text-[10px] font-semibold text-white/55">
+                {t('translator.cli_tool_label')}
+              </span>
+              <select
+                value={prefs.cliPreset}
+                onChange={(e) =>
+                  updatePrefs((prev) => ({ ...prev, cliPreset: e.target.value }))
+                }
+                className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white outline-none"
+              >
+                {LOCAL_CLI_PRESETS.map((cli) => (
+                  <option key={cli} value={cli} className="bg-slate-900">
+                    {cli}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <>
+              {engineNeedsApiKey(engine) && (
+                <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-white/60">
+                      <KeyRound className="w-3 h-3 text-indigo-300" />
+                      {t('translator.api_key_label')}
+                    </span>
+                    <span
+                      className={`text-[9.5px] font-bold ${
+                        hasKey ? 'text-emerald-300' : 'text-amber-300'
+                      }`}
+                    >
+                      {hasKey ? t('translator.api_key_saved') : t('translator.api_key_missing')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="password"
+                      value={keyDraft}
+                      onChange={(e) => setKeyDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && keyDraft.trim()) {
+                          e.preventDefault();
+                          void handleSaveApiKey();
+                        }
+                      }}
+                      placeholder={t('translator.api_key_placeholder')}
+                      className="flex-1 min-w-0 bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!keyDraft.trim()}
+                      onClick={() => void handleSaveApiKey()}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-400 hover:bg-indigo-300 disabled:opacity-40 text-slate-950 text-[10.5px] font-bold whitespace-nowrap"
+                    >
+                      {keySavedFlash ? t('common.copied') : t('translator.save_key')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <label className="flex flex-col gap-1 flex-1 min-w-[160px]">
+                <span className="text-[10px] font-semibold text-white/55">
+                  {t('translator.base_url_label')}
+                </span>
+                <input
+                  type="text"
+                  value={prefs.baseUrls[engine] ?? ''}
+                  onChange={(e) =>
+                    updatePrefs((prev) => ({
+                      ...prev,
+                      baseUrls: { ...prev.baseUrls, [engine]: e.target.value },
+                    }))
+                  }
+                  placeholder={defaultBaseUrlHint(engine)}
+                  className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                />
+              </label>
+
+              {defaultModelHint(engine) && (
+                <label className="flex flex-col gap-1 min-w-[130px]">
+                  <span className="text-[10px] font-semibold text-white/55">
+                    {t('translator.model_label')}
+                  </span>
+                  <input
+                    type="text"
+                    value={prefs.models[engine] ?? ''}
+                    onChange={(e) =>
+                      updatePrefs((prev) => ({
+                        ...prev,
+                        models: { ...prev.models, [engine]: e.target.value },
+                      }))
+                    }
+                    placeholder={defaultModelHint(engine)}
+                    className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                  />
+                </label>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* Side-by-side input / output */}
       <div className="grid grid-cols-2 gap-2.5 flex-1 min-h-0">
         <div className="flex flex-col rounded-xl toprail-tile p-2.5 gap-2 min-h-0">
           <textarea
+            ref={inputRef}
+            data-translator-input="true"
             value={sourceText}
-            onChange={(e) => setSourceText(e.target.value)}
+            onChange={(e) => {
+              setSourceText(e.target.value);
+              if (translationError) clearTranslationError();
+            }}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              isComposingRef.current = false;
+            }}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+              if (e.key === 'Escape' && compact && onClose) {
+                e.preventDefault();
+                onClose();
+                return;
+              }
+              const nativeComposing =
+                e.nativeEvent.isComposing || isComposingRef.current || e.keyCode === 229;
+              if (e.key === 'Enter' && !e.shiftKey && !nativeComposing) {
                 e.preventDefault();
                 void runTranslate();
               }
@@ -194,39 +638,98 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             placeholder={t('translator.source_placeholder')}
             className="flex-1 w-full bg-transparent text-[12.5px] text-white placeholder:text-white/35 resize-none outline-none leading-relaxed toprail-scroll"
           />
-          <div className="flex items-center justify-between gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void handlePaste()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[11px] font-semibold text-white/80"
-            >
-              <ClipboardPaste className="w-3 h-3" />
-              <span>{t('translator.paste_and_translate')}</span>
-            </button>
+          <div className="flex items-center justify-between gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => void handlePaste()}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[10.5px] font-semibold text-white/80 whitespace-nowrap"
+              >
+                <ClipboardPaste className="w-3 h-3 shrink-0" />
+                <span>{t('translator.paste_and_translate')}</span>
+              </button>
+              {sourceText.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  aria-label={t('translator.clear_input')}
+                  title={t('translator.clear_input')}
+                  className="w-6 h-6 rounded-full bg-white/[0.08] hover:bg-white/16 flex items-center justify-center text-white/60 hover:text-white shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              <span className="text-[9.5px] text-white/35 tabular-nums truncate hidden sm:inline">
+                {t('translator.enter_hint')}
+              </span>
+            </div>
 
             <button
               type="button"
               disabled={translating || !sourceText.trim()}
               onClick={() => void runTranslate()}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-400 hover:bg-indigo-300 disabled:opacity-45 text-slate-950 text-[11px] font-bold transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-400 hover:bg-indigo-300 disabled:opacity-45 text-slate-950 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0"
             >
-              <Send className="w-3 h-3" />
-              <span>{translating ? t('translator.translating') : t('translator.translate_action')}</span>
+              <Send className="w-3 h-3 shrink-0" />
+              <span>
+                {translating ? t('translator.translating') : t('translator.translate_action')}
+              </span>
             </button>
           </div>
         </div>
 
         <div className="flex flex-col rounded-xl toprail-tile p-2.5 gap-2 min-h-0">
-          <div className="flex-1 overflow-y-auto toprail-scroll text-[12.5px] text-white/95 leading-relaxed whitespace-pre-wrap select-text">
-            {outputText || (
+          <div className="flex-1 overflow-y-auto toprail-scroll text-[12.5px] leading-relaxed">
+            {translationError ? (
+              <div
+                data-translator-error="true"
+                className="flex flex-col gap-2 rounded-lg bg-amber-400/10 border border-amber-400/25 p-2 text-[11px] text-amber-200"
+              >
+                <div className="flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                  <span className="break-words">{translationError}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setConfigOpen(true)}
+                    className="px-2 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 text-[10px] font-semibold"
+                  >
+                    {t('translator.engine_settings')}
+                  </button>
+                  {engine !== 'local_agent_cli' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updatePrefs((prev) => ({ ...prev, engine: 'local_agent_cli' }));
+                        clearTranslationError();
+                        void runTranslate(sourceText, 'local_agent_cli');
+                      }}
+                      className="px-2 py-0.5 rounded-full bg-white/12 hover:bg-white/20 text-white/90 text-[10px] font-semibold"
+                    >
+                      {t('translator.switch_to_cli')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : outputText ? (
+              <button
+                type="button"
+                onClick={() => void handleCopy()}
+                title={t('translator.click_to_copy')}
+                className="w-full text-start text-white/95 hover:text-white whitespace-pre-wrap select-text transition-colors"
+              >
+                {outputText}
+              </button>
+            ) : (
               <span className="text-white/35">{t('translator.result_placeholder')}</span>
             )}
           </div>
 
           <div className="flex items-center justify-between gap-2 shrink-0">
-            <div>
+            <div className="min-w-0">
               {detectedLang && (
-                <span className="text-[10px] font-semibold text-indigo-300/90">
+                <span className="text-[10px] font-semibold text-indigo-300/90 truncate">
                   {t('translator.detected_badge', {
                     lang: t(`translator.langs.${detectedLang}`, { defaultValue: detectedLang }),
                   })}
@@ -234,7 +737,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 disabled={!outputText}
@@ -249,7 +752,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                 type="button"
                 disabled={!outputText}
                 onClick={() => void handleCopy()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-35 text-[11px] font-semibold text-white/85"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-35 text-[11px] font-semibold text-white/85 whitespace-nowrap"
               >
                 {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                 <span>{copied ? t('common.copied') : t('common.copy')}</span>
@@ -259,13 +762,13 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         </div>
       </div>
 
-      {/* Compact recent history pills */}
+      {/* Clickable recent history pills */}
       {translations.length > 0 && (
         <div className="flex items-center gap-1.5 overflow-x-auto toprail-scroll shrink-0 pb-0.5">
           <span className="text-[10px] font-semibold text-white/45 shrink-0">
             {t('translator.recent_history')}:
           </span>
-          {translations.slice(0, 5).map((item) => (
+          {translations.slice(0, 6).map((item) => (
             <button
               key={item.id}
               type="button"
@@ -273,6 +776,8 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                 setSourceText(item.source_text);
                 setOutputText(item.translated_text);
                 setDetectedLang(item.detected_source_lang);
+                setTargetLang(item.target_lang);
+                clearTranslationError();
               }}
               className="px-2 py-0.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-[10.5px] text-white/75 truncate max-w-[180px] shrink-0"
             >

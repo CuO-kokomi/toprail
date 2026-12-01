@@ -15,25 +15,30 @@ use std::sync::{Arc, Mutex, OnceLock};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
-use objc2::{sel, ClassType, MainThreadMarker, MainThreadOnly};
+use objc2::{sel, AnyThread, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark, NSApplication,
-    NSApplicationActivationOptions, NSApplicationActivationPolicy, NSAutoresizingMaskOptions,
-    NSColor, NSEvent, NSEventMask, NSPanel, NSPasteboard, NSRunningApplication, NSScreen,
-    NSStatusWindowLevel, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-    NSVisualEffectView, NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode,
-    NSWindowStyleMask, NSWorkspace,
+    NSApplicationActivationOptions, NSApplicationActivationPolicy,
+    NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSBezierPath,
+    NSBitmapImageRep, NSColor, NSDeviceRGBColorSpace, NSEvent, NSEventMask, NSGraphicsContext,
+    NSImage, NSPanel, NSPasteboard, NSRunningApplication, NSScreen, NSStatusWindowLevel,
+    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
+    NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask, NSWorkspace,
+    NSWorkspaceActiveSpaceDidChangeNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::NSPoint;
-use objc2_quartz_core::{kCACornerCurveContinuous, CACornerMask, CATransaction};
+use objc2_foundation::{
+    NSNotification, NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize,
+};
+use objc2_quartz_core::CATransaction;
 use toprail_core::{ActiveRect, BuiltinAppRole, GlassTheme, PlacementMode, SpawnSpec};
 
 use crate::clipboard_guard::{classify_macos_pasteboard_types, ClipboardInspection};
 use crate::terminal::TerminalFocusOptions;
 use crate::windowing::{
     active_rect_to_macos_view_frame, hit_test_macos_bottom_origin, FallbackMode, HoverCallback,
-    HudEnvelope, InteractiveRegionState, MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
+    HudEnvelope, InteractiveRegionState, MonitorChangedCallback, MonitorMetrics,
+    NativeWindowHandle, PlatformWindowOps,
 };
 use crate::{PlatformError, WindowingCapability};
 
@@ -102,6 +107,14 @@ struct MonitorHandle(usize);
 unsafe impl Send for MonitorHandle {}
 unsafe impl Sync for MonitorHandle {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct VibrancyMaskKey {
+    width_px: i32,
+    height_px: i32,
+    radius_px: i32,
+    square_top: bool,
+}
+
 #[derive(Default)]
 struct MacOsWindowInner {
     /// Raw `NSWindow*` stored as `usize` (only dereferenced on the main thread).
@@ -110,14 +123,21 @@ struct MacOsWindowInner {
     hud_vibrancy_ptr: Option<usize>,
     /// Behind-window `NSVisualEffectView*` mounted behind `WKWebView` in the Overlay window.
     overlay_vibrancy_ptr: Option<usize>,
+    /// Cached HUD vibrancy alpha-mask dimensions so static frames never re-rasterize.
+    hud_mask_key: Option<VibrancyMaskKey>,
+    /// Cached Overlay vibrancy alpha-mask dimensions.
+    overlay_mask_key: Option<VibrancyMaskKey>,
     envelope: HudEnvelope,
     placement: PlacementMode,
     glass_theme: GlassTheme,
     region: InteractiveRegionState,
     last_monitor: Option<MonitorMetrics>,
     hover_cb: Option<HoverCallback>,
+    monitor_changed_cb: Option<MonitorChangedCallback>,
     global_monitor: Option<MonitorHandle>,
     local_monitor: Option<MonitorHandle>,
+    screen_observer: Option<MonitorHandle>,
+    space_observer: Option<MonitorHandle>,
 }
 
 /// macOS `NSPanel` Dynamic Island controller implementing [`PlatformWindowOps`].
@@ -138,20 +158,35 @@ impl MacOsWindowController {
         }
     }
 
-    fn resolve_target_screen(mtm: MainThreadMarker) -> Option<Retained<NSScreen>> {
+    fn resolve_target_screen(mtm: MainThreadMarker) -> Option<(Retained<NSScreen>, usize)> {
         let screens = NSScreen::screens(mtm);
         let mouse: NSPoint = NSEvent::mouseLocation();
-        for screen in screens.iter() {
+        // Half-open [min, max) check first (matches AppKit NSMouseInRect) so shared monitor edges
+        // between side-by-side / stacked displays resolve unambiguously.
+        for (idx, screen) in screens.iter().enumerate() {
+            let f = screen.frame();
+            if mouse.x >= f.origin.x
+                && mouse.x < f.origin.x + f.size.width
+                && mouse.y >= f.origin.y
+                && mouse.y < f.origin.y + f.size.height
+            {
+                return Some((screen, idx));
+            }
+        }
+        // Inclusive fallback when the cursor rests exactly on the outer edge of a display.
+        for (idx, screen) in screens.iter().enumerate() {
             let f = screen.frame();
             if mouse.x >= f.origin.x
                 && mouse.x <= f.origin.x + f.size.width
                 && mouse.y >= f.origin.y
                 && mouse.y <= f.origin.y + f.size.height
             {
-                return Some(screen);
+                return Some((screen, idx));
             }
         }
-        NSScreen::mainScreen(mtm).or_else(|| screens.firstObject())
+        NSScreen::mainScreen(mtm)
+            .or_else(|| screens.firstObject())
+            .map(|s| (s, 0))
     }
 
     fn screen_to_metrics(screen: &NSScreen, index: usize) -> MonitorMetrics {
@@ -235,38 +270,128 @@ impl MacOsWindowController {
         if let Some(layer) = vev.layer() {
             layer.setBorderWidth(0.0);
             layer.setShadowOpacity(0.0);
-            layer.setMasksToBounds(true);
+            layer.setCornerRadius(0.0);
+            layer.setMasksToBounds(false);
         }
         vev
     }
 
-    fn apply_layer_corner_mask(
-        vev: &NSVisualEffectView,
+    /// Renders a concrete Retina-resolution alpha-mask `NSImage` for `NSVisualEffectView.setMaskImage`.
+    /// Using Apple's official `maskImage` API clips macOS's behind-window `CABackdropLayer` cleanly
+    /// without the 90° rectangular corner artifacts left by `CALayer.cornerRadius`.
+    fn build_rounded_mask_image(
+        width: f64,
+        height: f64,
         corner_radius: f64,
         square_top_corners: bool,
+        scale: f64,
+    ) -> Option<Retained<NSImage>> {
+        if width < 1.0 || height < 1.0 {
+            return None;
+        }
+        let scale = scale.clamp(1.0, 4.0);
+        let pixels_w = (width * scale).round().max(1.0) as isize;
+        let pixels_h = (height * scale).round().max(1.0) as isize;
+
+        let rep = unsafe {
+            NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                NSBitmapImageRep::alloc(),
+                std::ptr::null_mut(),
+                pixels_w,
+                pixels_h,
+                8,
+                4,
+                true,
+                false,
+                NSDeviceRGBColorSpace,
+                0,
+                0,
+            )
+        }?;
+        rep.setSize(NSSize::new(width, height));
+
+        let ctx = NSGraphicsContext::graphicsContextWithBitmapImageRep(&rep)?;
+        NSGraphicsContext::saveGraphicsState_class();
+        NSGraphicsContext::setCurrentContext(Some(&ctx));
+
+        NSColor::blackColor().setFill();
+        let r = corner_radius.max(0.0).min((width / 2.0).min(height / 2.0));
+        let path = if square_top_corners && r > 0.0 {
+            let p = NSBezierPath::bezierPath();
+            // Non-flipped AppKit coordinates: y = 0 is bottom, y = height is top.
+            p.moveToPoint(NSPoint::new(0.0, height));
+            p.lineToPoint(NSPoint::new(width, height));
+            p.lineToPoint(NSPoint::new(width, r));
+            p.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
+                NSPoint::new(width - r, r),
+                r,
+                0.0,
+                -90.0,
+                true,
+            );
+            p.lineToPoint(NSPoint::new(r, 0.0));
+            p.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
+                NSPoint::new(r, r),
+                r,
+                -90.0,
+                -180.0,
+                true,
+            );
+            p.closePath();
+            p
+        } else if r > 0.0 {
+            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height)),
+                r,
+                r,
+            )
+        } else {
+            NSBezierPath::bezierPathWithRect(NSRect::new(
+                NSPoint::new(0.0, 0.0),
+                NSSize::new(width, height),
+            ))
+        };
+        path.fill();
+        NSGraphicsContext::restoreGraphicsState_class();
+
+        let image = NSImage::initWithSize(NSImage::alloc(), NSSize::new(width, height));
+        image.addRepresentation(&rep);
+        Some(image)
+    }
+
+    fn apply_vibrancy_mask_image(
+        vev: &NSVisualEffectView,
+        width: f64,
         height: f64,
+        corner_radius: f64,
+        square_top_corners: bool,
+        scale: f64,
+        cache_slot: &mut Option<VibrancyMaskKey>,
     ) {
-        vev.setWantsLayer(true);
-        if let Some(layer) = vev.layer() {
-            layer.setBorderWidth(0.0);
-            layer.setShadowOpacity(0.0);
-            layer.setMasksToBounds(true);
-            let clamped = corner_radius.max(0.0).min((height / 2.0).max(0.0));
-            layer.setCornerRadius(clamped);
-            layer.setCornerCurve(unsafe { kCACornerCurveContinuous });
-            let mask = if square_top_corners {
-                if layer.isGeometryFlipped() {
-                    CACornerMask::LayerMinXMaxYCorner | CACornerMask::LayerMaxXMaxYCorner
-                } else {
-                    CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner
-                }
-            } else {
-                CACornerMask::LayerMinXMinYCorner
-                    | CACornerMask::LayerMaxXMinYCorner
-                    | CACornerMask::LayerMinXMaxYCorner
-                    | CACornerMask::LayerMaxXMaxYCorner
-            };
-            layer.setMaskedCorners(mask);
+        if width < 1.0 || height < 1.0 {
+            return;
+        }
+        let scale = scale.clamp(1.0, 4.0);
+        let key = VibrancyMaskKey {
+            width_px: (width * scale).round() as i32,
+            height_px: (height * scale).round() as i32,
+            radius_px: (corner_radius.max(0.0) * scale).round() as i32,
+            square_top: square_top_corners,
+        };
+        if *cache_slot == Some(key) {
+            return;
+        }
+        if let Some(mask) =
+            Self::build_rounded_mask_image(width, height, corner_radius, square_top_corners, scale)
+        {
+            vev.setMaskImage(Some(&mask));
+            if let Some(layer) = vev.layer() {
+                layer.setBorderWidth(0.0);
+                layer.setShadowOpacity(0.0);
+                layer.setCornerRadius(0.0);
+                layer.setMasksToBounds(false);
+            }
+            *cache_slot = Some(key);
         }
     }
 
@@ -275,6 +400,7 @@ impl MacOsWindowController {
         vev: &NSVisualEffectView,
         rect: &ActiveRect,
         theme: GlassTheme,
+        mask_cache: &mut Option<VibrancyMaskKey>,
     ) {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
@@ -287,7 +413,7 @@ impl MacOsWindowController {
             let (vx, vy, vw, vh) =
                 active_rect_to_macos_view_frame(rect, bounds.size.height, is_flipped);
             // Inset by 0.5pt along rounded sides (never top when flush) so the behind-window
-            // vibrancy backing never bleeds a bright 1px halo outside the WebView shell curve.
+            // vibrancy backing stays strictly inside the WebView shell curve.
             let side_inset = 0.5_f64;
             let top_inset = if rect.square_top_corners { 0.0 } else { 0.5 };
             let adj_x = vx + side_inset;
@@ -302,11 +428,15 @@ impl MacOsWindowController {
                 CGPoint::new(adj_x, adj_y),
                 CGSize::new(adj_w, adj_h),
             ));
-            Self::apply_layer_corner_mask(
+            let scale = window.backingScaleFactor().max(1.0);
+            Self::apply_vibrancy_mask_image(
                 vev,
+                adj_w,
+                adj_h,
                 (rect.corner_radius - 0.5).max(0.0),
                 rect.square_top_corners,
-                adj_h,
+                scale,
+                mask_cache,
             );
             vev.setHidden(false);
         }
@@ -319,20 +449,24 @@ impl MacOsWindowController {
         placement: PlacementMode,
         mtm: MainThreadMarker,
     ) -> Result<MonitorMetrics, PlatformError> {
-        let screen = Self::resolve_target_screen(mtm).ok_or_else(|| PlatformError::Failed {
-            detail: "no_macos_screen_available".into(),
-        })?;
-        let metrics = Self::screen_to_metrics(&screen, 0);
-        let (x, y) = envelope.compute_macos_origin(&metrics, placement);
-        let width = envelope.total_width().min(metrics.width_logical);
-        let height = envelope.total_height();
+        let (screen, idx) =
+            Self::resolve_target_screen(mtm).ok_or_else(|| PlatformError::Failed {
+                detail: "no_macos_screen_available".into(),
+            })?;
+        let metrics = Self::screen_to_metrics(&screen, idx);
+        let (x, y, width, height) = envelope.compute_macos_frame(&metrics, placement);
         let target_rect = CGRect::new(CGPoint::new(x, y), CGSize::new(width, height));
         window.setFrame_display(target_rect, true);
+        window.setHasShadow(false);
+        window.invalidateShadow();
 
         let actual = window.frame();
         let screen_frame = screen.frame();
         let visible_frame = screen.visibleFrame();
         tracing::info!(
+            monitor = %metrics.id,
+            scale = metrics.scale_factor,
+            has_notch = metrics.has_hardware_notch,
             ?placement,
             window_level = window.level(),
             window_x = actual.origin.x,
@@ -340,17 +474,168 @@ impl MacOsWindowController {
             window_w = actual.size.width,
             window_h = actual.size.height,
             window_max_y = actual.origin.y + actual.size.height,
+            screen_origin_x = screen_frame.origin.x,
+            screen_origin_y = screen_frame.origin.y,
+            screen_w = screen_frame.size.width,
             screen_max_y = screen_frame.origin.y + screen_frame.size.height,
             visible_max_y = visible_frame.origin.y + visible_frame.size.height,
             "positioned macOS Toprail HUD panel"
         );
         Ok(metrics)
     }
+
+    fn handle_screen_parameters_changed(inner_arc: &Arc<Mutex<MacOsWindowInner>>, reason: &str) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let (window_ptr, vev_ptr, envelope, placement, rect, glass_theme, monitor_cb) = {
+            let Ok(guard) = inner_arc.lock() else {
+                return;
+            };
+            (
+                guard.window_ptr,
+                guard.hud_vibrancy_ptr,
+                guard.envelope,
+                guard.placement,
+                guard.region.rect,
+                guard.glass_theme,
+                guard.monitor_changed_cb.clone(),
+            )
+        };
+
+        let Some(win_ptr) = window_ptr else {
+            return;
+        };
+        let window: &NSWindow = unsafe { &*(win_ptr as *const NSWindow) };
+        match Self::position_window_on_screen(window, envelope, placement, mtm) {
+            Ok(metrics) => {
+                tracing::info!(
+                    reason,
+                    monitor = %metrics.id,
+                    width = metrics.width_logical,
+                    height = metrics.height_logical,
+                    scale = metrics.scale_factor,
+                    has_notch = metrics.has_hardware_notch,
+                    "repositioned macOS HUD panel after display/space change"
+                );
+                let mut mask_cache = None;
+                if let Some(vp) = vev_ptr {
+                    let vev: &NSVisualEffectView = unsafe { &*(vp as *const NSVisualEffectView) };
+                    Self::apply_hud_vibrancy(window, vev, &rect, glass_theme, &mut mask_cache);
+                }
+                if let Ok(mut guard) = inner_arc.lock() {
+                    guard.last_monitor = Some(metrics.clone());
+                    guard.hud_mask_key = mask_cache;
+                }
+                Self::apply_mouse_hit_test(inner_arc);
+                if let Some(cb) = monitor_cb {
+                    cb(metrics);
+                }
+            }
+            Err(err) => {
+                tracing::warn!(reason, error = %err, "failed to reposition macOS HUD panel on screen change");
+            }
+        }
+    }
+
+    fn install_screen_observers(&self) {
+        self.remove_screen_observers();
+        let main_queue = NSOperationQueue::mainQueue();
+
+        let inner_screen = Arc::clone(&self.inner);
+        let screen_block = RcBlock::new(move |_note: NonNull<NSNotification>| {
+            Self::handle_screen_parameters_changed(&inner_screen, "screen_parameters_changed");
+        });
+        let screen_obs = unsafe {
+            NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                Some(NSApplicationDidChangeScreenParametersNotification),
+                None,
+                Some(&main_queue),
+                &screen_block,
+            )
+        };
+
+        let inner_space = Arc::clone(&self.inner);
+        let space_block = RcBlock::new(move |_note: NonNull<NSNotification>| {
+            Self::handle_screen_parameters_changed(&inner_space, "active_space_changed");
+        });
+        let space_obs = unsafe {
+            NSWorkspace::sharedWorkspace()
+                .notificationCenter()
+                .addObserverForName_object_queue_usingBlock(
+                    Some(NSWorkspaceActiveSpaceDidChangeNotification),
+                    None,
+                    Some(&main_queue),
+                    &space_block,
+                )
+        };
+
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.screen_observer = Some(MonitorHandle(Retained::into_raw(screen_obs) as usize));
+            guard.space_observer = Some(MonitorHandle(Retained::into_raw(space_obs) as usize));
+        }
+
+        tracing::info!(
+            "registered macOS NSApplicationDidChangeScreenParametersNotification & active-space observers"
+        );
+    }
+
+    fn remove_hover_monitors(&self) {
+        let (global, local) = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return;
+            };
+            guard.hover_cb = None;
+            (guard.global_monitor.take(), guard.local_monitor.take())
+        };
+        for handle in [global, local].into_iter().flatten() {
+            let ptr = handle.0 as *mut AnyObject;
+            if !ptr.is_null() {
+                unsafe {
+                    if let Some(obj) = Retained::from_raw(ptr) {
+                        NSEvent::removeMonitor(&obj);
+                    }
+                }
+            }
+        }
+    }
+
+    fn remove_screen_observers(&self) {
+        let (screen_obs, space_obs) = {
+            let Ok(mut guard) = self.inner.lock() else {
+                return;
+            };
+            (guard.screen_observer.take(), guard.space_observer.take())
+        };
+        if let Some(handle) = screen_obs {
+            let ptr = handle.0 as *mut AnyObject;
+            if !ptr.is_null() {
+                unsafe {
+                    if let Some(obj) = Retained::from_raw(ptr) {
+                        NSNotificationCenter::defaultCenter().removeObserver(&obj);
+                    }
+                }
+            }
+        }
+        if let Some(handle) = space_obs {
+            let ptr = handle.0 as *mut AnyObject;
+            if !ptr.is_null() {
+                unsafe {
+                    if let Some(obj) = Retained::from_raw(ptr) {
+                        NSWorkspace::sharedWorkspace()
+                            .notificationCenter()
+                            .removeObserver(&obj);
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl Drop for MacOsWindowController {
     fn drop(&mut self) {
         self.stop_hover_tracking();
+        self.remove_screen_observers();
     }
 }
 
@@ -406,6 +691,7 @@ impl PlatformWindowOps for MacOsWindowController {
         window.setHidesOnDeactivate(false);
         window.setOpaque(false);
         window.setHasShadow(false);
+        window.invalidateShadow();
         window.setBackgroundColor(Some(&NSColor::clearColor()));
         window.setIgnoresMouseEvents(false);
 
@@ -417,6 +703,11 @@ impl PlatformWindowOps for MacOsWindowController {
 
         // Mount a real behind-window NSVisualEffectView BELOW WKWebView inside panel.contentView.
         let hud_vibrancy_ptr = if let Some(content_view) = window.contentView() {
+            content_view.setWantsLayer(true);
+            if let Some(layer) = content_view.layer() {
+                layer.setBorderWidth(0.0);
+                layer.setShadowOpacity(0.0);
+            }
             let existing = self.inner.lock().ok().and_then(|g| g.hud_vibrancy_ptr);
             if let Some(ptr) = existing {
                 Some(ptr)
@@ -433,7 +724,7 @@ impl PlatformWindowOps for MacOsWindowController {
                     subview_count = content_view.subviews().count(),
                     content_is_flipped = content_view.isFlipped(),
                     ?glass_theme,
-                    "mounted behind-window NSVisualEffectView under HUD WKWebView"
+                    "mounted behind-window NSVisualEffectView with maskImage support under HUD WKWebView"
                 );
                 Some(ptr)
             }
@@ -444,43 +735,56 @@ impl PlatformWindowOps for MacOsWindowController {
         let metrics = Self::position_window_on_screen(window, envelope, placement, mtm)?;
         window.orderFrontRegardless();
 
-        let current_rect = {
+        let (current_rect, mut mask_cache) = {
             if let Ok(mut guard) = self.inner.lock() {
                 guard.window_ptr = Some(raw_ptr as usize);
                 guard.hud_vibrancy_ptr = hud_vibrancy_ptr;
+                guard.hud_mask_key = None;
                 guard.envelope = envelope;
                 guard.placement = placement;
                 guard.last_monitor = Some(metrics.clone());
-                guard.region.rect
+                (guard.region.rect, guard.hud_mask_key)
             } else {
-                InteractiveRegionState::default().rect
+                (InteractiveRegionState::default().rect, None)
             }
         };
 
         if let Some(vev_ptr) = hud_vibrancy_ptr {
             let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
-            Self::apply_hud_vibrancy(window, vev, &current_rect, glass_theme);
+            Self::apply_hud_vibrancy(window, vev, &current_rect, glass_theme, &mut mask_cache);
+            if let Ok(mut guard) = self.inner.lock() {
+                guard.hud_mask_key = mask_cache;
+            }
         }
 
+        self.install_screen_observers();
         Self::apply_mouse_hit_test(&self.inner);
         Ok(metrics)
     }
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
         let wants_keyboard = rect.wants_keyboard;
-        let (window_ptr, vibrancy_ptr, glass_theme) = {
+        let (window_ptr, vibrancy_ptr, glass_theme, mut mask_cache) = {
             if let Ok(mut guard) = self.inner.lock() {
                 guard.region.rect = rect;
-                (guard.window_ptr, guard.hud_vibrancy_ptr, guard.glass_theme)
+                (
+                    guard.window_ptr,
+                    guard.hud_vibrancy_ptr,
+                    guard.glass_theme,
+                    guard.hud_mask_key,
+                )
             } else {
-                (None, None, GlassTheme::Obsidian)
+                (None, None, GlassTheme::Obsidian, None)
             }
         };
         if MainThreadMarker::new().is_some() {
             if let (Some(win_ptr), Some(vev_ptr)) = (window_ptr, vibrancy_ptr) {
                 let window: &NSWindow = unsafe { &*(win_ptr as *const NSWindow) };
                 let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
-                Self::apply_hud_vibrancy(window, vev, &rect, glass_theme);
+                Self::apply_hud_vibrancy(window, vev, &rect, glass_theme, &mut mask_cache);
+                if let Ok(mut guard) = self.inner.lock() {
+                    guard.hud_mask_key = mask_cache;
+                }
             }
         }
         Self::apply_mouse_hit_test(&self.inner);
@@ -538,7 +842,7 @@ impl PlatformWindowOps for MacOsWindowController {
     }
 
     fn set_glass_theme(&self, theme: GlassTheme) -> Result<(), PlatformError> {
-        let (window_ptr, hud_vev_ptr, overlay_vev_ptr, rect) = {
+        let (window_ptr, hud_vev_ptr, overlay_vev_ptr, rect, mut mask_cache) = {
             let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
@@ -548,6 +852,7 @@ impl PlatformWindowOps for MacOsWindowController {
                 guard.hud_vibrancy_ptr,
                 guard.overlay_vibrancy_ptr,
                 guard.region.rect,
+                guard.hud_mask_key,
             )
         };
 
@@ -555,7 +860,10 @@ impl PlatformWindowOps for MacOsWindowController {
             if let (Some(win_ptr), Some(vev_ptr)) = (window_ptr, hud_vev_ptr) {
                 let window: &NSWindow = unsafe { &*(win_ptr as *const NSWindow) };
                 let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
-                Self::apply_hud_vibrancy(window, vev, &rect, theme);
+                Self::apply_hud_vibrancy(window, vev, &rect, theme, &mut mask_cache);
+                if let Ok(mut guard) = self.inner.lock() {
+                    guard.hud_mask_key = mask_cache;
+                }
             }
             if let Some(overlay_ptr) = overlay_vev_ptr {
                 let vev: &NSVisualEffectView =
@@ -583,26 +891,53 @@ impl PlatformWindowOps for MacOsWindowController {
 
         let window: &NSWindow = unsafe { &*(raw_ptr as *const NSWindow) };
         window.setOpaque(false);
+        window.setHasShadow(false);
+        window.invalidateShadow();
         window.setBackgroundColor(Some(&NSColor::clearColor()));
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
         );
 
+        let scale = window.backingScaleFactor().max(1.0);
+        let mut overlay_mask_key = self.inner.lock().ok().and_then(|g| g.overlay_mask_key);
+
         let overlay_vibrancy_ptr = if let Some(content_view) = window.contentView() {
+            content_view.setWantsLayer(true);
+            if let Some(layer) = content_view.layer() {
+                layer.setBorderWidth(0.0);
+                layer.setShadowOpacity(0.0);
+            }
+            let bounds = content_view.bounds();
             let existing = self.inner.lock().ok().and_then(|g| g.overlay_vibrancy_ptr);
             if let Some(ptr) = existing {
                 let vev: &NSVisualEffectView = unsafe { &*(ptr as *const NSVisualEffectView) };
                 vev.setMaterial(material_for_glass_theme(theme));
+                Self::apply_vibrancy_mask_image(
+                    vev,
+                    bounds.size.width,
+                    bounds.size.height,
+                    24.0,
+                    false,
+                    scale,
+                    &mut overlay_mask_key,
+                );
                 Some(ptr)
             } else {
-                let bounds = content_view.bounds();
                 let vev = Self::create_vibrancy_view(mtm, bounds, theme);
                 vev.setAutoresizingMask(
                     NSAutoresizingMaskOptions::ViewWidthSizable
                         | NSAutoresizingMaskOptions::ViewHeightSizable,
                 );
-                Self::apply_layer_corner_mask(&vev, 24.0, false, bounds.size.height.max(48.0));
+                Self::apply_vibrancy_mask_image(
+                    &vev,
+                    bounds.size.width,
+                    bounds.size.height,
+                    24.0,
+                    false,
+                    scale,
+                    &mut overlay_mask_key,
+                );
                 content_view.addSubview_positioned_relativeTo(
                     &vev,
                     NSWindowOrderingMode::Below,
@@ -612,7 +947,7 @@ impl PlatformWindowOps for MacOsWindowController {
                 tracing::info!(
                     subview_count = content_view.subviews().count(),
                     ?theme,
-                    "mounted behind-window NSVisualEffectView under Overlay WKWebView"
+                    "mounted behind-window NSVisualEffectView with maskImage under Overlay WKWebView"
                 );
                 Some(ptr)
             }
@@ -623,13 +958,14 @@ impl PlatformWindowOps for MacOsWindowController {
         if let Ok(mut guard) = self.inner.lock() {
             guard.glass_theme = theme;
             guard.overlay_vibrancy_ptr = overlay_vibrancy_ptr;
+            guard.overlay_mask_key = overlay_mask_key;
         }
         Ok(())
     }
 
     fn start_hover_tracking(&self, on_hover: HoverCallback) -> Result<(), PlatformError> {
         let _mtm = MainThreadMarker::new().ok_or(PlatformError::MainThreadRequired)?;
-        self.stop_hover_tracking();
+        self.remove_hover_monitors();
 
         let inner_global = Arc::clone(&self.inner);
         let global_block = RcBlock::new(move |_event: NonNull<NSEvent>| {
@@ -665,29 +1001,26 @@ impl PlatformWindowOps for MacOsWindowController {
     }
 
     fn stop_hover_tracking(&self) {
-        let (global, local) = {
-            let Ok(mut guard) = self.inner.lock() else {
-                return;
-            };
-            guard.hover_cb = None;
-            (guard.global_monitor.take(), guard.local_monitor.take())
-        };
-        for handle in [global, local].into_iter().flatten() {
-            let ptr = handle.0 as *mut AnyObject;
-            if !ptr.is_null() {
-                unsafe {
-                    if let Some(obj) = Retained::from_raw(ptr) {
-                        NSEvent::removeMonitor(&obj);
-                    }
-                }
-            }
+        self.remove_hover_monitors();
+        self.remove_screen_observers();
+    }
+
+    fn set_monitor_changed_callback(&self, cb: Option<MonitorChangedCallback>) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.monitor_changed_cb = cb;
         }
+    }
+
+    fn reposition_hud_window(&self) -> Result<Option<MonitorMetrics>, PlatformError> {
+        let _mtm = MainThreadMarker::new().ok_or(PlatformError::MainThreadRequired)?;
+        Self::handle_screen_parameters_changed(&self.inner, "manual_reposition");
+        Ok(self.inner.lock().ok().and_then(|g| g.last_monitor.clone()))
     }
 
     fn current_monitor_metrics(&self) -> Option<MonitorMetrics> {
         if let Some(mtm) = MainThreadMarker::new() {
-            if let Some(screen) = Self::resolve_target_screen(mtm) {
-                return Some(Self::screen_to_metrics(&screen, 0));
+            if let Some((screen, idx)) = Self::resolve_target_screen(mtm) {
+                return Some(Self::screen_to_metrics(&screen, idx));
             }
         }
         self.inner.lock().ok().and_then(|g| g.last_monitor.clone())
@@ -1009,6 +1342,25 @@ mod tests {
         assert_eq!(
             material_for_glass_theme(GlassTheme::Frosted),
             NSVisualEffectMaterial::FullScreenUI
+        );
+    }
+
+    #[test]
+    fn builds_retina_rounded_mask_image_for_both_corner_modes() {
+        let flush_mask =
+            MacOsWindowController::build_rounded_mask_image(760.0, 200.0, 33.5, true, 2.0)
+                .expect("flush-top mask image should render");
+        assert_eq!(flush_mask.size().width, 760.0);
+        assert_eq!(flush_mask.size().height, 200.0);
+
+        let floating_mask =
+            MacOsWindowController::build_rounded_mask_image(760.0, 200.0, 33.5, false, 2.0)
+                .expect("floating rounded mask image should render");
+        assert_eq!(floating_mask.size().width, 760.0);
+        assert_eq!(floating_mask.size().height, 200.0);
+
+        assert!(
+            MacOsWindowController::build_rounded_mask_image(0.0, 200.0, 33.5, false, 2.0).is_none()
         );
     }
 

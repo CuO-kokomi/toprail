@@ -35,6 +35,7 @@ import type {
   HudEvent,
   InstallReport,
   ListeningPort,
+  MonitorMetrics,
   OverlayTab,
   QuestionAnswer,
   QuickLaunchSlot,
@@ -117,6 +118,7 @@ export interface BridgeEventHandlers {
   onHudEvent?: (event: HudEvent) => void;
   onCostUpdated?: (summary: CostSummary) => void;
   onHoverChanged?: (inside: boolean) => void;
+  onMonitorChanged?: (metrics: MonitorMetrics) => void;
   onOpenOverlay?: (tab: OverlayTab) => void;
   onSettingsUpdated?: (settings: AppSettings) => void;
 }
@@ -143,6 +145,23 @@ export const tauriBridge = {
 
   getWindowingCapability(): Promise<WindowingCapability> {
     return safeInvoke('get_windowing_capability', undefined, () => getDemoState().windowing);
+  },
+
+  getMonitorMetrics(): Promise<MonitorMetrics | null> {
+    return safeInvoke('get_monitor_metrics', undefined, () =>
+      typeof window !== 'undefined'
+        ? {
+            id: 'browser-preview',
+            origin_x: 0,
+            origin_y: 0,
+            width_logical: window.innerWidth,
+            height_logical: window.innerHeight,
+            scale_factor: window.devicePixelRatio || 1,
+            has_hardware_notch: false,
+            top_safe_inset: 0,
+          }
+        : null,
+    );
   },
 
   setActiveRect(rect: ActiveRect): Promise<void> {
@@ -467,11 +486,37 @@ export const tauriBridge = {
   },
 
   translateText(request: TranslationRequest): Promise<TranslationResult> {
-    return safeInvoke('translate_text', { request }, () => {
-      const state = getDemoState();
-      const result = createMockTranslation(request);
-      state.translations = [result, ...state.translations].slice(0, 20);
-      return result;
+    if (isTauriRuntime()) {
+      return invoke<TranslationResult>('translate_text', { request });
+    }
+    const state = getDemoState();
+    const result = createMockTranslation(request);
+    state.translations = [result, ...state.translations].slice(0, 20);
+    return Promise.resolve(result);
+  },
+
+  setTranslatorApiKey(presetId: string, apiKey: string): Promise<boolean> {
+    return safeInvoke('set_translator_api_key', { presetId, apiKey }, () => {
+      try {
+        if (apiKey.trim()) {
+          localStorage.setItem(`toprail_demo_key_${presetId}`, '1');
+        } else {
+          localStorage.removeItem(`toprail_demo_key_${presetId}`);
+        }
+      } catch {
+        // ignore storage errors in headless previews
+      }
+      return true;
+    });
+  },
+
+  hasTranslatorApiKey(presetId: string): Promise<boolean> {
+    return safeInvoke('has_translator_api_key', { presetId }, () => {
+      try {
+        return localStorage.getItem(`toprail_demo_key_${presetId}`) === '1';
+      } catch {
+        return false;
+      }
     });
   },
 
@@ -568,6 +613,7 @@ export const tauriBridge = {
       register<HudEvent>('toprail://hud-event', handlers.onHudEvent),
       register<CostSummary>('toprail://cost-updated', handlers.onCostUpdated),
       register<boolean>('toprail://hover-changed', handlers.onHoverChanged),
+      register<MonitorMetrics>('toprail://monitor-changed', handlers.onMonitorChanged),
       register<OverlayTab>('toprail://open-overlay', handlers.onOpenOverlay),
       register<AppSettings>('toprail://settings-updated', handlers.onSettingsUpdated),
     ]);

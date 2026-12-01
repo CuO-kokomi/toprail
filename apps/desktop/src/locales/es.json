@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "Ctx {{percent}}%",
-    "click_to_focus": "Clic para enfocar terminal ↗",
+    "click_to_focus": "Clic para enfocar terminal",
     "focus_short": "Enfocar ↗",
     "no_active_sessions": "Sin sesiones activas",
     "no_agent_sessions": "{{agent}} sin sesión activa",
@@ -195,7 +195,7 @@
     "last_30d_label": "30d",
     "burn_rate": "{{rate}}/h",
     "burn_rate_label": "Ritmo",
-    "open_dashboard": "Ver desglose ↗",
+    "open_dashboard": "Ver desglose",
     "pool_gemini": "Pool Gemini",
     "pool_claude": "Pool Claude",
     "switch_pool": "Cambiar pool de cuota",
@@ -323,7 +323,22 @@
       "es": "Español",
       "pt-BR": "Portugués",
       "ru": "Ruso"
-    }
+    },
+    "enter_hint": "Enter traduce · Shift+Enter línea",
+    "click_to_copy": "Clic para copiar",
+    "engine_settings": "Ajustes del motor",
+    "api_key_label": "Clave API (Llavero OS)",
+    "api_key_placeholder": "Pega la clave API…",
+    "api_key_saved": "Clave guardada",
+    "api_key_missing": "Clave requerida",
+    "base_url_label": "URL base",
+    "model_label": "Modelo",
+    "cli_tool_label": "CLI local",
+    "save_key": "Guardar",
+    "clear_input": "Limpiar",
+    "placement_inline": "En la isla",
+    "placement_overlay": "Ventana centrada",
+    "switch_to_cli": "Usar CLI local"
   },
   "quick_launch": {
     "roles": {

@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "Ctx {{percent}}%",
-    "click_to_focus": "クリックで端末へ移動 ↗",
+    "click_to_focus": "クリックで端末へ移動",
     "focus_short": "端末 ↗",
     "no_active_sessions": "稼働中のセッションなし",
     "no_agent_sessions": "{{agent}} の稼働セッションなし",
@@ -195,7 +195,7 @@
     "last_30d_label": "30日",
     "burn_rate": "{{rate}}/h",
     "burn_rate_label": "消費ペース",
-    "open_dashboard": "詳細を見る ↗",
+    "open_dashboard": "詳細を見る",
     "pool_gemini": "Gemini 枠",
     "pool_claude": "Claude 枠",
     "switch_pool": "クォータ枠を切替",
@@ -323,7 +323,22 @@
       "es": "スペイン語",
       "pt-BR": "ポルトガル語",
       "ru": "ロシア語"
-    }
+    },
+    "enter_hint": "Enter で翻訳 · Shift+Enter で改行",
+    "click_to_copy": "クリックで訳文をコピー",
+    "engine_settings": "エンジン設定",
+    "api_key_label": "API キー（OS キーチェーン）",
+    "api_key_placeholder": "API キーを貼り付け…",
+    "api_key_saved": "保存済み",
+    "api_key_missing": "キー未設定",
+    "base_url_label": "ベース URL",
+    "model_label": "モデル",
+    "cli_tool_label": "ローカル CLI",
+    "save_key": "保存",
+    "clear_input": "クリア",
+    "placement_inline": "アイランド内",
+    "placement_overlay": "中央ウィンドウ",
+    "switch_to_cli": "ローカル CLI を使用"
   },
   "quick_launch": {
     "roles": {

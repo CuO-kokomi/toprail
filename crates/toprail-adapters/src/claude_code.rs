@@ -2,9 +2,12 @@ use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, NaiveTime, TimeZone, Utc,
+};
 use serde_json::{json, Map, Value};
 use toprail_core::{
     config_dir, ActiveTool, AgentAdapter, AgentCapabilities, AgentDescriptor, AgentErrorCode,
@@ -62,6 +65,7 @@ pub struct ClaudeTranscriptTail {
 pub struct ClaudeCodeAdapter {
     claude_dir: PathBuf,
     toprail_config_dir: PathBuf,
+    legacy_statusline_dir: Option<PathBuf>,
     binary_override: Option<PathBuf>,
     pricing: PricingTable,
 }
@@ -74,14 +78,15 @@ impl Default for ClaudeCodeAdapter {
 
 impl ClaudeCodeAdapter {
     pub fn new() -> Self {
-        let claude_dir = dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(".claude");
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+        let claude_dir = home.join(".claude");
+        let legacy_statusline_dir = Some(home.join(".claude-code-notch").join("statusline"));
         let toprail_cfg = config_dir();
         let pricing = PricingTable::load_from_dir(&toprail_cfg, Utc::now());
         Self {
             claude_dir,
             toprail_config_dir: toprail_cfg,
+            legacy_statusline_dir,
             binary_override: None,
             pricing,
         }
@@ -93,9 +98,15 @@ impl ClaudeCodeAdapter {
         Self {
             claude_dir,
             toprail_config_dir,
+            legacy_statusline_dir: None,
             binary_override: None,
             pricing,
         }
+    }
+
+    pub fn with_legacy_statusline_dir(mut self, dir: Option<PathBuf>) -> Self {
+        self.legacy_statusline_dir = dir;
+        self
     }
 
     pub fn with_binary_override(mut self, binary: Option<PathBuf>) -> Self {
@@ -289,6 +300,126 @@ impl ClaudeCodeAdapter {
         };
 
         (snapshot, context_event)
+    }
+
+    /// Resolves the official `claude` binary path without touching credentials or Keychain.
+    fn resolve_claude_binary(&self) -> Option<PathBuf> {
+        if let Some(over) = &self.binary_override {
+            return Some(over.clone());
+        }
+        if let Ok(found) = which::which("claude") {
+            return Some(found);
+        }
+        let mut candidates = vec![
+            PathBuf::from("/opt/homebrew/bin/claude"),
+            PathBuf::from("/usr/local/bin/claude"),
+        ];
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".local/bin/claude"));
+            candidates.push(home.join(".claude/local/claude"));
+        }
+        candidates.into_iter().find(|p| p.is_file())
+    }
+
+    /// Invokes the official `claude -p "/usage"` CLI fallback with zero hooks, zero session
+    /// persistence, and zero MCP loading. Drains to completion in a background worker — NEVER
+    /// SIGKILLs mid-OAuth refresh!
+    ///
+    /// Security invariant: delegates strictly to the official `claude` executable; zero Keychain
+    /// reads and zero OAuth token scraping.
+    pub fn fetch_cli_usage_blocking(&self) -> Option<AgentUsageSnapshot> {
+        let exe = self.resolve_claude_binary()?;
+        let work_dir = self.toprail_config_dir.join("claude-usage");
+        let _ = std::fs::create_dir_all(&work_dir);
+
+        let mut cmd = Command::new(&exe);
+        cmd.current_dir(&work_dir)
+            .args([
+                "-p",
+                "/usage",
+                "--no-session-persistence",
+                "--strict-mcp-config",
+                "--setting-sources",
+                "project",
+                "--settings",
+                r#"{"disableAllHooks":true}"#,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        // `claude` requires `USER` to recognize subscription login; otherwise `/usage` degrades to `/cost`.
+        if std::env::var_os("USER").is_none() {
+            if let Some(user) = std::env::var_os("LOGNAME").or_else(|| std::env::var_os("USERNAME"))
+            {
+                cmd.env("USER", user);
+            }
+        }
+
+        // Wait cleanly to exit without force-killing so Claude never aborts mid-token-refresh.
+        let output = cmd.output().ok()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let now = Utc::now();
+        let windows = Self::parse_claude_usage_cli_output(&stdout, now)?;
+
+        Some(AgentUsageSnapshot {
+            agent_id: AgentId::ClaudeCode,
+            windows,
+            tokens_today: TokenTotals::default(),
+            cost_today_usd: None,
+            cost_basis: CostBasis::SubscriptionQuota,
+            plan_tier: None,
+            active_model: None,
+            source: TelemetrySource::OfficialCli,
+            updated_at: now,
+        })
+    }
+
+    /// Parses human-readable output from `claude -p "/usage"`, e.g.:
+    /// - `Current session: 60% used · resets Oct 22 at 4:29am (Asia/Singapore)`
+    /// - `Current week (all models): 11% used · resets Oct 27 at 4:59pm (Asia/Singapore)`
+    ///
+    /// Returns `None` cleanly for API-key `/cost` output (`Total cost: ...`) or login prompts.
+    pub fn parse_claude_usage_cli_output(
+        text: &str,
+        now: DateTime<Utc>,
+    ) -> Option<Vec<QuotaWindow>> {
+        let mut five_hour: Option<QuotaWindow> = None;
+        let mut seven_day: Option<QuotaWindow> = None;
+
+        for raw_line in text.lines() {
+            let line = raw_line.trim();
+            if line.starts_with("Current session") {
+                if let Some((used, resets_at)) = parse_claude_usage_line(line, now) {
+                    five_hour = Some(QuotaWindow {
+                        id: "five_hour".to_string(),
+                        kind: QuotaWindowKind::RollingHours { hours: 5 },
+                        used_percent: used,
+                        resets_at,
+                    });
+                }
+            } else if line.starts_with("Current week (all models)")
+                || line.starts_with("Current week:")
+            {
+                if let Some((used, resets_at)) = parse_claude_usage_line(line, now) {
+                    seven_day = Some(QuotaWindow {
+                        id: "seven_day".to_string(),
+                        kind: QuotaWindowKind::RollingDays { days: 7 },
+                        used_percent: used,
+                        resets_at,
+                    });
+                }
+            }
+        }
+
+        let mut windows = Vec::new();
+        if let Some(w) = five_hour {
+            windows.push(w);
+        }
+        if let Some(w) = seven_day {
+            windows.push(w);
+        }
+        (!windows.is_empty()).then_some(windows)
     }
 
     /// Parses the trailing 256 KiB of a Claude Code JSONL transcript to detect synthetic API errors,
@@ -1169,27 +1300,40 @@ impl AgentAdapter for ClaudeCodeAdapter {
         let now = Utc::now();
 
         // 1. Check official `statusLine` snapshots forwarded by `toprail-hook statusline`
-        //    (both `statusline/claude_code/*.json` and `statusline_cache/claude_code.json`).
-        let mut statusline_snap: Option<(DateTime<Utc>, AgentUsageSnapshot)> = None;
-        let mut candidate_files = Vec::new();
-        let cache_dir = self.statusline_cache_dir();
-        if cache_dir.is_dir() {
-            if let Ok(entries) = std::fs::read_dir(&cache_dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.extension().and_then(|e| e.to_str()) == Some("json") {
-                        candidate_files.push(path);
+        //    (Toprail's `statusline/claude_code/*.json`, `statusline_cache/claude_code.json`,
+        //    AND read-only fallback `~/.claude-code-notch/statusline/*.json`).
+        let mut candidate_files: Vec<(DateTime<Utc>, PathBuf)> = Vec::new();
+        for dir in [
+            Some(self.statusline_cache_dir()),
+            self.legacy_statusline_dir.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if dir.is_dir() {
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                            let mtime = file_mtime_utc(&path).unwrap_or(now);
+                            candidate_files.push((mtime, path));
+                        }
                     }
                 }
             }
         }
         let single_cache = self.statusline_cache_file();
         if single_cache.is_file() {
-            candidate_files.push(single_cache);
+            let mtime = file_mtime_utc(&single_cache).unwrap_or(now);
+            candidate_files.push((mtime, single_cache));
         }
+        candidate_files.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-        for path in candidate_files {
-            let mtime = file_mtime_utc(&path).unwrap_or(now);
+        // Prefer the newest file carrying `rate_limits` windows so a newer session without
+        // quota fields never hides an earlier session's valid 5h/7d windows.
+        let mut statusline_with_windows: Option<AgentUsageSnapshot> = None;
+        let mut statusline_fallback: Option<AgentUsageSnapshot> = None;
+        for (mtime, path) in candidate_files {
             let Ok(raw) = std::fs::read_to_string(&path) else {
                 continue;
             };
@@ -1197,11 +1341,16 @@ impl AgentAdapter for ClaudeCodeAdapter {
                 continue;
             };
             if let (Some(snap), _) = self.parse_statusline_json(&val, mtime) {
-                if statusline_snap.as_ref().map_or(true, |(ts, _)| mtime > *ts) {
-                    statusline_snap = Some((mtime, snap));
+                if !snap.windows.is_empty() {
+                    statusline_with_windows = Some(snap);
+                    break;
+                }
+                if statusline_fallback.is_none() {
+                    statusline_fallback = Some(snap);
                 }
             }
         }
+        let statusline_snap = statusline_with_windows.or(statusline_fallback);
 
         // 2. Always aggregate today's local JSONL transcripts (zero credential scraping).
         let start_of_today = now
@@ -1221,7 +1370,7 @@ impl AgentAdapter for ClaudeCodeAdapter {
             }
         }
 
-        if let Some((_, mut snap)) = statusline_snap {
+        if let Some(mut snap) = statusline_snap {
             if tokens_today.total_tokens() > snap.tokens_today.total_tokens() {
                 snap.tokens_today = tokens_today;
             }
@@ -1493,6 +1642,153 @@ impl AgentAdapter for ClaudeCodeAdapter {
             changes,
         })
     }
+}
+
+fn parse_claude_usage_line(line: &str, now: DateTime<Utc>) -> Option<(f64, Option<DateTime<Utc>>)> {
+    // Match `<number>% used` anywhere on the line (case-insensitive `used`).
+    let lower = line.to_ascii_lowercase();
+    let pct_idx = lower.find('%')?;
+    let before = &line[..pct_idx];
+    let num_start = before
+        .rfind(|c: char| !c.is_ascii_digit() && c != '.')
+        .map(|i| i + 1)
+        .unwrap_or(0);
+    let used: f64 = before[num_start..].parse().ok()?;
+    let after_pct = lower[pct_idx + 1..].trim_start();
+    if !after_pct.starts_with("used") {
+        return None;
+    }
+
+    let resets_at = line
+        .find("resets ")
+        .and_then(|idx| parse_claude_reset_datetime(&line[idx + "resets ".len()..], now));
+
+    Some((used.clamp(0.0, 100.0), resets_at))
+}
+
+fn parse_claude_reset_datetime(raw: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    let mut text = raw.trim();
+    let mut offset_secs: Option<i32> = None;
+
+    if let (Some(open), Some(close)) = (text.rfind('('), text.rfind(')')) {
+        if open < close {
+            let tz_name = text[open + 1..close].trim();
+            offset_secs = resolve_common_tz_offset_secs(tz_name);
+            text = text[..open].trim();
+        }
+    }
+
+    let offset = FixedOffset::east_opt(
+        offset_secs.unwrap_or_else(|| Local::now().offset().local_minus_utc()),
+    )?;
+    let now_local = now.with_timezone(&offset);
+
+    let (parsed_month_day, time_part) = if let Some((date_str, time_str)) = text.split_once(" at ")
+    {
+        (parse_month_day(date_str.trim()), Some(time_str.trim()))
+    } else if let Some((date_str, time_str)) = text.split_once(',') {
+        (parse_month_day(date_str.trim()), Some(time_str.trim()))
+    } else if let Some(md) = parse_month_day(text) {
+        (Some(md), None)
+    } else {
+        (None, Some(text))
+    };
+
+    let (has_date, month, day) = match parsed_month_day {
+        Some((m, d)) => (true, m, d),
+        None => (false, now_local.month(), now_local.day()),
+    };
+
+    let time = match time_part {
+        Some(ts) => parse_12h_time(ts)?,
+        None => NaiveTime::from_hms_opt(0, 0, 0)?,
+    };
+
+    let mut year = now_local.year();
+    let mut candidate = NaiveDate::from_ymd_opt(year, month, day)
+        .and_then(|d| offset.from_local_datetime(&d.and_time(time)).single())?;
+
+    // If the parsed timestamp already passed (>1h ago), roll forward by 1 day (time-only) or 1 year (month+day).
+    if candidate < now_local - Duration::hours(1) {
+        if has_date {
+            year += 1;
+            candidate = NaiveDate::from_ymd_opt(year, month, day)
+                .and_then(|d| offset.from_local_datetime(&d.and_time(time)).single())?;
+        } else {
+            candidate += Duration::days(1);
+        }
+    }
+
+    Some(candidate.with_timezone(&Utc))
+}
+
+fn parse_month_day(s: &str) -> Option<(u32, u32)> {
+    let mut parts = s.split_whitespace();
+    let mon_str = parts.next()?.to_ascii_lowercase();
+    let day_str = parts.next()?;
+    let month = match mon_str.as_str() {
+        "jan" | "january" => 1,
+        "feb" | "february" => 2,
+        "mar" | "march" => 3,
+        "apr" | "april" => 4,
+        "may" => 5,
+        "jun" | "june" => 6,
+        "jul" | "july" => 7,
+        "aug" | "august" => 8,
+        "sep" | "sept" | "september" => 9,
+        "oct" | "october" => 10,
+        "nov" | "november" => 11,
+        "dec" | "december" => 12,
+        _ => return None,
+    };
+    let day: u32 = day_str.trim_end_matches(',').parse().ok()?;
+    (1..=31).contains(&day).then_some((month, day))
+}
+
+fn parse_12h_time(raw: &str) -> Option<NaiveTime> {
+    let lower = raw.trim().to_ascii_lowercase();
+    let (body, is_pm) = if let Some(b) = lower.strip_suffix("am") {
+        (b.trim(), false)
+    } else {
+        let b = lower.strip_suffix("pm")?;
+        (b.trim(), true)
+    };
+    let (h_str, m_str) = body.split_once(':').unwrap_or((body, "0"));
+    let mut hour: u32 = h_str.parse().ok()?;
+    let min: u32 = m_str.parse().ok()?;
+    if !(1..=12).contains(&hour) || min > 59 {
+        return None;
+    }
+    if is_pm && hour != 12 {
+        hour += 12;
+    } else if !is_pm && hour == 12 {
+        hour = 0;
+    }
+    NaiveTime::from_hms_opt(hour, min, 0)
+}
+
+fn resolve_common_tz_offset_secs(tz: &str) -> Option<i32> {
+    let hours: f64 = match tz {
+        "UTC" | "GMT" | "Etc/UTC" | "Europe/London" => 0.0,
+        "Asia/Singapore" | "Asia/Shanghai" | "Asia/Hong_Kong" | "Asia/Taipei"
+        | "Asia/Kuala_Lumpur" | "Australia/Perth" | "CST" | "HKT" | "SGT" => 8.0,
+        "Asia/Tokyo" | "Asia/Seoul" | "JST" | "KST" => 9.0,
+        "Asia/Kolkata" | "IST" => 5.5,
+        "Asia/Dubai" => 4.0,
+        "Europe/Berlin" | "Europe/Paris" | "Europe/Madrid" | "CET" => 1.0,
+        "CEST" => 2.0,
+        "Europe/Moscow" => 3.0,
+        "America/Los_Angeles" | "PST" => -8.0,
+        "PDT" => -7.0,
+        "America/Denver" | "MST" => -7.0,
+        "America/Chicago" => -6.0,
+        "America/New_York" | "EST" => -5.0,
+        "EDT" => -4.0,
+        "America/Sao_Paulo" => -3.0,
+        "Australia/Sydney" => 10.0,
+        _ => return None,
+    };
+    Some((hours * 3600.0) as i32)
 }
 
 fn group_contains_toprail(entry: &Value) -> bool {
@@ -1853,6 +2149,75 @@ mod tests {
                 .len(),
             1
         );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_claude_cli_usage_output_into_5h_and_7d_quota_windows() {
+        let now = DateTime::parse_from_rfc3339("2026-10-22T01:00:00+08:00")
+            .unwrap()
+            .with_timezone(&Utc);
+        let sample = "\
+Current session: 60% used · resets Oct 22 at 4:29am (Asia/Singapore)\n\
+Current week (all models): 11.5% used · resets Oct 27 at 4:59pm (Asia/Singapore)\n";
+
+        let windows = ClaudeCodeAdapter::parse_claude_usage_cli_output(sample, now)
+            .expect("should parse both 5h and 7d windows");
+        assert_eq!(windows.len(), 2);
+        assert_eq!(windows[0].id, "five_hour");
+        assert!((windows[0].used_percent - 60.0).abs() < 0.01);
+        assert!(windows[0].resets_at.is_some());
+        assert_eq!(windows[1].id, "seven_day");
+        assert!((windows[1].used_percent - 11.5).abs() < 0.01);
+        assert!(windows[1].resets_at.is_some());
+
+        // API-key fallback (`/cost` output) must return None cleanly.
+        let api_fallback = "Total cost: $0.0000\nUsage: 0 input, 0 output\n";
+        assert!(ClaudeCodeAdapter::parse_claude_usage_cli_output(api_fallback, now).is_none());
+    }
+
+    #[tokio::test]
+    async fn reads_legacy_claude_notch_statusline_dir_readonly_for_quota_rings() {
+        let root = temp_root("claude-legacy-sl");
+        let claude_dir = root.join(".claude");
+        let cfg_dir = root.join("toprail");
+        let legacy_dir = root.join("legacy-statusline");
+        std::fs::create_dir_all(&claude_dir).unwrap();
+        std::fs::create_dir_all(&cfg_dir).unwrap();
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+
+        let reset_5h = (Utc::now() + Duration::hours(3)).timestamp();
+        let reset_7d = (Utc::now() + Duration::days(4)).timestamp();
+        let legacy_file = legacy_dir.join("session-legacy.json");
+        std::fs::write(
+            &legacy_file,
+            serde_json::to_string(&json!({
+                "session_id": "legacy-1",
+                "model": { "display_name": "claude-sonnet-4-6" },
+                "rate_limits": {
+                    "five_hour": { "used_percentage": 24.0, "resets_at": reset_5h },
+                    "seven_day": { "used_percentage": 9.0, "resets_at": reset_7d }
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let adapter = ClaudeCodeAdapter::with_paths(claude_dir, cfg_dir)
+            .with_legacy_statusline_dir(Some(legacy_dir.clone()));
+        let usage = adapter
+            .fetch_usage_telemetry()
+            .await
+            .expect("should read legacy statusline quota windows");
+        assert_eq!(usage.source, TelemetrySource::Statusline);
+        assert_eq!(usage.cost_basis, CostBasis::SubscriptionQuota);
+        assert_eq!(usage.windows.len(), 2);
+        assert_eq!(usage.windows[0].id, "five_hour");
+        assert!((usage.windows[0].used_percent - 24.0).abs() < 0.01);
+        assert_eq!(usage.windows[1].id, "seven_day");
+        // Strictly read-only: legacy file untouched.
+        assert!(legacy_file.is_file());
 
         let _ = std::fs::remove_dir_all(&root);
     }

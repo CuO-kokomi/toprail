@@ -1,6 +1,7 @@
 //! Complete Tauri v2 IPC command surface matching `apps/desktop/src/lib/tauriBridge.ts` 1:1.
 
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -20,7 +21,8 @@ use toprail_platform::WindowingCapability;
 use toprail_widgets::{HttpTranslateEngine, LocalAgentCliEngine, LocalCliKind, PortMonitorService};
 
 use crate::runtime::{
-    emit_fleet_snapshot, open_or_toggle_overlay, refresh_history_and_cost, EVENT_SETTINGS_UPDATED,
+    emit_fleet_snapshot, open_or_toggle_overlay, refresh_history_and_cost,
+    trigger_claude_cli_usage_if_needed, EVENT_SETTINGS_UPDATED,
 };
 use crate::state::{
     resolve_hook_binary_path, save_quick_launch_to_disk, save_settings_to_disk, AppState,
@@ -81,11 +83,22 @@ pub fn get_windowing_capability(state: State<'_, Arc<AppState>>) -> WindowingCap
 }
 
 #[tauri::command]
+pub fn get_monitor_metrics(
+    state: State<'_, Arc<AppState>>,
+) -> Option<toprail_platform::windowing::MonitorMetrics> {
+    state.window_manager.current_monitor_metrics()
+}
+
+#[tauri::command]
 pub fn update_active_rect(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
     rect: ActiveRect,
 ) -> Result<(), String> {
+    let was_expanded = state.hud_was_expanded.swap(rect.expanded, Ordering::SeqCst);
+    if rect.expanded && !was_expanded {
+        trigger_claude_cli_usage_if_needed(&app, state.inner(), false);
+    }
     let wm = Arc::clone(&state.window_manager);
     app.run_on_main_thread(move || {
         if let Err(err) = wm.update_active_rect(rect) {
@@ -133,7 +146,9 @@ pub async fn refresh_usage_telemetry(
     state: State<'_, Arc<AppState>>,
     agent_id: Option<AgentId>,
 ) -> Result<CostSummary, String> {
-    let _ = agent_id;
+    if agent_id.is_none() || agent_id == Some(AgentId::ClaudeCode) {
+        trigger_claude_cli_usage_if_needed(&app, state.inner(), true);
+    }
     Ok(refresh_history_and_cost(Some(&app), &state, true).await)
 }
 

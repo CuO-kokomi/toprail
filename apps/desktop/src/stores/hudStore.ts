@@ -24,6 +24,7 @@ import type {
   HudEvent,
   InstallReport,
   ListeningPort,
+  MonitorMetrics,
   OverlayTab,
   QuestionAnswer,
   QuickLaunchSlot,
@@ -63,6 +64,7 @@ interface HudStoreState {
   isDemoMode: boolean;
   nowMs: number;
   windowingCapability: WindowingCapability | null;
+  monitorMetrics: MonitorMetrics | null;
 
   // Dynamic Island presentation state
   expanded: boolean;
@@ -94,6 +96,8 @@ interface HudStoreState {
   clipboard: ClipboardState | null;
   translations: TranslationResult[];
   translating: boolean;
+  translationError: string | null;
+  translatorDraft: { text: string; autoRun: boolean } | null;
   quickLaunchSlots: QuickLaunchSlot[];
   doctorReport: DoctorReport | null;
   installPreview: InstallReport | null;
@@ -144,6 +148,8 @@ interface HudStoreState {
   clearClipboard: () => Promise<void>;
   toggleClipboardPin: (id: string) => Promise<void>;
   translate: (req: TranslationRequest) => Promise<TranslationResult | null>;
+  setTranslatorDraft: (draft: { text: string; autoRun: boolean } | null) => void;
+  clearTranslationError: () => void;
   saveQuickLaunchSlots: (slots: QuickLaunchSlot[]) => Promise<void>;
   launchQuickSlot: (slot: QuickLaunchSlot) => Promise<void>;
 
@@ -158,6 +164,7 @@ interface HudStoreState {
   applyFleetUpdate: (fleet: SessionFleetState) => void;
   applyHudEvent: (event: HudEvent) => void;
   applyCostUpdate: (costSummary: CostSummary) => void;
+  applyMonitorUpdate: (metrics: MonitorMetrics) => void;
 
   // Browser preview simulators (no-op in Tauri unless called)
   simulateApproval: () => void;
@@ -174,6 +181,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   isDemoMode: !tauriBridge.isTauri(),
   nowMs: Date.now(),
   windowingCapability: null,
+  monitorMetrics: null,
 
   expanded: false,
   locked: false,
@@ -201,6 +209,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   clipboard: null,
   translations: [],
   translating: false,
+  translationError: null,
+  translatorDraft: null,
   quickLaunchSlots: [],
   doctorReport: null,
   installPreview: null,
@@ -213,6 +223,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         fleet,
         costSummary,
         windowingCapability,
+        monitorMetrics,
         recentSessions,
         gitStatus,
         systemStats,
@@ -229,6 +240,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         tauriBridge.getFleetState(),
         tauriBridge.getCostSummary(),
         tauriBridge.getWindowingCapability(),
+        tauriBridge.getMonitorMetrics(),
         tauriBridge.searchSessions({ text: null, agent_id: null, project_name: null, limit: 24, offset: 0 }),
         tauriBridge.getGitStatus(),
         tauriBridge.getSystemStats(),
@@ -258,6 +270,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         fleet,
         costSummary,
         windowingCapability,
+        monitorMetrics,
         recentSessions,
         gitStatus,
         systemStats,
@@ -579,19 +592,24 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
 
   translate: async (req) => {
     if (!req.text.trim()) return null;
-    set({ translating: true });
+    set({ translating: true, translationError: null });
     try {
       const result = await tauriBridge.translateText(req);
       set((state) => ({
         translating: false,
+        translationError: null,
         translations: [result, ...state.translations.filter((r) => r.id !== result.id)].slice(0, 20),
       }));
       return result;
-    } catch {
-      set({ translating: false });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ translating: false, translationError: msg });
       return null;
     }
   },
+
+  setTranslatorDraft: (translatorDraft) => set({ translatorDraft }),
+  clearTranslationError: () => set({ translationError: null }),
 
   saveQuickLaunchSlots: async (slots) => {
     const saved = await tauriBridge.saveQuickLaunchSlots(slots);
@@ -655,6 +673,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   },
 
   applyCostUpdate: (costSummary) => set({ costSummary }),
+
+  applyMonitorUpdate: (monitorMetrics) => set({ monitorMetrics }),
 
   simulateApproval: () => {
     const approval = createDemoApproval();

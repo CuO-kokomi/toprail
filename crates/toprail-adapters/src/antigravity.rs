@@ -49,6 +49,7 @@ pub struct AntigravityTranscriptInfo {
 pub struct AntigravityAdapter {
     gemini_dir: PathBuf,
     toprail_config_dir: PathBuf,
+    legacy_statusline_dir: Option<PathBuf>,
     binary_override: Option<PathBuf>,
     pricing: PricingTable,
 }
@@ -61,14 +62,15 @@ impl Default for AntigravityAdapter {
 
 impl AntigravityAdapter {
     pub fn new() -> Self {
-        let gemini_dir = dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join(".gemini");
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+        let gemini_dir = home.join(".gemini");
+        let legacy_statusline_dir = Some(home.join(".claude-code-notch").join("agy-statusline"));
         let toprail_cfg = config_dir();
         let pricing = PricingTable::load_from_dir(&toprail_cfg, Utc::now());
         Self {
             gemini_dir,
             toprail_config_dir: toprail_cfg,
+            legacy_statusline_dir,
             binary_override: None,
             pricing,
         }
@@ -80,9 +82,15 @@ impl AntigravityAdapter {
         Self {
             gemini_dir,
             toprail_config_dir,
+            legacy_statusline_dir: None,
             binary_override: None,
             pricing,
         }
+    }
+
+    pub fn with_legacy_statusline_dir(mut self, dir: Option<PathBuf>) -> Self {
+        self.legacy_statusline_dir = dir;
+        self
     }
 
     pub fn with_binary_override(mut self, binary: Option<PathBuf>) -> Self {
@@ -185,7 +193,7 @@ impl AntigravityAdapter {
                 let Some(bucket) = bucket_val.as_object() else {
                     continue;
                 };
-                if let Some(w) = parse_agy_quota_bucket(pool_key, bucket) {
+                if let Some(w) = parse_agy_quota_bucket(pool_key, bucket, now) {
                     windows.push(w);
                 }
             }
@@ -198,7 +206,7 @@ impl AntigravityAdapter {
                     let Some(bucket) = bucket_val.as_object() else {
                         continue;
                     };
-                    if let Some(w) = parse_agy_quota_bucket(pool_key, bucket) {
+                    if let Some(w) = parse_agy_quota_bucket(pool_key, bucket, now) {
                         windows.push(w);
                     }
                 }
@@ -832,28 +840,40 @@ impl AgentAdapter for AntigravityAdapter {
     async fn fetch_usage_telemetry(&self) -> Option<AgentUsageSnapshot> {
         let now = Utc::now();
 
-        // 1. Check official `agy` CLI `statusLine` snapshots (both `statusline/antigravity/*.json`
-        //    and `statusline_cache/antigravity.json`, strictly zero Keychain/vscdb!).
-        let mut statusline_snap: Option<(DateTime<Utc>, AgentUsageSnapshot)> = None;
-        let mut candidate_files = Vec::new();
-        let cache_dir = self.statusline_cache_dir();
-        if cache_dir.is_dir() {
-            if let Ok(entries) = std::fs::read_dir(&cache_dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.extension().and_then(|e| e.to_str()) == Some("json") {
-                        candidate_files.push(path);
+        // 1. Check official `agy` CLI `statusLine` snapshots (Toprail's `statusline/antigravity/*.json`,
+        //    `statusline_cache/antigravity.json`, AND read-only fallback `~/.claude-code-notch/agy-statusline/*.json`).
+        //    Strictly zero Keychain or `state.vscdb` scraping!
+        let mut candidate_files: Vec<(DateTime<Utc>, PathBuf)> = Vec::new();
+        for dir in [
+            Some(self.statusline_cache_dir()),
+            self.legacy_statusline_dir.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if dir.is_dir() {
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                            let mtime = file_mtime_utc(&path).unwrap_or(now);
+                            candidate_files.push((mtime, path));
+                        }
                     }
                 }
             }
         }
         let single_cache = self.statusline_cache_file();
         if single_cache.is_file() {
-            candidate_files.push(single_cache);
+            let mtime = file_mtime_utc(&single_cache).unwrap_or(now);
+            candidate_files.push((mtime, single_cache));
         }
+        candidate_files.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-        for path in candidate_files {
-            let mtime = file_mtime_utc(&path).unwrap_or(now);
+        // Prefer the newest file that actually contains quota windows, falling back to newest metadata.
+        let mut statusline_with_windows: Option<AgentUsageSnapshot> = None;
+        let mut statusline_fallback: Option<AgentUsageSnapshot> = None;
+        for (mtime, path) in candidate_files {
             let Ok(raw) = std::fs::read_to_string(&path) else {
                 continue;
             };
@@ -861,11 +881,16 @@ impl AgentAdapter for AntigravityAdapter {
                 continue;
             };
             if let (Some(snap), _) = self.parse_statusline_json(&val, mtime) {
-                if statusline_snap.as_ref().map_or(true, |(ts, _)| mtime > *ts) {
-                    statusline_snap = Some((mtime, snap));
+                if !snap.windows.is_empty() {
+                    statusline_with_windows = Some(snap);
+                    break;
+                }
+                if statusline_fallback.is_none() {
+                    statusline_fallback = Some(snap);
                 }
             }
         }
+        let statusline_snap = statusline_with_windows.or(statusline_fallback);
 
         // 2. Always aggregate today's local brain `transcript.jsonl` files so daily tokens & cost
         //    are accurate both as a fallback AND alongside statusLine quota rings.
@@ -887,7 +912,7 @@ impl AgentAdapter for AntigravityAdapter {
             }
         }
 
-        if let Some((_, mut snap)) = statusline_snap {
+        if let Some(mut snap) = statusline_snap {
             if tokens_today.total_tokens() > snap.tokens_today.total_tokens() {
                 snap.tokens_today = tokens_today;
             }
@@ -1178,7 +1203,11 @@ impl AgentAdapter for AntigravityAdapter {
     }
 }
 
-fn parse_agy_quota_bucket(pool_key: &str, bucket: &Map<String, Value>) -> Option<QuotaWindow> {
+fn parse_agy_quota_bucket(
+    pool_key: &str,
+    bucket: &Map<String, Value>,
+    base_ts: DateTime<Utc>,
+) -> Option<QuotaWindow> {
     let used = json_f64(
         bucket
             .get("used_percentage")
@@ -1244,19 +1273,22 @@ fn parse_agy_quota_bucket(pool_key: &str, bucket: &Map<String, Value>) -> Option
         ),
     };
 
-    let reset_in_zero = bucket
-        .get("reset_in_seconds")
-        .and_then(Value::as_i64)
-        .is_some_and(|s| s <= 0);
-    let resets_at = if reset_in_zero {
+    let reset_in_secs = bucket.get("reset_in_seconds").and_then(Value::as_i64);
+    let resets_at = if reset_in_secs.is_some_and(|s| s <= 0) {
         None
     } else {
         bucket
             .get("resets_at")
             .or_else(|| bucket.get("reset_at"))
             .or_else(|| bucket.get("reset_time"))
+            .or_else(|| bucket.get("resetTime"))
             .and_then(parse_timestamp)
             .filter(|dt| dt.timestamp() > 0)
+            .or_else(|| {
+                reset_in_secs
+                    .filter(|&s| s > 0)
+                    .map(|s| base_ts + Duration::seconds(s))
+            })
     };
 
     Some(QuotaWindow {
@@ -1582,6 +1614,51 @@ mod tests {
         // Merged daily local transcript tokens & non-zero API-equiv USD!
         assert_eq!(usage.tokens_today.total_tokens(), 2_025_000);
         assert!(usage.cost_today_usd.unwrap() > 1.0);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn reads_legacy_agy_statusline_dir_readonly_with_zero_keychain_scraping() {
+        let root = temp_root("agy-legacy-sl");
+        let gemini_dir = root.join(".gemini");
+        let cfg_dir = root.join("toprail");
+        let legacy_dir = root.join("legacy-agy-statusline");
+        std::fs::create_dir_all(&gemini_dir).unwrap();
+        std::fs::create_dir_all(&cfg_dir).unwrap();
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+
+        let weekly_reset = (Utc::now() + Duration::days(3)).to_rfc3339();
+        let legacy_file = legacy_dir.join("92e7981e.json");
+        std::fs::write(
+            &legacy_file,
+            serde_json::to_string(&json!({
+                "conversation_id": "92e7981e",
+                "plan_tier": "Google AI Pro",
+                "quota": {
+                    "gemini-5h": { "remaining_fraction": 0.35, "reset_in_seconds": 7200 },
+                    "gemini-weekly": { "remaining_fraction": 0.82, "reset_time": weekly_reset, "reset_in_seconds": 259200 },
+                    "3p-5h": { "remaining_fraction": 1.0, "reset_time": "1970-01-01T00:00:00Z", "reset_in_seconds": 0 },
+                    "3p-weekly": { "remaining_fraction": 0.90, "reset_time": weekly_reset, "reset_in_seconds": 259200 }
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let adapter = AntigravityAdapter::with_paths(gemini_dir, cfg_dir)
+            .with_legacy_statusline_dir(Some(legacy_dir));
+        let usage = adapter
+            .fetch_usage_telemetry()
+            .await
+            .expect("should read legacy agy statusline quota windows");
+        assert_eq!(usage.source, TelemetrySource::Statusline);
+        assert_eq!(usage.cost_basis, CostBasis::SubscriptionQuota);
+        assert_eq!(usage.windows.len(), 4);
+        assert_eq!(usage.windows[0].id, "gemini_5h");
+        assert!((usage.windows[0].used_percent - 65.0).abs() < 0.01);
+        assert!(usage.windows[0].resets_at.is_some());
+        assert!(legacy_file.is_file());
 
         let _ = std::fs::remove_dir_all(&root);
     }

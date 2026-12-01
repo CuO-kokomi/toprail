@@ -66,7 +66,7 @@ export function WidgetCard({
       data-widget-id={widgetId}
       data-title-alignment={titleAlignment}
       onPointerDown={onPointerDown}
-      className={`group/card relative flex flex-col rounded-[20px] toprail-card px-2.5 py-2.5 h-full min-w-0 flex-1 select-none transition-[transform,opacity,background-color] duration-150 overflow-hidden ${
+      className={`group/card relative flex flex-col rounded-[20px] toprail-card px-2.5 py-2.5 w-[176px] h-[172px] shrink-0 select-none transition-[transform,opacity,background-color] duration-150 overflow-hidden ${
         onPointerDown ? 'cursor-grab active:cursor-grabbing' : ''
       } ${
         isDragging

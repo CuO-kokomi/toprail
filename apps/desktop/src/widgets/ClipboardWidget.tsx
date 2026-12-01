@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   Check,
-  Pause,
   Pin,
   Play,
   Search,
@@ -56,7 +55,19 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
                 paused ? 'text-amber-300' : 'text-white/55 hover:text-white'
               }`}
             >
-              {paused ? <Play className="w-3 h-3 fill-current" /> : <Pause className="w-3 h-3" />}
+              {paused ? (
+                <Play className="w-3 h-3 fill-current" />
+              ) : (
+                <svg
+                  viewBox="0 0 14 14"
+                  className="w-3 h-3"
+                  data-clipboard-pause-icon="true"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="2.2" width="2.4" height="9.6" rx="1" fill="currentColor" />
+                  <rect x="8.6" y="2.2" width="2.4" height="9.6" rx="1" fill="currentColor" />
+                </svg>
+              )}
             </button>
             <button
               type="button"

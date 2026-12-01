@@ -49,8 +49,9 @@ interface HudShellProps {
 
 const DRAG_ACTIVATION_PX = 6;
 const DRAG_REMOVE_THRESHOLD_PX = 60;
-const WIDGET_UNIT_WIDTH = 182;
-const HORIZONTAL_PADDING = 36;
+const CARD_WIDTH_PX = 176;
+const CARD_GAP_PX = 10;
+const STRIP_PADDING_X_PX = 32;
 const FLUSH_TOP_TUCK_PX = 4;
 
 /**
@@ -78,6 +79,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     inlineMode,
     completionFlash,
     peekVisible,
+    monitorMetrics,
     settings,
     fleet,
     nowMs,
@@ -108,6 +110,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [removeReady, setRemoveReady] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [langSubmenuOpen, setLangSubmenuOpen] = useState(false);
+  const [stripFade, setStripFade] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1328,
   );
@@ -230,7 +236,15 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     const obs = new ResizeObserver(() => syncActiveRect());
     obs.observe(el);
     return () => obs.disconnect();
-  }, [syncActiveRect, inlineMode, pendingApproval?.request_id, peekVisible, settings.placement]);
+  }, [
+    syncActiveRect,
+    inlineMode,
+    pendingApproval?.request_id,
+    peekVisible,
+    settings.placement,
+    monitorMetrics?.id,
+    monitorMetrics?.width_logical,
+  ]);
 
   // Drive expand/collapse cleanly from native OS hit-test hover transitions in Tauri.
   useEffect(() => {
@@ -322,18 +336,12 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         return;
       }
 
-      const strip = stripRef.current;
-      const count = activeWidgetsRef.current.length;
-      const gap = count >= 8 ? 8 : 10;
-      const stripWidth = strip ? strip.getBoundingClientRect().width : count * WIDGET_UNIT_WIDTH;
-      const cardWidth = count > 0 ? (stripWidth - gap * Math.max(0, count - 1)) / count : WIDGET_UNIT_WIDTH;
-
       dragSessionRef.current = {
         id: widgetId,
         startX: e.clientX,
         startY: e.clientY,
         swapAdjustment: 0,
-        cardStep: Math.max(110, cardWidth + gap),
+        cardStep: CARD_WIDTH_PX + CARD_GAP_PX,
         activated: false,
         removeReady: false,
       };
@@ -460,27 +468,56 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     void openFeatureView(tab);
   };
 
-  // Layout geometry calculation matching sleek original NotchLayout proportions
+  // Layout geometry calculation locking every widget card to 176×172px (~1:1 aspect ratio).
+  // Expands cleanly up to `screenWidth - 40px`; if 6–9 cards exceed max width, keeps cards fixed
+  // and enables smooth horizontal scroll with subtle edge fades.
   const showPeekLine =
     !expanded &&
     settings.peek_notifications &&
     (Boolean(pendingApproval) || peekVisible || completionFlash);
 
-  const maxExpandedWidth = Math.max(420, Math.min(1280, viewportWidth - 48));
+  const effectiveScreenWidth = monitorMetrics
+    ? Math.min(viewportWidth, monitorMetrics.width_logical)
+    : viewportWidth;
+  const maxExpandedWidth = Math.max(396, Math.min(1280, effectiveScreenWidth - 40));
+
+  const idealWidgetsWidth =
+    activeWidgets.length * CARD_WIDTH_PX +
+    Math.max(0, activeWidgets.length - 1) * CARD_GAP_PX +
+    STRIP_PADDING_X_PX;
 
   const expandedWidth = useMemo(() => {
     if (inlineMode === 'question') return Math.min(740, maxExpandedWidth);
     if (inlineMode === 'add_widgets') return Math.min(640, maxExpandedWidth);
     if (inlineMode !== 'widgets') return Math.min(860, maxExpandedWidth);
-    const ideal = activeWidgets.length * WIDGET_UNIT_WIDTH + HORIZONTAL_PADDING;
-    return Math.max(396, Math.min(maxExpandedWidth, ideal));
-  }, [activeWidgets.length, inlineMode, maxExpandedWidth]);
+    return Math.max(396, Math.min(maxExpandedWidth, idealWidgetsWidth));
+  }, [idealWidgetsWidth, inlineMode, maxExpandedWidth]);
+
+  const stripScrollable = inlineMode === 'widgets' && idealWidgetsWidth > expandedWidth + 1;
+
+  const updateStripFade = useCallback(() => {
+    const el = stripRef.current;
+    if (!el) {
+      setStripFade({ left: false, right: false });
+      return;
+    }
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const left = el.scrollLeft > 4;
+    const right = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
+    setStripFade((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    if (!expanded || inlineMode !== 'widgets') return;
+    const id = requestAnimationFrame(updateStripFade);
+    return () => cancelAnimationFrame(id);
+  }, [activeWidgets.length, expanded, expandedWidth, inlineMode, updateStripFade]);
 
   const expandedHeight = useMemo(() => {
     if (inlineMode === 'question') return 220 + flushTopTuck;
     if (inlineMode === 'add_widgets') return 226 + flushTopTuck;
     if (inlineMode !== 'widgets') return 344 + flushTopTuck;
-    // Sleek 198px horizontal notch strip (matches original craft without bottom toolbar bloat)
+    // Sleek 198px horizontal notch strip (172px card + 10px top + 16px bottom padding)
     return 198 + flushTopTuck;
   }, [flushTopTuck, inlineMode]);
 
@@ -536,7 +573,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       ? '#f472b6'
       : getSessionStateColor(dominantSession?.state ?? null);
 
-  const cardGapClass = activeWidgets.length >= 8 ? 'gap-2' : 'gap-2.5';
+  const cardGapClass = 'gap-[10px]';
 
   return (
     <div
@@ -762,12 +799,34 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               ) : inlineMode === 'settings' ? (
                 <SettingsView compact onClose={closeInlineMode} />
               ) : (
-                /* Sleek Modular Horizontal Widget Strip — full height belongs to cards! */
+                /* Sleek Modular Horizontal Widget Strip — locked 176×172px card aspect ratio with smooth horizontal scroll when 6–9 cards exceed viewport */
                 <div className="relative flex flex-col h-full w-full px-4 pt-2.5 pb-4">
                   <div
                     ref={stripRef}
                     data-widget-strip="true"
-                    className={`flex items-stretch ${cardGapClass} flex-1 min-h-0 w-full`}
+                    data-strip-scrollable={stripScrollable ? 'true' : 'false'}
+                    onScroll={updateStripFade}
+                    onWheel={(e) => {
+                      const el = stripRef.current;
+                      if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+                      // Only translate vertical mouse wheel when user isn't scrolling inside a scrollable card list
+                      const target = e.target as HTMLElement | null;
+                      const nestedScroll = target?.closest('.toprail-scroll');
+                      if (
+                        nestedScroll &&
+                        nestedScroll.scrollHeight > nestedScroll.clientHeight + 1 &&
+                        Math.abs(e.deltaY) >= Math.abs(e.deltaX)
+                      ) {
+                        return;
+                      }
+                      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                        el.scrollLeft += e.deltaY;
+                        updateStripFade();
+                      }
+                    }}
+                    className={`flex items-center ${cardGapClass} flex-1 min-h-0 w-full overflow-x-auto overflow-y-hidden toprail-strip-scroll ${
+                      stripScrollable ? 'justify-start' : 'justify-center'
+                    }`}
                   >
                     {activeWidgets.map((cfg, index) => {
                       const WidgetComp = WIDGET_COMPONENTS[cfg.id];
@@ -788,6 +847,20 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       );
                     })}
                   </div>
+
+                  {/* Subtle horizontal edge fade cues when strip scrolls */}
+                  {stripFade.left && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-2 start-0 w-7 z-10 bg-gradient-to-r from-black/45 to-transparent"
+                    />
+                  )}
+                  {stripFade.right && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-2 end-0 w-7 z-10 bg-gradient-to-l from-black/45 to-transparent"
+                    />
+                  )}
 
                   {/* Minimalist original floating bottom-left Lock & bottom-right Quick Menu / + */}
                   <button

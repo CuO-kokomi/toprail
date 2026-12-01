@@ -56,6 +56,7 @@ pub fn run() {
             commands::get_app_settings,
             commands::update_app_settings,
             commands::get_windowing_capability,
+            commands::get_monitor_metrics,
             commands::update_active_rect,
             commands::toggle_overlay_window,
             // Multi-Agent Fleet, Approvals, Questions & Cost

@@ -8,7 +8,12 @@ import {
 } from '@/components/AgentIcons';
 import { getContextPercentColor, QuotaRing } from '@/components/StatusVisuals';
 import { WidgetCard } from '@/components/WidgetCard';
-import { formatCompactNumber, formatCurrencyUsd, formatRelativeTime } from '@/lib/format';
+import {
+  formatCompactNumber,
+  formatCurrencyUsd,
+  formatRelativeTime,
+  formatUsdCompact,
+} from '@/lib/format';
 import { PRIMARY_AGENT_IDS } from '@/lib/mockData';
 import { useHudStore } from '@/stores/hudStore';
 import type { AgentId, AgentUsageSnapshot, CostBasis, QuotaWindow } from '@/types/protocol';
@@ -199,9 +204,12 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                 })}
               </div>
             ) : todayCost !== null ? (
-              <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
-                <span className="text-[15px] font-bold tabular-nums text-emerald-300 leading-tight">
-                  {formatCurrencyUsd(todayCost, i18n.language)}
+              <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5 min-w-0">
+                <span
+                  title={formatCurrencyUsd(todayCost, i18n.language)}
+                  className="text-[15px] font-bold tabular-nums text-emerald-300 leading-tight whitespace-nowrap truncate max-w-full"
+                >
+                  {formatUsdCompact(todayCost)}
                 </span>
                 <span className="text-[9.5px] font-medium tabular-nums text-white/60 truncate max-w-full">
                   {todayTokens > 0
@@ -278,31 +286,43 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
         ) : (
           <div className="flex flex-col justify-between flex-1 min-h-0 text-start">
             <div className="grid grid-cols-3 gap-1">
-              <div className="rounded-lg toprail-tile px-1.5 py-1 text-center">
-                <div className="text-[9px] text-white/55">{t('usage_cost.today_label')}</div>
-                <div className="text-[10.5px] font-bold tabular-nums text-emerald-300 whitespace-nowrap">
-                  {formatCurrencyUsd(costSummary?.today_usd ?? 0, i18n.language)}
+              <div
+                title={formatCurrencyUsd(costSummary?.today_usd ?? 0, i18n.language)}
+                className="min-w-0 overflow-hidden rounded-lg toprail-tile px-1 py-1 text-center"
+              >
+                <div className="text-[9px] text-white/55 truncate">{t('usage_cost.today_label')}</div>
+                <div className="text-[11px] font-bold tabular-nums text-emerald-300 whitespace-nowrap truncate">
+                  {formatUsdCompact(costSummary?.today_usd ?? 0)}
                 </div>
               </div>
-              <div className="rounded-lg toprail-tile px-1.5 py-1 text-center">
-                <div className="text-[9px] text-white/55">{t('usage_cost.last_7d_label')}</div>
-                <div className="text-[10.5px] font-bold tabular-nums text-white whitespace-nowrap">
-                  {formatCurrencyUsd(costSummary?.last_7d_usd ?? 0, i18n.language)}
+              <div
+                title={formatCurrencyUsd(costSummary?.last_7d_usd ?? 0, i18n.language)}
+                className="min-w-0 overflow-hidden rounded-lg toprail-tile px-1 py-1 text-center"
+              >
+                <div className="text-[9px] text-white/55 truncate">{t('usage_cost.last_7d_label')}</div>
+                <div className="text-[11px] font-bold tabular-nums text-white whitespace-nowrap truncate">
+                  {formatUsdCompact(costSummary?.last_7d_usd ?? 0)}
                 </div>
               </div>
-              <div className="rounded-lg toprail-tile px-1.5 py-1 text-center">
-                <div className="text-[9px] text-white/55">{t('usage_cost.last_30d_label')}</div>
-                <div className="text-[10.5px] font-bold tabular-nums text-white/85 whitespace-nowrap">
-                  {formatCurrencyUsd(costSummary?.last_30d_usd ?? 0, i18n.language)}
+              <div
+                title={formatCurrencyUsd(costSummary?.last_30d_usd ?? 0, i18n.language)}
+                className="min-w-0 overflow-hidden rounded-lg toprail-tile px-1 py-1 text-center"
+              >
+                <div className="text-[9px] text-white/55 truncate">{t('usage_cost.last_30d_label')}</div>
+                <div className="text-[11px] font-bold tabular-nums text-white/85 whitespace-nowrap truncate">
+                  {formatUsdCompact(costSummary?.last_30d_usd ?? 0)}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-1 text-[10px]">
-              <span className="text-white/65 tabular-nums whitespace-nowrap">
+            <div className="flex items-center justify-between gap-1 text-[10px] min-w-0">
+              <span
+                title={formatCurrencyUsd(costSummary?.hourly_burn_rate_usd ?? 0, i18n.language)}
+                className="text-white/65 tabular-nums whitespace-nowrap truncate min-w-0"
+              >
                 <strong className="text-amber-300 font-semibold">
                   {t('usage_cost.burn_rate', {
-                    rate: formatCurrencyUsd(costSummary?.hourly_burn_rate_usd ?? 0, i18n.language),
+                    rate: formatUsdCompact(costSummary?.hourly_burn_rate_usd ?? 0),
                   })}
                 </strong>
               </span>
@@ -319,7 +339,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
               onClick={() => void openFeatureView('cost')}
               className="flex items-center justify-center gap-1 py-1 rounded-lg bg-white/10 hover:bg-white/16 text-[10px] font-semibold text-white/90 transition-colors"
             >
-              <span>{t('usage_cost.open_dashboard')}</span>
+              <span className="truncate">{t('usage_cost.open_dashboard')}</span>
               <ArrowUpRight className="w-2.5 h-2.5 shrink-0" />
             </button>
           </div>

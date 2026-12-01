@@ -453,19 +453,23 @@ impl CodexAdapter {
     }
 
     fn collect_rollout_files(&self) -> Vec<PathBuf> {
-        let dir = self.sessions_dir();
-        if !dir.is_dir() {
-            return Vec::new();
-        }
         let mut files = Vec::new();
-        collect_files_recursive(
-            &dir,
-            &|p| {
-                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                name.starts_with("rollout-") && name.ends_with(".jsonl")
-            },
-            &mut files,
-        );
+        for dir in [
+            self.sessions_dir(),
+            self.codex_dir.join("archived_sessions"),
+        ] {
+            if !dir.is_dir() {
+                continue;
+            }
+            collect_files_recursive(
+                &dir,
+                &|p| {
+                    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    name.starts_with("rollout-") && name.ends_with(".jsonl")
+                },
+                &mut files,
+            );
+        }
         files
     }
 }
@@ -1029,6 +1033,12 @@ fn parse_codex_rate_bucket(
         .get("window_minutes")
         .and_then(|v| v.as_u64())
         .filter(|&m| m > 0)
+        .or_else(|| {
+            dict.get("limit_window_seconds")
+                .and_then(|v| v.as_u64())
+                .filter(|&s| s > 0)
+                .map(|s| (s / 60).max(1))
+        })
         .unwrap_or(default_minutes);
 
     let mut resets_at = dict
@@ -1036,7 +1046,11 @@ fn parse_codex_rate_bucket(
         .or_else(|| dict.get("reset_at"))
         .and_then(parse_timestamp);
     if resets_at.is_none() {
-        if let Some(after_secs) = dict.get("resets_in_seconds").and_then(|v| v.as_i64()) {
+        if let Some(after_secs) = dict
+            .get("resets_in_seconds")
+            .or_else(|| dict.get("reset_after_seconds"))
+            .and_then(|v| v.as_i64())
+        {
             if after_secs > 0 {
                 resets_at = Some(base_ts + Duration::seconds(after_secs));
             }
@@ -1342,6 +1356,59 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&hooks_file).unwrap()).unwrap();
         assert_eq!(after_un["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
         assert!(after_un["hooks"].get("PermissionRequest").is_none());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn populates_codex_quota_windows_from_prior_day_rollout_when_today_tokens_are_zero() {
+        let root = temp_root("codex-prior-day-quota");
+        let sessions_dir = root.join("sessions/2026/11/28");
+        std::fs::create_dir_all(&sessions_dir).unwrap();
+
+        let prior_ts = (Utc::now() - Duration::days(3)).to_rfc3339();
+        let future_5h = (Utc::now() + Duration::hours(4)).to_rfc3339();
+        let future_7d = (Utc::now() + Duration::days(5)).to_rfc3339();
+        let rollout_path = sessions_dir
+            .join("rollout-2026-11-28T10-00-00-11111111-2222-3333-4444-555555555555.jsonl");
+        std::fs::write(
+            &rollout_path,
+            format!(
+                "{}\n{}\n",
+                json!({
+                    "timestamp": prior_ts,
+                    "type": "turn_context",
+                    "payload": { "model": "gpt-5.3-codex" }
+                }),
+                json!({
+                    "timestamp": prior_ts,
+                    "type": "event_msg",
+                    "payload": {
+                        "type": "token_count",
+                        "rate_limits": {
+                            "plan_type": "pro",
+                            "primary": { "used_percent": 18.0, "limit_window_seconds": 18000, "resets_at": future_5h },
+                            "secondary": { "used_percent": 7.0, "limit_window_seconds": 604800, "resets_at": future_7d }
+                        }
+                    }
+                })
+            ),
+        )
+        .unwrap();
+
+        let adapter = CodexAdapter::with_paths(root.clone());
+        let usage = adapter
+            .fetch_usage_telemetry()
+            .await
+            .expect("should return prior-day Codex quota windows even with 0 today tokens");
+        assert_eq!(usage.tokens_today.total_tokens(), 0);
+        assert_eq!(usage.cost_basis, CostBasis::SubscriptionQuota);
+        assert_eq!(usage.plan_tier.as_deref(), Some("pro"));
+        assert_eq!(usage.windows.len(), 2);
+        assert_eq!(usage.windows[0].id, "primary");
+        assert!((usage.windows[0].used_percent - 18.0).abs() < 0.01);
+        assert_eq!(usage.windows[1].id, "secondary");
+        assert!((usage.windows[1].used_percent - 7.0).abs() < 0.01);
 
         let _ = std::fs::remove_dir_all(&root);
     }

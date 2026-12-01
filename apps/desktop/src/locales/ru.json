@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "Ctx {{percent}}%",
-    "click_to_focus": "Нажмите для перехода в терминал ↗",
+    "click_to_focus": "Нажмите для перехода в терминал",
     "focus_short": "Фокус ↗",
     "no_active_sessions": "Нет активных сессий",
     "no_agent_sessions": "У {{agent}} нет активных сессий",
@@ -195,7 +195,7 @@
     "last_30d_label": "30д",
     "burn_rate": "{{rate}}/ч",
     "burn_rate_label": "Темп",
-    "open_dashboard": "Подробнее ↗",
+    "open_dashboard": "Подробнее",
     "pool_gemini": "Пул Gemini",
     "pool_claude": "Пул Claude",
     "switch_pool": "Переключить пул квот",
@@ -323,7 +323,22 @@
       "es": "Испанский",
       "pt-BR": "Португальский",
       "ru": "Русский"
-    }
+    },
+    "enter_hint": "Enter перевод · Shift+Enter строка",
+    "click_to_copy": "Нажмите, чтобы скопировать",
+    "engine_settings": "Настройки движка",
+    "api_key_label": "API-ключ (Связка ключей ОС)",
+    "api_key_placeholder": "Вставьте API-ключ…",
+    "api_key_saved": "Ключ сохранён",
+    "api_key_missing": "Нужен ключ",
+    "base_url_label": "Базовый URL",
+    "model_label": "Модель",
+    "cli_tool_label": "Локальный CLI",
+    "save_key": "Сохранить",
+    "clear_input": "Очистить",
+    "placement_inline": "В островке",
+    "placement_overlay": "Окно по центру",
+    "switch_to_cli": "Локальный CLI"
   },
   "quick_launch": {
     "roles": {

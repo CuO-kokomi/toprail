@@ -16,6 +16,21 @@ export function formatCurrencyUsd(amount: number, locale: string): string {
   }
 }
 
+/**
+ * Compact USD formatter for narrow ~50px HUD card tiles.
+ * Always uses the narrow `$` symbol (never 3-char `US$`) so values never overflow:
+ * `$0.00`, `$0.42`, `$167.5`, `$477.5`, `$2.0k`, `$12k`, `$1.2M`.
+ */
+export function formatUsdCompact(usd: number): string {
+  const safe = Number.isFinite(usd) ? Math.max(0, usd) : 0;
+  if (safe === 0) return '$0.00';
+  if (safe < 10) return `$${safe.toFixed(2)}`;
+  if (safe < 1000) return `$${safe.toFixed(1)}`;
+  if (safe < 10_000) return `$${(safe / 1000).toFixed(1)}k`;
+  if (safe < 1_000_000) return `$${Math.round(safe / 1000)}k`;
+  return `$${(safe / 1_000_000).toFixed(1)}M`;
+}
+
 export function formatCompactNumber(value: number, locale: string): string {
   try {
     return new Intl.NumberFormat(locale, {

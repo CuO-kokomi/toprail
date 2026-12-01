@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "上下文 {{percent}}%",
-    "click_to_focus": "点击聚焦终端 ↗",
+    "click_to_focus": "点击聚焦终端",
     "focus_short": "聚焦 ↗",
     "no_active_sessions": "暂无活跃会话",
     "no_agent_sessions": "{{agent}} 暂无活跃会话",
@@ -195,7 +195,7 @@
     "last_30d_label": "30日",
     "burn_rate": "{{rate}}/小时",
     "burn_rate_label": "消耗速率",
-    "open_dashboard": "完整明细 ↗",
+    "open_dashboard": "完整明细",
     "pool_gemini": "Gemini 配额池",
     "pool_claude": "Claude 配额池",
     "switch_pool": "切换配额池",
@@ -323,7 +323,22 @@
       "es": "西班牙语",
       "pt-BR": "葡萄牙语",
       "ru": "俄语"
-    }
+    },
+    "enter_hint": "回车翻译 · Shift+回车换行",
+    "click_to_copy": "点击译文复制",
+    "engine_settings": "引擎配置",
+    "api_key_label": "API 密钥（系统钥匙串）",
+    "api_key_placeholder": "粘贴 API 密钥…",
+    "api_key_saved": "已存密钥",
+    "api_key_missing": "需配置密钥",
+    "base_url_label": "接口地址",
+    "model_label": "模型",
+    "cli_tool_label": "本地 CLI",
+    "save_key": "保存",
+    "clear_input": "清空",
+    "placement_inline": "灵动岛内",
+    "placement_overlay": "居中浮窗",
+    "switch_to_cli": "切到本地 CLI"
   },
   "quick_launch": {
     "roles": {

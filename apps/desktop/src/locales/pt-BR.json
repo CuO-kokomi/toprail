@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "Ctx {{percent}}%",
-    "click_to_focus": "Clique para focar o terminal ↗",
+    "click_to_focus": "Clique para focar o terminal",
     "focus_short": "Focar ↗",
     "no_active_sessions": "Nenhuma sessão ativa",
     "no_agent_sessions": "{{agent}} sem sessão ativa",
@@ -195,7 +195,7 @@
     "last_30d_label": "30d",
     "burn_rate": "{{rate}}/h",
     "burn_rate_label": "Taxa",
-    "open_dashboard": "Detalhes ↗",
+    "open_dashboard": "Detalhes",
     "pool_gemini": "Pool Gemini",
     "pool_claude": "Pool Claude",
     "switch_pool": "Alternar pool de cota",
@@ -323,7 +323,22 @@
       "es": "Espanhol",
       "pt-BR": "Português",
       "ru": "Russo"
-    }
+    },
+    "enter_hint": "Enter traduz · Shift+Enter linha",
+    "click_to_copy": "Clique para copiar",
+    "engine_settings": "Configurar motor",
+    "api_key_label": "Chave API (Chaveiro OS)",
+    "api_key_placeholder": "Cole a chave API…",
+    "api_key_saved": "Chave salva",
+    "api_key_missing": "Chave necessária",
+    "base_url_label": "URL base",
+    "model_label": "Modelo",
+    "cli_tool_label": "CLI local",
+    "save_key": "Salvar",
+    "clear_input": "Limpar",
+    "placement_inline": "Na ilha",
+    "placement_overlay": "Janela central",
+    "switch_to_cli": "Usar CLI local"
   },
   "quick_launch": {
     "roles": {

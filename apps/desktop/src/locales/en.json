@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "Ctx {{percent}}%",
-    "click_to_focus": "Click to focus terminal ↗",
+    "click_to_focus": "Click to focus terminal",
     "focus_short": "Focus ↗",
     "no_active_sessions": "No live sessions",
     "no_agent_sessions": "{{agent}} has no active session",
@@ -195,7 +195,7 @@
     "last_30d_label": "30d",
     "burn_rate": "{{rate}}/h",
     "burn_rate_label": "Burn rate",
-    "open_dashboard": "Full breakdown ↗",
+    "open_dashboard": "Full breakdown",
     "pool_gemini": "Gemini Pool",
     "pool_claude": "Claude Pool",
     "switch_pool": "Switch quota pool",
@@ -323,7 +323,22 @@
       "es": "Spanish",
       "pt-BR": "Portuguese",
       "ru": "Russian"
-    }
+    },
+    "enter_hint": "Enter translate · Shift+Enter newline",
+    "click_to_copy": "Click translation to copy",
+    "engine_settings": "Engine settings",
+    "api_key_label": "API Key (OS Keyring)",
+    "api_key_placeholder": "Paste API key…",
+    "api_key_saved": "Key saved",
+    "api_key_missing": "Key required",
+    "base_url_label": "Base URL",
+    "model_label": "Model",
+    "cli_tool_label": "Local CLI",
+    "save_key": "Save",
+    "clear_input": "Clear",
+    "placement_inline": "Inline Island",
+    "placement_overlay": "Centered Window",
+    "switch_to_cli": "Use Local CLI"
   },
   "quick_launch": {
     "roles": {

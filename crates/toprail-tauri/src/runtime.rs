@@ -1,5 +1,6 @@
 //! Background services, loopback server wiring, platform HUD windowing, and system tray.
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,7 +9,10 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
-use toprail_core::{GlassTheme, NormalizedAgentEvent, PlacementMode, RawHookEvent, SessionState};
+use toprail_adapters::ClaudeCodeAdapter;
+use toprail_core::{
+    AgentId, GlassTheme, NormalizedAgentEvent, PlacementMode, RawHookEvent, SessionState,
+};
 use toprail_platform::windowing::{HudEnvelope, NativeWindowHandle};
 use toprail_server::pending::PendingBroker;
 use toprail_server::{start_server_with_statusline, ServerConfig, StatuslineEvent};
@@ -20,6 +24,7 @@ pub const EVENT_FLEET_UPDATED: &str = "toprail://fleet-updated";
 pub const EVENT_HUD_EVENT: &str = "toprail://hud-event";
 pub const EVENT_COST_UPDATED: &str = "toprail://cost-updated";
 pub const EVENT_HOVER_CHANGED: &str = "toprail://hover-changed";
+pub const EVENT_MONITOR_CHANGED: &str = "toprail://monitor-changed";
 pub const EVENT_OPEN_OVERLAY: &str = "toprail://open-overlay";
 pub const EVENT_SETTINGS_UPDATED: &str = "toprail://settings-updated";
 
@@ -62,6 +67,13 @@ pub fn configure_hud_window(app: &AppHandle, state: &AppState) {
     if let Some(win) = app.get_webview_window("hud") {
         let native_handle = extract_native_handle(&win);
         if let Some(handle) = native_handle {
+            let app_for_monitor = app.clone();
+            state
+                .window_manager
+                .set_monitor_changed_callback(Some(Arc::new(move |metrics| {
+                    let _ = app_for_monitor.emit(EVENT_MONITOR_CHANGED, metrics);
+                })));
+
             match state.window_manager.configure_hud_window(
                 handle,
                 HudEnvelope::default(),
@@ -76,6 +88,7 @@ pub fn configure_hud_window(app: &AppHandle, state: &AppState) {
                         ?glass_theme,
                         "configured top-anchored Toprail HUD window"
                     );
+                    let _ = app.emit(EVENT_MONITOR_CHANGED, &metrics);
                 }
                 Err(err) => {
                     tracing::warn!(error = %err, "HUD native window setup fell back to standard Tauri window");
@@ -195,11 +208,21 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), tauri::Error> {
             _ => {}
         });
 
-    if let Some(icon) = app.default_window_icon().cloned() {
+    #[cfg(target_os = "macos")]
+    {
+        const TRAY_TEMPLATE_PNG: &[u8] = include_bytes!("../icons/tray-template.png");
+        let icon = tauri::image::Image::from_bytes(TRAY_TEMPLATE_PNG)?;
+        builder = builder.icon_templated(icon);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        const TRAY_ICON_PNG: &[u8] = include_bytes!("../icons/tray-icon.png");
+        let icon = tauri::image::Image::from_bytes(TRAY_ICON_PNG)?;
         builder = builder.icon(icon);
     }
 
     let _tray = builder.build(app)?;
+    tracing::info!("initialized borderless Toprail system tray icon");
     Ok(())
 }
 
@@ -472,6 +495,87 @@ fn merge_usage_snapshot(
     incoming
 }
 
+/// Minimum cooldown between automatic `claude -p "/usage"` CLI fallback refreshes (5 minutes).
+const CLAUDE_CLI_USAGE_COOLDOWN_SECS: i64 = 300;
+
+/// Triggers the safe official `claude -p "/usage"` CLI fallback in a background blocking task
+/// when the HUD expands (rate-limited to once per 5 minutes and skipped when statusline windows
+/// are already fresh) or immediately when the user clicks manual refresh (`force = true`).
+pub fn trigger_claude_cli_usage_if_needed(app: &AppHandle, state: &Arc<AppState>, force: bool) {
+    let now = Utc::now();
+    if !force {
+        let has_fresh_windows = state
+            .agent_usage
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&AgentId::ClaudeCode).cloned())
+            .is_some_and(|snap| {
+                !snap.windows.is_empty()
+                    && (now - snap.updated_at).num_seconds() < CLAUDE_CLI_USAGE_COOLDOWN_SECS
+            });
+        if has_fresh_windows {
+            return;
+        }
+        let recently_attempted = state
+            .claude_cli_last_attempt
+            .lock()
+            .ok()
+            .and_then(|g| *g)
+            .is_some_and(|ts| (now - ts).num_seconds() < CLAUDE_CLI_USAGE_COOLDOWN_SECS);
+        if recently_attempted {
+            return;
+        }
+    }
+
+    if state
+        .claude_cli_in_flight
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+
+    if let Ok(mut guard) = state.claude_cli_last_attempt.lock() {
+        *guard = Some(now);
+    }
+
+    let app_clone = app.clone();
+    let state_clone = Arc::clone(state);
+    tauri::async_runtime::spawn(async move {
+        let fetched = tokio::task::spawn_blocking(move || {
+            ClaudeCodeAdapter::new().fetch_cli_usage_blocking()
+        })
+        .await
+        .ok()
+        .flatten();
+
+        state_clone
+            .claude_cli_in_flight
+            .store(false, Ordering::SeqCst);
+
+        if let Some(snap) = fetched {
+            tracing::info!(
+                windows = snap.windows.len(),
+                "populated Claude Code 5h/7d quota windows via official claude -p /usage"
+            );
+            let updated_snap = {
+                let mut map = state_clone
+                    .agent_usage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let merged = merge_usage_snapshot(map.get(&AgentId::ClaudeCode), snap);
+                map.insert(AgentId::ClaudeCode, merged.clone());
+                merged
+            };
+            if let Ok(mut summary) = state_clone.cost_summary.lock() {
+                summary.by_agent.insert(AgentId::ClaudeCode, updated_snap);
+                summary.updated_at = Utc::now();
+                let _ = app_clone.emit(EVENT_COST_UPDATED, &*summary);
+            }
+        }
+    });
+}
+
 /// Scans all 5 agents for session history + safe usage telemetry, indexes into SQLite FTS5,
 /// and recomputes the unified [`toprail_core::CostSummary`].
 pub async fn refresh_history_and_cost(
@@ -568,6 +672,33 @@ pub async fn refresh_history_and_cost(
         let pricing = state.pricing.lock().unwrap_or_else(|e| e.into_inner());
         pricing.aggregate_from_history(&indexed_entries, merged_usage, now)
     };
+
+    if force_today_rescan {
+        let agent_windows: Vec<String> = summary
+            .by_agent
+            .iter()
+            .map(|(id, snap)| {
+                let win_desc: Vec<String> = snap
+                    .windows
+                    .iter()
+                    .map(|w| format!("{}:{}%rem", w.id, (100.0 - w.used_percent).round() as i32))
+                    .collect();
+                format!(
+                    "{}={:?}[{}]",
+                    id.as_str(),
+                    snap.cost_basis,
+                    win_desc.join(",")
+                )
+            })
+            .collect();
+        tracing::info!(
+            today_usd = format!("{:.2}", summary.today_usd),
+            last_7d_usd = format!("{:.2}", summary.last_7d_usd),
+            last_30d_usd = format!("{:.2}", summary.last_30d_usd),
+            agents = %agent_windows.join(" "),
+            "refreshed multi-agent usage & quota summary"
+        );
+    }
 
     if let Ok(mut guard) = state.cost_summary.lock() {
         *guard = summary.clone();

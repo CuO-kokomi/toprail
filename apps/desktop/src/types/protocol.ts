@@ -612,6 +612,17 @@ export interface DoctorReport {
   checked_at: string;
 }
 
+export interface MonitorMetrics {
+  id: string;
+  origin_x: number;
+  origin_y: number;
+  width_logical: number;
+  height_logical: number;
+  scale_factor: number;
+  has_hardware_notch: boolean;
+  top_safe_inset: number;
+}
+
 export type OverlayTab = 'sessions' | 'cost' | 'translator' | 'doctor' | 'settings';
 export type DockerContainerAction = 'start' | 'stop' | 'restart';
 export type FocusTimerCommand =

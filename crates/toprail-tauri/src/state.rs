@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
@@ -96,6 +97,9 @@ pub struct AppState {
     pub last_history_scan: Mutex<Option<DateTime<Utc>>>,
     pub pricing: Mutex<PricingTable>,
     pub agent_usage: Mutex<HashMap<AgentId, AgentUsageSnapshot>>,
+    pub claude_cli_last_attempt: Mutex<Option<DateTime<Utc>>>,
+    pub claude_cli_in_flight: AtomicBool,
+    pub hud_was_expanded: AtomicBool,
     pub cost_summary: Mutex<CostSummary>,
     pub settings: Mutex<AppSettings>,
     pub window_manager: Arc<ToprailWindowManager>,
@@ -149,6 +153,9 @@ impl AppState {
             last_history_scan: Mutex::new(None),
             pricing: Mutex::new(pricing),
             agent_usage: Mutex::new(HashMap::new()),
+            claude_cli_last_attempt: Mutex::new(None),
+            claude_cli_in_flight: AtomicBool::new(false),
+            hud_was_expanded: AtomicBool::new(false),
             cost_summary: Mutex::new(CostSummary::default()),
             settings: Mutex::new(settings),
             window_manager,

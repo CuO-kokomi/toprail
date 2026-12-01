@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "上下文 {{percent}}%",
-    "click_to_focus": "點擊聚焦終端機 ↗",
+    "click_to_focus": "點擊聚焦終端機",
     "focus_short": "聚焦 ↗",
     "no_active_sessions": "目前無執行中的工作階段",
     "no_agent_sessions": "{{agent}} 目前無活躍工作階段",
@@ -195,7 +195,7 @@
     "last_30d_label": "30日",
     "burn_rate": "{{rate}}/小時",
     "burn_rate_label": "消耗速率",
-    "open_dashboard": "完整明細 ↗",
+    "open_dashboard": "完整明細",
     "pool_gemini": "Gemini 配額池",
     "pool_claude": "Claude 配額池",
     "switch_pool": "切換配額池",
@@ -323,7 +323,22 @@
       "es": "西班牙語",
       "pt-BR": "葡萄牙語",
       "ru": "俄語"
-    }
+    },
+    "enter_hint": "Enter 翻譯 · Shift+Enter 換行",
+    "click_to_copy": "點擊譯文複製",
+    "engine_settings": "引擎設定",
+    "api_key_label": "API 金鑰（系統鑰匙圈）",
+    "api_key_placeholder": "貼上 API 金鑰…",
+    "api_key_saved": "已存金鑰",
+    "api_key_missing": "需設定金鑰",
+    "base_url_label": "介面網址",
+    "model_label": "模型",
+    "cli_tool_label": "本機 CLI",
+    "save_key": "儲存",
+    "clear_input": "清除",
+    "placement_inline": "動態島內",
+    "placement_overlay": "置中浮窗",
+    "switch_to_cli": "改用本機 CLI"
   },
   "quick_launch": {
     "roles": {

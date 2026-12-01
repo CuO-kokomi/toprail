@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "Ctx {{percent}}%",
-    "click_to_focus": "Klicken für Terminal-Fokus ↗",
+    "click_to_focus": "Klicken für Terminal-Fokus",
     "focus_short": "Fokus ↗",
     "no_active_sessions": "Keine aktiven Sitzungen",
     "no_agent_sessions": "{{agent}} hat keine aktive Sitzung",
@@ -195,7 +195,7 @@
     "last_30d_label": "30T",
     "burn_rate": "{{rate}}/h",
     "burn_rate_label": "Rate",
-    "open_dashboard": "Details ↗",
+    "open_dashboard": "Details",
     "pool_gemini": "Gemini-Pool",
     "pool_claude": "Claude-Pool",
     "switch_pool": "Pool wechseln",
@@ -323,7 +323,22 @@
       "es": "Spanisch",
       "pt-BR": "Portugiesisch",
       "ru": "Russisch"
-    }
+    },
+    "enter_hint": "Enter übersetzt · Shift+Enter Umbruch",
+    "click_to_copy": "Zum Kopieren klicken",
+    "engine_settings": "Engine-Einstellungen",
+    "api_key_label": "API-Schlüssel (OS-Schlüsselbund)",
+    "api_key_placeholder": "API-Schlüssel einfügen…",
+    "api_key_saved": "Gespeichert",
+    "api_key_missing": "Schlüssel fehlt",
+    "base_url_label": "Basis-URL",
+    "model_label": "Modell",
+    "cli_tool_label": "Lokale CLI",
+    "save_key": "Speichern",
+    "clear_input": "Leeren",
+    "placement_inline": "In der Island",
+    "placement_overlay": "Zentriertes Fenster",
+    "switch_to_cli": "Lokale CLI nutzen"
   },
   "quick_launch": {
     "roles": {

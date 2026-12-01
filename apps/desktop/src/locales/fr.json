@@ -156,7 +156,7 @@
   },
   "agent_status": {
     "context_inline": "Ctx {{percent}} %",
-    "click_to_focus": "Cliquer pour cibler le terminal ↗",
+    "click_to_focus": "Cliquer pour cibler le terminal",
     "focus_short": "Focus ↗",
     "no_active_sessions": "Aucune session active",
     "no_agent_sessions": "{{agent}} sans session active",
@@ -195,7 +195,7 @@
     "last_30d_label": "30j",
     "burn_rate": "{{rate}}/h",
     "burn_rate_label": "Rythme",
-    "open_dashboard": "Détails ↗",
+    "open_dashboard": "Détails",
     "pool_gemini": "Pool Gemini",
     "pool_claude": "Pool Claude",
     "switch_pool": "Changer de pool",
@@ -323,7 +323,22 @@
       "es": "Espagnol",
       "pt-BR": "Portugais",
       "ru": "Russe"
-    }
+    },
+    "enter_hint": "Entrée traduire · Maj+Entrée ligne",
+    "click_to_copy": "Cliquer pour copier",
+    "engine_settings": "Paramètres du moteur",
+    "api_key_label": "Clé API (Trousseau OS)",
+    "api_key_placeholder": "Coller la clé API…",
+    "api_key_saved": "Clé enregistrée",
+    "api_key_missing": "Clé requise",
+    "base_url_label": "URL de base",
+    "model_label": "Modèle",
+    "cli_tool_label": "CLI locale",
+    "save_key": "Enregistrer",
+    "clear_input": "Effacer",
+    "placement_inline": "Dans l’îlot",
+    "placement_overlay": "Fenêtre centrée",
+    "switch_to_cli": "Utiliser CLI locale"
   },
   "quick_launch": {
     "roles": {

@@ -9,6 +9,9 @@ use crate::{PlatformError, WindowingCapability};
 /// Callback fired when the OS cursor enters or leaves the interactive Dynamic Island rect.
 pub type HoverCallback = Arc<dyn Fn(bool) + Send + Sync + 'static>;
 
+/// Callback fired when the host monitor geometry, scale factor, or active display changes.
+pub type MonitorChangedCallback = Arc<dyn Fn(MonitorMetrics) + Send + Sync + 'static>;
+
 /// Windowing fallback strategy reported when top-anchored overlay positioning is restricted
 /// by the host desktop environment (most notably GNOME Shell / Mutter on Wayland).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,8 +108,19 @@ impl HudEnvelope {
         monitor: &MonitorMetrics,
         placement: PlacementMode,
     ) -> (f64, f64) {
-        let win_w = self.total_width().min(monitor.width_logical);
-        let win_h = self.total_height();
+        let (x, y, _, _) = self.compute_macos_frame(monitor, placement);
+        (x, y)
+    }
+
+    /// Computes full macOS AppKit frame `(x, y, width, height)` clamped to `monitor.width_logical`
+    /// and centered properly even when external displays have negative `origin_x` or non-zero `origin_y`.
+    pub fn compute_macos_frame(
+        &self,
+        monitor: &MonitorMetrics,
+        placement: PlacementMode,
+    ) -> (f64, f64, f64, f64) {
+        let win_w = self.total_width().min(monitor.width_logical).max(260.0);
+        let win_h = self.total_height().min(monitor.height_logical).max(120.0);
         let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0;
         let top_y = match placement {
             PlacementMode::FlushTop => {
@@ -117,7 +131,7 @@ impl HudEnvelope {
             }
         };
         let y = top_y - win_h;
-        (x.round(), y.round())
+        (x.round(), y.round(), win_w.round(), win_h.round())
     }
 }
 
@@ -229,6 +243,12 @@ pub trait PlatformWindowOps: Send + Sync {
 
     fn stop_hover_tracking(&self);
 
+    fn set_monitor_changed_callback(&self, _cb: Option<MonitorChangedCallback>) {}
+
+    fn reposition_hud_window(&self) -> Result<Option<MonitorMetrics>, PlatformError> {
+        Ok(self.current_monitor_metrics())
+    }
+
     fn current_monitor_metrics(&self) -> Option<MonitorMetrics>;
 }
 
@@ -315,6 +335,14 @@ impl ToprailWindowManager {
 
     pub fn stop_hover_tracking(&self) {
         self.backend.stop_hover_tracking();
+    }
+
+    pub fn set_monitor_changed_callback(&self, cb: Option<MonitorChangedCallback>) {
+        self.backend.set_monitor_changed_callback(cb);
+    }
+
+    pub fn reposition_hud_window(&self) -> Result<Option<MonitorMetrics>, PlatformError> {
+        self.backend.reposition_hud_window()
     }
 
     pub fn current_monitor_metrics(&self) -> Option<MonitorMetrics> {
@@ -490,6 +518,44 @@ mod tests {
         assert_eq!(
             active_rect_to_macos_view_frame(&rect, 396.0, true),
             (36.0, 0.0, 936.0, 234.0)
+        );
+    }
+
+    #[test]
+    fn envelope_macos_handles_negative_origin_and_narrow_screen_shrink() {
+        let env = HudEnvelope::default();
+        // External monitor positioned to the LEFT and ABOVE primary display.
+        let left_external = MonitorMetrics {
+            id: "external-left".into(),
+            origin_x: -1920.0,
+            origin_y: 200.0,
+            width_logical: 1920.0,
+            height_logical: 1080.0,
+            scale_factor: 2.0,
+            has_hardware_notch: false,
+            top_safe_inset: 0.0,
+        };
+        // win_w = 1328, x = -1920 + (1920 - 1328)/2 = -1624
+        // top_y (FlushTop) = 200 + 1080 + 4 = 1284, y = 1284 - 396 = 888
+        assert_eq!(
+            env.compute_macos_frame(&left_external, PlacementMode::FlushTop),
+            (-1624.0, 888.0, 1328.0, 396.0)
+        );
+
+        // Scaled / narrow display (1024px wide < 1328px envelope): width clamps to 1024, x = origin_x.
+        let narrow = MonitorMetrics {
+            id: "narrow-scaled".into(),
+            origin_x: -1024.0,
+            origin_y: -768.0,
+            width_logical: 1024.0,
+            height_logical: 768.0,
+            scale_factor: 2.0,
+            has_hardware_notch: false,
+            top_safe_inset: 0.0,
+        };
+        assert_eq!(
+            env.compute_macos_frame(&narrow, PlacementMode::FloatingTop),
+            (-1024.0, -404.0, 1024.0, 396.0)
         );
     }
 }

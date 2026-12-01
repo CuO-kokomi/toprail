@@ -34,6 +34,7 @@ export default function App() {
     applyFleetUpdate,
     applyHudEvent,
     applyCostUpdate,
+    applyMonitorUpdate,
     setHovered,
     setOverlayTab,
     applySettingsUpdate,
@@ -64,6 +65,7 @@ export default function App() {
         onHoverChanged: (inside) => {
           setHovered(inside);
         },
+        onMonitorChanged: applyMonitorUpdate,
         onOpenOverlay: (tab) => {
           setOverlayTab(tab);
         },
@@ -82,6 +84,7 @@ export default function App() {
     applyCostUpdate,
     applyFleetUpdate,
     applyHudEvent,
+    applyMonitorUpdate,
     applySettingsUpdate,
     hydrate,
     setHovered,
