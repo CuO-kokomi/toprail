@@ -773,7 +773,7 @@ impl AgentAdapter for CodexAdapter {
             }
         }
 
-        if latest_windows.is_empty() && tokens_today.total_tokens() == 0 {
+        if latest_windows.is_empty() && tokens_today.total_tokens() == 0 && cost_today_usd <= 0.0 {
             return None;
         }
 
@@ -787,7 +787,7 @@ impl AgentAdapter for CodexAdapter {
             agent_id: AgentId::Codex,
             windows: latest_windows,
             tokens_today,
-            cost_today_usd: Some(cost_today_usd),
+            cost_today_usd: (cost_today_usd > 0.0).then_some(cost_today_usd),
             cost_basis,
             plan_tier,
             active_model,

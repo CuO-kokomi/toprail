@@ -80,7 +80,10 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
           <span className="text-[9.5px] text-white/45 tabular-nums">
             {formatCompactNumber(
               (costSummary?.last_7d_tokens.input_tokens ?? 0) +
-                (costSummary?.last_7d_tokens.output_tokens ?? 0),
+                (costSummary?.last_7d_tokens.output_tokens ?? 0) +
+                (costSummary?.last_7d_tokens.cache_read_tokens ?? 0) +
+                (costSummary?.last_7d_tokens.cache_write_tokens ?? 0) +
+                (costSummary?.last_7d_tokens.reasoning_tokens ?? 0),
               i18n.language,
             )}
           </span>
@@ -118,6 +121,13 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
               const accent = getAgentAccentColor(agentId);
               const firstWin = snap?.windows[0];
               const remaining = firstWin ? Math.max(0, Math.round(100 - firstWin.used_percent)) : null;
+              const snapTokens = snap
+                ? snap.tokens_today.input_tokens +
+                  snap.tokens_today.output_tokens +
+                  snap.tokens_today.cache_read_tokens +
+                  snap.tokens_today.cache_write_tokens +
+                  snap.tokens_today.reasoning_tokens
+                : 0;
               return (
                 <div
                   key={agentId}
@@ -130,9 +140,11 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
                     </span>
                   </div>
                   <div className="text-[13px] font-bold tabular-nums text-white">
-                    {snap?.cost_today_usd != null
+                    {snap?.cost_today_usd != null && snap.cost_today_usd > 0
                       ? formatCurrencyUsd(snap.cost_today_usd, i18n.language)
-                      : '—'}
+                      : snapTokens > 0
+                        ? formatCompactNumber(snapTokens, i18n.language)
+                        : '—'}
                   </div>
                   <div className="flex items-center justify-between text-[9.5px] text-white/50">
                     <span className="truncate">

@@ -339,11 +339,13 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
     let state_hist = Arc::clone(&state);
     tauri::async_runtime::spawn(async move {
         // Let windowing and loopback server finish initializing before scanning disk logs.
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::time::sleep(Duration::from_millis(150)).await;
         let mut interval = tokio::time::interval(Duration::from_secs(60));
+        let mut first_run = true;
         loop {
             interval.tick().await;
-            let _ = refresh_history_and_cost(Some(&app_hist), &state_hist).await;
+            let _ = refresh_history_and_cost(Some(&app_hist), &state_hist, first_run).await;
+            first_run = false;
         }
     });
 
@@ -386,10 +388,24 @@ fn apply_normalized_event(
 ) {
     let now = Utc::now();
 
-    // Keep cached per-agent usage snapshots updated when statusline/usage reports arrive.
+    // Keep cached per-agent usage snapshots updated when statusline/usage reports arrive,
+    // and push the updated CostSummary immediately so quota rings update without waiting 60s.
     if let NormalizedAgentEvent::UsageReported { ref snapshot } = normalized {
-        if let Ok(mut map) = state.agent_usage.lock() {
-            map.insert(snapshot.agent_id.clone(), snapshot.clone());
+        let merged = if let Ok(mut map) = state.agent_usage.lock() {
+            let next = merge_usage_snapshot(map.get(&snapshot.agent_id), snapshot.clone());
+            map.insert(snapshot.agent_id.clone(), next.clone());
+            Some(next)
+        } else {
+            None
+        };
+        if let Some(updated_snap) = merged {
+            if let Ok(mut summary) = state.cost_summary.lock() {
+                summary
+                    .by_agent
+                    .insert(updated_snap.agent_id.clone(), updated_snap);
+                summary.updated_at = now;
+                let _ = app.emit(EVENT_COST_UPDATED, &*summary);
+            }
         }
     }
 
@@ -418,19 +434,65 @@ fn apply_normalized_event(
     emit_fleet_snapshot(app, state);
 }
 
+/// Merges an incoming per-agent usage snapshot with a previously cached one so
+/// periodic local-log scans never clobber live statusLine quota windows, while
+/// daily local token/cost totals always enrich single-session statusLine snapshots.
+fn merge_usage_snapshot(
+    existing: Option<&toprail_core::AgentUsageSnapshot>,
+    mut incoming: toprail_core::AgentUsageSnapshot,
+) -> toprail_core::AgentUsageSnapshot {
+    if let Some(prev) = existing {
+        if incoming.windows.is_empty() && !prev.windows.is_empty() {
+            incoming.windows = prev.windows.clone();
+            incoming.cost_basis = toprail_core::CostBasis::SubscriptionQuota;
+            if incoming.plan_tier.is_none() {
+                incoming.plan_tier = prev.plan_tier.clone();
+            }
+            if prev.source == toprail_core::TelemetrySource::Statusline {
+                incoming.source = prev.source;
+            }
+        }
+        if prev.tokens_today.total_tokens() > incoming.tokens_today.total_tokens()
+            && prev.updated_at.date_naive() == incoming.updated_at.date_naive()
+        {
+            incoming.tokens_today = prev.tokens_today;
+        }
+        if let Some(prev_cost) = prev.cost_today_usd {
+            if prev_cost > 0.0
+                && prev.updated_at.date_naive() == incoming.updated_at.date_naive()
+                && incoming.cost_today_usd.unwrap_or(0.0) <= 0.0
+            {
+                incoming.cost_today_usd = Some(prev_cost);
+            }
+        }
+        if incoming.active_model.is_none() {
+            incoming.active_model = prev.active_model.clone();
+        }
+    }
+    incoming
+}
+
 /// Scans all 5 agents for session history + safe usage telemetry, indexes into SQLite FTS5,
 /// and recomputes the unified [`toprail_core::CostSummary`].
 pub async fn refresh_history_and_cost(
     app: Option<&AppHandle>,
     state: &AppState,
+    force_today_rescan: bool,
 ) -> toprail_core::CostSummary {
     let now = Utc::now();
+    let start_of_today = now
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .map(|naive| chrono::DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
+        .unwrap_or(now - chrono::Duration::hours(24));
 
     // Use incremental mtime cutoffs whenever we already have indexed sessions so large
     // multi-GB local history archives are never re-parsed from scratch every 60 seconds.
+    // On startup or manual refresh (`force_today_rescan`), always include today's logs
+    // so newly added pricing rules and fresh transcripts are picked up immediately.
     let since = {
         let last = state.last_history_scan.lock().ok().and_then(|g| *g);
-        if let Some(ts) = last {
+        let incremental = if let Some(ts) = last {
             Some(ts - chrono::Duration::minutes(2))
         } else {
             state
@@ -449,6 +511,12 @@ pub async fn refresh_history_and_cost(
                 })
                 .and_then(|rows| rows.into_iter().next())
                 .map(|latest| latest.updated_at - chrono::Duration::minutes(5))
+        };
+        if force_today_rescan {
+            let today_cutoff = start_of_today - chrono::Duration::minutes(5);
+            incremental.map(|ts| ts.min(today_cutoff))
+        } else {
+            incremental
         }
     };
 
@@ -490,7 +558,8 @@ pub async fn refresh_history_and_cost(
     let merged_usage = {
         let mut map = state.agent_usage.lock().unwrap_or_else(|e| e.into_inner());
         for (id, snap) in fetched_usage {
-            map.insert(id, snap);
+            let merged = merge_usage_snapshot(map.get(&id), snap);
+            map.insert(id, merged);
         }
         map.clone()
     };

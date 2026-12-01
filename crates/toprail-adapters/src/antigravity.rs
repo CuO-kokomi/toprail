@@ -110,6 +110,12 @@ impl AntigravityAdapter {
             .join("antigravity")
     }
 
+    fn statusline_cache_file(&self) -> PathBuf {
+        self.toprail_config_dir
+            .join("statusline_cache")
+            .join("antigravity.json")
+    }
+
     fn statusline_backup_path(&self) -> PathBuf {
         self.toprail_config_dir
             .join("backups")
@@ -179,30 +185,27 @@ impl AntigravityAdapter {
                 let Some(bucket) = bucket_val.as_object() else {
                     continue;
                 };
-                if let Some(used) = json_f64(
-                    bucket
-                        .get("used_percentage")
-                        .or_else(|| bucket.get("used_percent")),
-                ) {
-                    let kind = match pool_key.as_str() {
-                        "five_hour" | "primary" => QuotaWindowKind::RollingHours { hours: 5 },
-                        "seven_day" | "secondary" => QuotaWindowKind::RollingDays { days: 7 },
-                        _ => QuotaWindowKind::ModelPool {
-                            pool_key: pool_key.clone(),
-                        },
-                    };
-                    windows.push(QuotaWindow {
-                        id: pool_key.clone(),
-                        kind,
-                        used_percent: used.clamp(0.0, 100.0),
-                        resets_at: bucket
-                            .get("resets_at")
-                            .or_else(|| bucket.get("reset_at"))
-                            .and_then(parse_timestamp),
-                    });
+                if let Some(w) = parse_agy_quota_bucket(pool_key, bucket) {
+                    windows.push(w);
                 }
             }
         }
+        // Official `agy` CLI `statusLine` emits a `"quota"` map with `gemini-5h`, `gemini-weekly`,
+        // `3p-5h`, `3p-weekly` and `remaining_fraction` + `reset_time`.
+        if windows.is_empty() {
+            if let Some(quota) = obj.get("quota").and_then(Value::as_object) {
+                for (pool_key, bucket_val) in quota {
+                    let Some(bucket) = bucket_val.as_object() else {
+                        continue;
+                    };
+                    if let Some(w) = parse_agy_quota_bucket(pool_key, bucket) {
+                        windows.push(w);
+                    }
+                }
+            }
+        }
+        // Keep deterministic pool order (5h before 7d, Gemini before Claude).
+        windows.sort_by(|a, b| agy_window_sort_key(&a.id).cmp(&agy_window_sort_key(&b.id)));
 
         let mut tokens = TokenTotals::default();
         let mut context_event = None;
@@ -239,6 +242,10 @@ impl AntigravityAdapter {
                     ),
                     reasoning_tokens: json_u64(u.get("reasoning_tokens")),
                 };
+            }
+            if tokens.total_tokens() == 0 {
+                tokens.input_tokens = json_u64(cw.get("total_input_tokens"));
+                tokens.output_tokens = json_u64(cw.get("total_output_tokens"));
             }
             if let (Some(cid), Some(pct)) = (conversation_id, used_percent) {
                 context_event = Some(NormalizedAgentEvent::ContextReported {
@@ -825,36 +832,43 @@ impl AgentAdapter for AntigravityAdapter {
     async fn fetch_usage_telemetry(&self) -> Option<AgentUsageSnapshot> {
         let now = Utc::now();
 
-        // 1. Prefer official `agy` CLI `statusLine` snapshots (strictly zero Keychain/vscdb!).
+        // 1. Check official `agy` CLI `statusLine` snapshots (both `statusline/antigravity/*.json`
+        //    and `statusline_cache/antigravity.json`, strictly zero Keychain/vscdb!).
+        let mut statusline_snap: Option<(DateTime<Utc>, AgentUsageSnapshot)> = None;
+        let mut candidate_files = Vec::new();
         let cache_dir = self.statusline_cache_dir();
         if cache_dir.is_dir() {
-            let mut latest: Option<(DateTime<Utc>, AgentUsageSnapshot)> = None;
             if let Ok(entries) = std::fs::read_dir(&cache_dir) {
                 for entry in entries.flatten() {
                     let path = entry.path();
-                    if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                        continue;
-                    }
-                    let mtime = file_mtime_utc(&path).unwrap_or(now);
-                    let Ok(raw) = std::fs::read_to_string(&path) else {
-                        continue;
-                    };
-                    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
-                        continue;
-                    };
-                    if let (Some(snap), _) = self.parse_statusline_json(&val, mtime) {
-                        if latest.as_ref().map_or(true, |(ts, _)| mtime > *ts) {
-                            latest = Some((mtime, snap));
-                        }
+                    if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                        candidate_files.push(path);
                     }
                 }
             }
-            if let Some((_, snap)) = latest {
-                return Some(snap);
+        }
+        let single_cache = self.statusline_cache_file();
+        if single_cache.is_file() {
+            candidate_files.push(single_cache);
+        }
+
+        for path in candidate_files {
+            let mtime = file_mtime_utc(&path).unwrap_or(now);
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            if let (Some(snap), _) = self.parse_statusline_json(&val, mtime) {
+                if statusline_snap.as_ref().map_or(true, |(ts, _)| mtime > *ts) {
+                    statusline_snap = Some((mtime, snap));
+                }
             }
         }
 
-        // 2. Fallback: aggregate today's local brain `transcript.jsonl` files.
+        // 2. Always aggregate today's local brain `transcript.jsonl` files so daily tokens & cost
+        //    are accurate both as a fallback AND alongside statusLine quota rings.
         let start_of_today = now
             .date_naive()
             .and_hms_opt(0, 0, 0)
@@ -862,9 +876,6 @@ impl AgentAdapter for AntigravityAdapter {
             .unwrap_or(now - Duration::hours(24));
 
         let entries = self.scan_session_history(Some(start_of_today)).await;
-        if entries.is_empty() {
-            return None;
-        }
         let mut tokens_today = TokenTotals::default();
         let mut cost_today_usd = 0.0;
         let mut active_model = None;
@@ -876,11 +887,28 @@ impl AgentAdapter for AntigravityAdapter {
             }
         }
 
+        if let Some((_, mut snap)) = statusline_snap {
+            if tokens_today.total_tokens() > snap.tokens_today.total_tokens() {
+                snap.tokens_today = tokens_today;
+            }
+            if cost_today_usd > 0.0 && snap.cost_today_usd.unwrap_or(0.0) <= 0.0 {
+                snap.cost_today_usd = Some(cost_today_usd);
+            }
+            if snap.active_model.is_none() {
+                snap.active_model = active_model;
+            }
+            return Some(snap);
+        }
+
+        if tokens_today.total_tokens() == 0 && cost_today_usd <= 0.0 {
+            return None;
+        }
+
         Some(AgentUsageSnapshot {
             agent_id: AgentId::Antigravity,
             windows: Vec::new(),
             tokens_today,
-            cost_today_usd: Some(cost_today_usd),
+            cost_today_usd: (cost_today_usd > 0.0).then_some(cost_today_usd),
             cost_basis: CostBasis::ApiEquivalent,
             plan_tier: None,
             active_model,
@@ -1150,6 +1178,105 @@ impl AgentAdapter for AntigravityAdapter {
     }
 }
 
+fn parse_agy_quota_bucket(pool_key: &str, bucket: &Map<String, Value>) -> Option<QuotaWindow> {
+    let used = json_f64(
+        bucket
+            .get("used_percentage")
+            .or_else(|| bucket.get("used_percent")),
+    )
+    .or_else(|| {
+        json_f64(
+            bucket
+                .get("remaining_fraction")
+                .or_else(|| bucket.get("remainingFraction")),
+        )
+        .map(|rem| ((1.0 - rem.clamp(0.0, 1.0)) * 100.0).clamp(0.0, 100.0))
+    })
+    .or_else(|| {
+        json_f64(
+            bucket
+                .get("remaining_percentage")
+                .or_else(|| bucket.get("remaining_percent")),
+        )
+        .map(|rem| (100.0 - rem.clamp(0.0, 100.0)).clamp(0.0, 100.0))
+    })?;
+
+    let lower = pool_key.trim().to_ascii_lowercase();
+    let (id, kind) = match lower.as_str() {
+        "five_hour" | "primary" => (
+            "five_hour".to_string(),
+            QuotaWindowKind::RollingHours { hours: 5 },
+        ),
+        "seven_day" | "secondary" => (
+            "seven_day".to_string(),
+            QuotaWindowKind::RollingDays { days: 7 },
+        ),
+        "gemini-5h" | "gemini_5h" => (
+            "gemini_5h".to_string(),
+            QuotaWindowKind::ModelPool {
+                pool_key: "gemini_5h".to_string(),
+            },
+        ),
+        "gemini-weekly" | "gemini_weekly" | "gemini-7d" | "gemini_7d" => (
+            "gemini_7d".to_string(),
+            QuotaWindowKind::ModelPool {
+                pool_key: "gemini_7d".to_string(),
+            },
+        ),
+        "3p-5h" | "3p_5h" | "claude-5h" | "claude_5h" => (
+            "claude_5h".to_string(),
+            QuotaWindowKind::ModelPool {
+                pool_key: "claude_5h".to_string(),
+            },
+        ),
+        "3p-weekly" | "3p_weekly" | "3p-7d" | "3p_7d" | "claude-weekly" | "claude_weekly"
+        | "claude-7d" | "claude_7d" => (
+            "claude_7d".to_string(),
+            QuotaWindowKind::ModelPool {
+                pool_key: "claude_7d".to_string(),
+            },
+        ),
+        _ => (
+            pool_key.to_string(),
+            QuotaWindowKind::ModelPool {
+                pool_key: pool_key.to_string(),
+            },
+        ),
+    };
+
+    let reset_in_zero = bucket
+        .get("reset_in_seconds")
+        .and_then(Value::as_i64)
+        .is_some_and(|s| s <= 0);
+    let resets_at = if reset_in_zero {
+        None
+    } else {
+        bucket
+            .get("resets_at")
+            .or_else(|| bucket.get("reset_at"))
+            .or_else(|| bucket.get("reset_time"))
+            .and_then(parse_timestamp)
+            .filter(|dt| dt.timestamp() > 0)
+    };
+
+    Some(QuotaWindow {
+        id,
+        kind,
+        used_percent: used.clamp(0.0, 100.0),
+        resets_at,
+    })
+}
+
+fn agy_window_sort_key(id: &str) -> (u8, &str) {
+    match id {
+        "gemini_5h" | "five_hour" => (0, id),
+        "gemini_7d" | "seven_day" => (1, id),
+        "claude_5h" => (2, id),
+        "claude_7d" => (3, id),
+        _ => (4, id),
+    }
+}
+
 fn extract_agy_text(obj: &Map<String, Value>) -> Option<String> {
     if let Some(s) = first_str(obj, &["text", "message", "summary", "response", "prompt"]) {
         return Some(s.to_string());
@@ -1385,6 +1512,76 @@ mod tests {
             cli_un["statusLine"]["command"].as_str(),
             Some("my-agy-statusline")
         );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn parses_real_agy_statusline_quota_schema_and_merges_local_brain_cost() {
+        let root = temp_root("agy-quota-real");
+        let gemini_dir = root.join(".gemini");
+        let cfg_dir = root.join("cfg");
+        let logs_dir = gemini_dir.join("antigravity/brain/conv-neon/.system_generated/logs");
+        let cache_dir = cfg_dir.join("statusline_cache");
+        std::fs::create_dir_all(&logs_dir).unwrap();
+        std::fs::create_dir_all(&cache_dir).unwrap();
+
+        let now = Utc::now();
+        let ts = now.to_rfc3339();
+        let future_reset = (now + Duration::hours(4)).to_rfc3339();
+        let weekly_reset = (now + Duration::days(3)).to_rfc3339();
+
+        // Write a real-world `gemini-4-neon-high` brain transcript.
+        std::fs::write(
+            logs_dir.join("transcript.jsonl"),
+            format!(
+                "{}\n{}\n",
+                json!({ "created_at": ts, "type": "USER_INPUT", "text": "Fix usage cost" }),
+                json!({
+                    "created_at": ts,
+                    "type": "PLANNER_RESPONSE",
+                    "model": "gemini-4-neon-high",
+                    "input_tokens": 500_000,
+                    "cache_read_tokens": 1_500_000,
+                    "output_tokens": 25_000
+                })
+            ),
+        )
+        .unwrap();
+
+        // Write a real `agy` CLI statusline JSON to `statusline_cache/antigravity.json`.
+        std::fs::write(
+            cache_dir.join("antigravity.json"),
+            serde_json::to_string(&json!({
+                "conversation_id": "conv-neon",
+                "model": { "id": "Gemini 4 Neon (Medium)", "display_name": "Gemini 4 Neon (Medium)" },
+                "plan_tier": "Google AI Pro",
+                "quota": {
+                    "3p-5h": { "remaining_fraction": 1.0, "reset_time": "1970-01-01T00:00:00Z", "reset_in_seconds": 0 },
+                    "3p-weekly": { "remaining_fraction": 0.80, "reset_time": weekly_reset, "reset_in_seconds": 259200 },
+                    "gemini-5h": { "remaining_fraction": 0.28, "reset_time": future_reset, "reset_in_seconds": 14400 },
+                    "gemini-weekly": { "remaining_fraction": 0.78, "reset_time": weekly_reset, "reset_in_seconds": 259200 }
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let adapter = AntigravityAdapter::with_paths(gemini_dir, cfg_dir);
+        let usage = adapter.fetch_usage_telemetry().await.unwrap();
+        assert_eq!(usage.source, TelemetrySource::Statusline);
+        assert_eq!(usage.cost_basis, CostBasis::SubscriptionQuota);
+        assert_eq!(usage.plan_tier.as_deref(), Some("Google AI Pro"));
+        assert_eq!(usage.windows.len(), 4);
+        assert_eq!(usage.windows[0].id, "gemini_5h");
+        assert!((usage.windows[0].used_percent - 72.0).abs() < 0.01);
+        assert_eq!(usage.windows[1].id, "gemini_7d");
+        assert_eq!(usage.windows[2].id, "claude_5h");
+        assert!(usage.windows[2].resets_at.is_none());
+        assert_eq!(usage.windows[3].id, "claude_7d");
+        // Merged daily local transcript tokens & non-zero API-equiv USD!
+        assert_eq!(usage.tokens_today.total_tokens(), 2_025_000);
+        assert!(usage.cost_today_usd.unwrap() > 1.0);
 
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -134,7 +134,7 @@ pub async fn refresh_usage_telemetry(
     agent_id: Option<AgentId>,
 ) -> Result<CostSummary, String> {
     let _ = agent_id;
-    Ok(refresh_history_and_cost(Some(&app), &state).await)
+    Ok(refresh_history_and_cost(Some(&app), &state, true).await)
 }
 
 #[tauri::command]

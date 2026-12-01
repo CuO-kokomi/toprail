@@ -204,7 +204,8 @@
     "badge_api_equiv_short": "API $",
     "badge_reported_short": "実測 $",
     "pool_gemini_short": "Gemini",
-    "pool_claude_short": "Claude"
+    "pool_claude_short": "Claude",
+    "tokens_today": "本日 {{value}} トークン"
   },
   "session_history": {
     "resume": "再開",

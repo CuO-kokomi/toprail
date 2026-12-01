@@ -204,7 +204,8 @@
     "badge_api_equiv_short": "API $",
     "badge_reported_short": "Act $",
     "pool_gemini_short": "Gemini",
-    "pool_claude_short": "Claude"
+    "pool_claude_short": "Claude",
+    "tokens_today": "{{value}} tokens today"
   },
   "session_history": {
     "resume": "Resume",

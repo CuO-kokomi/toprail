@@ -117,6 +117,12 @@ impl ClaudeCodeAdapter {
             .join("claude_code")
     }
 
+    fn statusline_cache_file(&self) -> PathBuf {
+        self.toprail_config_dir
+            .join("statusline_cache")
+            .join("claude_code.json")
+    }
+
     fn statusline_backup_path(&self) -> PathBuf {
         self.toprail_config_dir
             .join("backups")
@@ -418,11 +424,13 @@ impl ClaudeCodeAdapter {
 
             if let Some(msg) = entry.get("message").and_then(Value::as_object) {
                 if let Some(m) = msg.get("model").and_then(Value::as_str) {
-                    if latest_model.is_none() {
-                        latest_model = Some(m.to_string());
-                    }
-                    if m.to_ascii_lowercase().contains("1m") {
-                        model_hints_1m = true;
+                    if !m.is_empty() && !m.eq_ignore_ascii_case("<synthetic>") {
+                        if latest_model.is_none() {
+                            latest_model = Some(m.to_string());
+                        }
+                        if m.to_ascii_lowercase().contains("1m") {
+                            model_hints_1m = true;
+                        }
                     }
                 }
                 if let Some(usage) = msg.get("usage").and_then(Value::as_object) {
@@ -562,7 +570,7 @@ impl ClaudeCodeAdapter {
 
                     if let Some(msg) = entry.get("message").and_then(Value::as_object) {
                         if let Some(m) = msg.get("model").and_then(Value::as_str) {
-                            if !m.is_empty() {
+                            if !m.is_empty() && !m.eq_ignore_ascii_case("<synthetic>") {
                                 model = Some(m.to_string());
                             }
                         }
@@ -1160,45 +1168,48 @@ impl AgentAdapter for ClaudeCodeAdapter {
     async fn fetch_usage_telemetry(&self) -> Option<AgentUsageSnapshot> {
         let now = Utc::now();
 
-        // 1. Prefer official `statusLine` snapshots forwarded by `toprail-hook statusline`.
+        // 1. Check official `statusLine` snapshots forwarded by `toprail-hook statusline`
+        //    (both `statusline/claude_code/*.json` and `statusline_cache/claude_code.json`).
+        let mut statusline_snap: Option<(DateTime<Utc>, AgentUsageSnapshot)> = None;
+        let mut candidate_files = Vec::new();
         let cache_dir = self.statusline_cache_dir();
         if cache_dir.is_dir() {
-            let mut latest: Option<(DateTime<Utc>, AgentUsageSnapshot)> = None;
             if let Ok(entries) = std::fs::read_dir(&cache_dir) {
                 for entry in entries.flatten() {
                     let path = entry.path();
-                    if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                        continue;
-                    }
-                    let mtime = file_mtime_utc(&path).unwrap_or(now);
-                    let Ok(raw) = std::fs::read_to_string(&path) else {
-                        continue;
-                    };
-                    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
-                        continue;
-                    };
-                    if let (Some(snap), _) = self.parse_statusline_json(&val, mtime) {
-                        if latest.as_ref().map_or(true, |(ts, _)| mtime > *ts) {
-                            latest = Some((mtime, snap));
-                        }
+                    if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                        candidate_files.push(path);
                     }
                 }
             }
-            if let Some((_, snap)) = latest {
-                return Some(snap);
+        }
+        let single_cache = self.statusline_cache_file();
+        if single_cache.is_file() {
+            candidate_files.push(single_cache);
+        }
+
+        for path in candidate_files {
+            let mtime = file_mtime_utc(&path).unwrap_or(now);
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            if let (Some(snap), _) = self.parse_statusline_json(&val, mtime) {
+                if statusline_snap.as_ref().map_or(true, |(ts, _)| mtime > *ts) {
+                    statusline_snap = Some((mtime, snap));
+                }
             }
         }
 
-        // 2. Fallback: aggregate today's local JSONL transcripts (zero credential scraping).
+        // 2. Always aggregate today's local JSONL transcripts (zero credential scraping).
         let start_of_today = now
             .date_naive()
             .and_hms_opt(0, 0, 0)
             .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
             .unwrap_or(now - Duration::hours(24));
         let entries = self.scan_session_history(Some(start_of_today)).await;
-        if entries.is_empty() {
-            return None;
-        }
         let mut tokens_today = TokenTotals::default();
         let mut total_usd = 0.0;
         let mut active_model = None;
@@ -1209,11 +1220,29 @@ impl AgentAdapter for ClaudeCodeAdapter {
                 active_model = e.model.clone();
             }
         }
+
+        if let Some((_, mut snap)) = statusline_snap {
+            if tokens_today.total_tokens() > snap.tokens_today.total_tokens() {
+                snap.tokens_today = tokens_today;
+            }
+            if total_usd > 0.0 && snap.cost_today_usd.unwrap_or(0.0) <= 0.0 {
+                snap.cost_today_usd = Some(total_usd);
+            }
+            if snap.active_model.is_none() {
+                snap.active_model = active_model;
+            }
+            return Some(snap);
+        }
+
+        if tokens_today.total_tokens() == 0 && total_usd <= 0.0 {
+            return None;
+        }
+
         Some(AgentUsageSnapshot {
             agent_id: AgentId::ClaudeCode,
             windows: Vec::new(),
             tokens_today,
-            cost_today_usd: Some(total_usd),
+            cost_today_usd: (total_usd > 0.0).then_some(total_usd),
             cost_basis: CostBasis::ApiEquivalent,
             plan_tier: None,
             active_model,

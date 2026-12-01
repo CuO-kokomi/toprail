@@ -8,11 +8,32 @@ import {
 } from '@/components/AgentIcons';
 import { getContextPercentColor, QuotaRing } from '@/components/StatusVisuals';
 import { WidgetCard } from '@/components/WidgetCard';
-import { formatCurrencyUsd, formatRelativeTime } from '@/lib/format';
+import { formatCompactNumber, formatCurrencyUsd, formatRelativeTime } from '@/lib/format';
 import { PRIMARY_AGENT_IDS } from '@/lib/mockData';
 import { useHudStore } from '@/stores/hudStore';
-import type { AgentId, CostBasis, QuotaWindow } from '@/types/protocol';
+import type { AgentId, AgentUsageSnapshot, CostBasis, QuotaWindow } from '@/types/protocol';
 import type { WidgetChromeProps } from '@/widgets/AgentStatusWidget';
+
+function sumSnapshotTokens(snap: AgentUsageSnapshot | null | undefined): number {
+  if (!snap) return 0;
+  const t = snap.tokens_today;
+  return (
+    t.input_tokens +
+    t.output_tokens +
+    t.cache_read_tokens +
+    t.cache_write_tokens +
+    t.reasoning_tokens
+  );
+}
+
+function hasLiveTelemetry(snap: AgentUsageSnapshot | null | undefined): boolean {
+  if (!snap) return false;
+  return (
+    snap.windows.length > 0 ||
+    sumSnapshotTokens(snap) > 0 ||
+    (snap.cost_today_usd != null && snap.cost_today_usd > 0)
+  );
+}
 
 export function UsageCostWidget(chrome: WidgetChromeProps) {
   const { t, i18n } = useTranslation();
@@ -106,11 +127,17 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
 
   const liveSession = fleet.sessions.find((s) => s.agent_id === selectedUsageAgent);
   const ctxPct = liveSession?.context ? Math.round(liveSession.context.used_percent) : null;
+  const todayTokens = sumSnapshotTokens(snapshot);
+  const todayCost =
+    snapshot?.cost_today_usd != null && snapshot.cost_today_usd > 0 ? snapshot.cost_today_usd : null;
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await refreshUsage(selectedUsageAgent);
-    setRefreshing(false);
+    try {
+      await refreshUsage(selectedUsageAgent);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const basis = costBasisBadge(snapshot?.cost_basis ?? 'api_equivalent');
@@ -147,7 +174,12 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
             {visibleWindows.length > 0 ? (
               <div className="flex items-center justify-around gap-1">
                 {visibleWindows.map((w) => {
-                  const remaining = Math.max(0, Math.min(100, 100 - w.used_percent));
+                  const isResetElapsed =
+                    w.resets_at !== null &&
+                    !Number.isNaN(Date.parse(w.resets_at)) &&
+                    Date.parse(w.resets_at) <= nowMs;
+                  const effectiveUsed = isResetElapsed ? 0 : w.used_percent;
+                  const remaining = Math.max(0, Math.min(100, 100 - effectiveUsed));
                   const label = formatWindowLabel(w);
                   return (
                     <QuotaRing
@@ -159,19 +191,41 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                       tooltip={t('usage_cost.remaining_tooltip', {
                         label,
                         remaining: Math.round(remaining),
-                        used: Math.round(w.used_percent),
+                        used: Math.round(effectiveUsed),
                       })}
                       size={40}
                     />
                   );
                 })}
               </div>
+            ) : todayCost !== null ? (
+              <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
+                <span className="text-[15px] font-bold tabular-nums text-emerald-300 leading-tight">
+                  {formatCurrencyUsd(todayCost, i18n.language)}
+                </span>
+                <span className="text-[9.5px] font-medium tabular-nums text-white/60 truncate max-w-full">
+                  {todayTokens > 0
+                    ? t('usage_cost.tokens_today', {
+                        value: formatCompactNumber(todayTokens, i18n.language),
+                      })
+                    : t('usage_cost.no_quota_hint')}
+                </span>
+              </div>
+            ) : todayTokens > 0 ? (
+              <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
+                <span className="text-[13px] font-bold tabular-nums text-white/90 leading-tight">
+                  {t('usage_cost.tokens_today', {
+                    value: formatCompactNumber(todayTokens, i18n.language),
+                  })}
+                </span>
+                <span className="text-[9.5px] text-white/50 line-clamp-2">
+                  {t('usage_cost.no_quota_hint')}
+                </span>
+              </div>
             ) : (
               <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
                 <span className="text-[11px] font-semibold text-white/75">
-                  {snapshot?.cost_today_usd != null
-                    ? formatCurrencyUsd(snapshot.cost_today_usd, i18n.language)
-                    : t('usage_cost.no_quota_data')}
+                  {t('usage_cost.no_quota_data')}
                 </span>
                 <span className="text-[9.5px] text-white/50 line-clamp-2">
                   {t('usage_cost.no_quota_hint')}
@@ -275,7 +329,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
         <div className="grid grid-cols-5 gap-1 shrink-0 pt-0.5">
           {PRIMARY_AGENT_IDS.map((agentId) => {
             const selected = selectedUsageAgent === agentId;
-            const hasData = Boolean(costSummary?.by_agent[agentId]);
+            const hasData = hasLiveTelemetry(costSummary?.by_agent[agentId]);
             const tint = getAgentAccentColor(agentId);
             return (
               <button

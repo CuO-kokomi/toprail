@@ -122,7 +122,7 @@ impl PricingTable {
         };
 
         // ------------------------------------------------------------------
-        // Anthropic Claude (4.x / 3.7 / 3.5 / 3)
+        // Anthropic Claude (5.x / 4.x / 3.7 / 3.5 / 3)
         // ------------------------------------------------------------------
         let claude_opus_4 = ModelPrice {
             input_per_million: 15.0,
@@ -134,6 +134,11 @@ impl PricingTable {
             max_context_tokens: Some(1_000_000),
         };
         for key in [
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "claude-5-opus",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
             "claude-opus-4-6",
             "claude-opus-4-5",
             "claude-opus-4-1",
@@ -154,6 +159,10 @@ impl PricingTable {
             max_context_tokens: Some(1_000_000),
         };
         for key in [
+            "claude-sonnet-5-5",
+            "claude-sonnet-5",
+            "claude-5-sonnet",
+            "claude-fable-5",
             "claude-sonnet-4-6",
             "claude-sonnet-4-5",
             "claude-sonnet-4",
@@ -184,7 +193,14 @@ impl PricingTable {
             long_context_multiplier: None,
             max_context_tokens: Some(200_000),
         };
-        for key in ["claude-haiku-4-5", "claude-3-5-haiku"] {
+        for key in [
+            "claude-haiku-5-5",
+            "claude-haiku-5",
+            "claude-5-haiku",
+            "claude-haiku-4-5",
+            "claude-haiku-4",
+            "claude-3-5-haiku",
+        ] {
             insert(key, claude_haiku_45.clone());
         }
 
@@ -202,7 +218,7 @@ impl PricingTable {
         );
 
         // ------------------------------------------------------------------
-        // OpenAI / Codex (GPT-5 / 4.1 / 4o / o3 / o4-mini)
+        // OpenAI / Codex (GPT-6 / GPT-5 / 4.1 / 4o / o3 / o4-mini)
         // ------------------------------------------------------------------
         let gpt5 = ModelPrice {
             input_per_million: 1.25,
@@ -214,6 +230,7 @@ impl PricingTable {
             max_context_tokens: Some(400_000),
         };
         for key in [
+            "gpt-6",
             "gpt-5-4",
             "gpt-5-3-codex",
             "gpt-5-2-codex",
@@ -356,7 +373,7 @@ impl PricingTable {
         );
 
         // ------------------------------------------------------------------
-        // Google Gemini (4 / 3 / 2.5 / 2.0 / 1.5)
+        // Google Gemini (4 / 3.8 / 3 / 2.5 / 2.0 / 1.5)
         // ------------------------------------------------------------------
         let gemini_pro = ModelPrice {
             input_per_million: 1.25,
@@ -367,7 +384,16 @@ impl PricingTable {
             long_context_multiplier: Some(2.0),
             max_context_tokens: Some(1_048_576),
         };
-        for key in ["gemini-4-pro", "gemini-3-pro", "gemini-2-5-pro"] {
+        for key in [
+            "gemini-4-pro",
+            "gemini-4-neon",
+            "gemini-4-carbon",
+            "gemini-4-ultra",
+            "gemini-3-8-pro",
+            "gemini-3-5-pro",
+            "gemini-3-pro",
+            "gemini-2-5-pro",
+        ] {
             insert(key, gemini_pro.clone());
         }
         insert(
@@ -391,7 +417,14 @@ impl PricingTable {
             long_context_multiplier: None,
             max_context_tokens: Some(1_048_576),
         };
-        for key in ["gemini-4-flash", "gemini-3-flash", "gemini-2-5-flash"] {
+        for key in [
+            "gemini-4-flash",
+            "gemini-4-hydrogen",
+            "gemini-3-8-flash",
+            "gemini-3-5-flash",
+            "gemini-3-flash",
+            "gemini-2-5-flash",
+        ] {
             insert(key, gemini_flash.clone());
         }
         insert(
@@ -431,8 +464,9 @@ impl PricingTable {
             long_context_multiplier: None,
             max_context_tokens: Some(128_000),
         };
-        insert("deepseek-reasoner", deepseek_r1.clone());
-        insert("deepseek-r1", deepseek_r1);
+        for key in ["deepseek-reasoner", "deepseek-r1", "deepseek-v4-pro"] {
+            insert(key, deepseek_r1.clone());
+        }
 
         let deepseek_chat = ModelPrice {
             input_per_million: 0.27,
@@ -443,33 +477,61 @@ impl PricingTable {
             long_context_multiplier: None,
             max_context_tokens: Some(128_000),
         };
-        insert("deepseek-chat", deepseek_chat.clone());
-        insert("deepseek-v3", deepseek_chat);
+        for key in ["deepseek-chat", "deepseek-v3", "deepseek-v4"] {
+            insert(key, deepseek_chat.clone());
+        }
 
-        insert(
-            "qwen3-coder",
-            ModelPrice {
-                input_per_million: 0.30,
-                output_per_million: 1.20,
-                cache_read_per_million: 0.06,
-                cache_write_per_million: 0.30,
-                long_context_threshold: None,
-                long_context_multiplier: None,
-                max_context_tokens: Some(262_144),
-            },
-        );
-        insert(
-            "kimi-k2",
-            ModelPrice {
-                input_per_million: 0.60,
-                output_per_million: 2.50,
-                cache_read_per_million: 0.15,
-                cache_write_per_million: 0.60,
-                long_context_threshold: None,
-                long_context_multiplier: None,
-                max_context_tokens: Some(256_000),
-            },
-        );
+        let deepseek_flash = ModelPrice {
+            input_per_million: 0.14,
+            output_per_million: 0.55,
+            cache_read_per_million: 0.035,
+            cache_write_per_million: 0.14,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(128_000),
+        };
+        for key in ["deepseek-v4-1-flash", "deepseek-v4-flash", "deepseek-flash"] {
+            insert(key, deepseek_flash.clone());
+        }
+
+        let qwen_coder = ModelPrice {
+            input_per_million: 0.30,
+            output_per_million: 1.20,
+            cache_read_per_million: 0.06,
+            cache_write_per_million: 0.30,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(262_144),
+        };
+        for key in ["qwen3-coder", "qwen3", "qwen2-5"] {
+            insert(key, qwen_coder.clone());
+        }
+
+        let kimi = ModelPrice {
+            input_per_million: 0.60,
+            output_per_million: 2.50,
+            cache_read_per_million: 0.15,
+            cache_write_per_million: 0.60,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(256_000),
+        };
+        for key in ["kimi-k3", "kimi-k2"] {
+            insert(key, kimi.clone());
+        }
+
+        let glm = ModelPrice {
+            input_per_million: 0.50,
+            output_per_million: 2.00,
+            cache_read_per_million: 0.10,
+            cache_write_per_million: 0.50,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(200_000),
+        };
+        for key in ["glm-5", "glm-4"] {
+            insert(key, glm.clone());
+        }
 
         Self {
             models,
@@ -646,7 +708,8 @@ impl PricingTable {
         }
 
         // Longest matching prefix wins (so `gpt-5-mini` beats `gpt-5`).
-        self.models
+        if let Some((_, price)) = self
+            .models
             .iter()
             .filter(|(key, _)| {
                 let k = key.as_str();
@@ -655,7 +718,80 @@ impl PricingTable {
                         || trimmed_date.as_bytes().get(k.len()) == Some(&b'-'))
             })
             .max_by_key(|(key, _)| key.len())
-            .map(|(_, price)| price)
+        {
+            return Some(price);
+        }
+
+        // Known model family fallback so newer point releases / effort suffixes
+        // (e.g., `gemini-4-neon-xhigh`, `claude-opus-5-5-high`, `gpt-6-2-astra`)
+        // never silently collapse to `$0.00`, while unknown custom models still
+        // return `None` until supplied via LiteLLM cache or `custom-pricing.json`.
+        self.lookup_known_family(trimmed_date)
+    }
+
+    fn lookup_known_family(&self, normalized: &str) -> Option<&ModelPrice> {
+        let fallback_key = if normalized.starts_with("claude-") {
+            if normalized.contains("opus") {
+                "claude-opus-4"
+            } else if normalized.contains("haiku") {
+                "claude-haiku-4-5"
+            } else {
+                "claude-sonnet-4"
+            }
+        } else if normalized.starts_with("gemini-") {
+            if normalized.contains("flash")
+                || normalized.contains("lite")
+                || normalized.contains("hydrogen")
+                || normalized.contains("mini")
+            {
+                "gemini-4-flash"
+            } else {
+                "gemini-4-pro"
+            }
+        } else if normalized.starts_with("gpt-") {
+            if normalized.contains("nano") {
+                "gpt-5-nano"
+            } else if normalized.contains("mini") {
+                "gpt-5-mini"
+            } else {
+                "gpt-5"
+            }
+        } else if normalized.starts_with("codex-") {
+            "gpt-5-codex"
+        } else if normalized.starts_with("o1-")
+            || normalized.starts_with("o3-")
+            || normalized.starts_with("o4-")
+            || matches!(normalized, "o1" | "o3" | "o4")
+        {
+            if normalized.contains("pro") {
+                "o3-pro"
+            } else if normalized.contains("mini") {
+                "o4-mini"
+            } else {
+                "o3"
+            }
+        } else if normalized.starts_with("deepseek-") {
+            if normalized.contains("flash") {
+                "deepseek-flash"
+            } else if normalized.contains("r1")
+                || normalized.contains("reasoner")
+                || normalized.contains("pro")
+            {
+                "deepseek-reasoner"
+            } else {
+                "deepseek-chat"
+            }
+        } else if normalized.starts_with("qwen") {
+            "qwen3-coder"
+        } else if normalized.starts_with("kimi-") {
+            "kimi-k2"
+        } else if normalized.starts_with("glm-") {
+            "glm-5"
+        } else {
+            return None;
+        };
+
+        self.models.get(fallback_key)
     }
 
     /// Computes detailed per-token-class API-equivalent USD cost.
@@ -738,8 +874,10 @@ impl PricingTable {
         let mut agent_basis: HashMap<AgentId, CostBasis> = HashMap::new();
 
         for rec in records {
+            // Recompute via PricingTable whenever reported cost is absent or a stale 0.0 on non-zero tokens.
             let cost_usd = rec
                 .reported_cost_usd
+                .filter(|&c| c > 0.0 || rec.tokens.total_tokens() == 0)
                 .or_else(|| {
                     rec.model
                         .as_deref()
@@ -821,35 +959,52 @@ impl PricingTable {
                 .copied()
                 .unwrap_or(CostBasis::ApiEquivalent);
 
-            agent_snapshots
-                .entry(agent_id.clone())
-                .and_modify(|snap| {
-                    if snap.tokens_today.total_tokens() == 0 {
-                        snap.tokens_today = tokens;
-                    }
-                    if snap.cost_today_usd.is_none() && computed_usd > 0.0 {
-                        snap.cost_today_usd = Some(computed_usd);
-                    }
-                    if snap.active_model.is_none() {
-                        snap.active_model = latest_model.clone();
-                    }
-                    // Preserve SubscriptionQuota whenever real quota windows are present.
-                    if !snap.windows.is_empty() {
-                        snap.cost_basis = CostBasis::SubscriptionQuota;
-                    }
-                })
-                .or_insert_with(|| AgentUsageSnapshot {
-                    agent_id,
-                    windows: Vec::new(),
-                    tokens_today: tokens,
-                    cost_today_usd: Some(computed_usd),
-                    cost_basis: record_basis,
-                    plan_tier: None,
-                    active_model: latest_model,
-                    source: TelemetrySource::LocalLogs,
-                    updated_at: now,
-                });
+            let has_real_usage = tokens.total_tokens() > 0 || computed_usd > 0.0;
+
+            if let Some(snap) = agent_snapshots.get_mut(&agent_id) {
+                if tokens.total_tokens() > snap.tokens_today.total_tokens() {
+                    snap.tokens_today = tokens;
+                }
+                if computed_usd > 0.0
+                    && (snap.cost_today_usd.unwrap_or(0.0) <= 0.0
+                        || (snap.source == TelemetrySource::LocalLogs
+                            && computed_usd > snap.cost_today_usd.unwrap_or(0.0)))
+                {
+                    snap.cost_today_usd = Some(computed_usd);
+                } else if snap.cost_today_usd == Some(0.0) && snap.tokens_today.total_tokens() > 0 {
+                    snap.cost_today_usd = None;
+                }
+                if snap.active_model.is_none() {
+                    snap.active_model = latest_model;
+                }
+                // Preserve SubscriptionQuota whenever real quota windows are present.
+                if !snap.windows.is_empty() {
+                    snap.cost_basis = CostBasis::SubscriptionQuota;
+                }
+            } else if has_real_usage {
+                agent_snapshots.insert(
+                    agent_id.clone(),
+                    AgentUsageSnapshot {
+                        agent_id,
+                        windows: Vec::new(),
+                        tokens_today: tokens,
+                        cost_today_usd: (computed_usd > 0.0).then_some(computed_usd),
+                        cost_basis: record_basis,
+                        plan_tier: None,
+                        active_model: latest_model,
+                        source: TelemetrySource::LocalLogs,
+                        updated_at: now,
+                    },
+                );
+            }
         }
+
+        // Drop empty zero-usage local snapshots so UI never displays a misleading "$0.00" dot.
+        agent_snapshots.retain(|_, snap| {
+            !snap.windows.is_empty()
+                || snap.tokens_today.total_tokens() > 0
+                || snap.cost_today_usd.unwrap_or(0.0) > 0.0
+        });
 
         let hourly_burn_rate_usd = if last_1h_usd > 0.0 {
             last_1h_usd
@@ -906,11 +1061,7 @@ impl PricingTable {
                 model: e.model.clone(),
                 tokens: e.tokens,
                 reported_cost_usd: e.cost_usd,
-                cost_basis: if e.cost_usd.is_some() {
-                    CostBasis::ReportedByAgent
-                } else {
-                    CostBasis::ApiEquivalent
-                },
+                cost_basis: CostBasis::ApiEquivalent,
                 timestamp: e.updated_at,
             })
             .collect();
@@ -920,7 +1071,10 @@ impl PricingTable {
 
 fn normalize_model_key(raw: &str) -> String {
     let trimmed = raw.trim().to_ascii_lowercase();
-    // Strip provider path prefixes (`openrouter/anthropic/claude-sonnet-4` -> `claude-sonnet-4`).
+    if trimmed.is_empty() || trimmed == "<synthetic>" || trimmed == "synthetic" {
+        return String::new();
+    }
+    // Strip provider path prefixes (`openrouter/anthropic/claude-sonnet-4`, `models/gemini-4-neon`).
     let after_slash = trimmed.rsplit('/').next().unwrap_or(&trimmed);
     // Strip Bedrock region prefixes (`us.anthropic.claude-...` -> `claude-...`).
     let after_provider_dot = after_slash
@@ -935,10 +1089,37 @@ fn normalize_model_key(raw: &str) -> String {
         .split('@')
         .next()
         .unwrap_or(after_provider_dot);
-    // Strip `:v1` / `:0` Bedrock suffixes.
+    // Strip `:v1` / `:0` Bedrock or Ollama tag suffixes.
     let without_colon = without_at.split(':').next().unwrap_or(without_at);
-    // Normalize dots & underscores to hyphens (`gpt-4.1` -> `gpt-4-1`, `claude-3.5-sonnet` -> `claude-3-5-sonnet`).
-    without_colon.replace(['.', '_'], "-")
+    // Strip parenthetical effort/display labels (`Gemini 4 Neon (Medium)` -> `gemini 4 neon`).
+    let without_parens = without_colon
+        .split('(')
+        .next()
+        .unwrap_or(without_colon)
+        .trim();
+    // Normalize dots, underscores, and spaces to hyphens and collapse consecutive hyphens.
+    let mut out = String::with_capacity(without_parens.len());
+    let mut prev_dash = false;
+    for ch in without_parens.chars() {
+        let mapped = if matches!(ch, '.' | '_' | ' ' | '\t') {
+            '-'
+        } else {
+            ch
+        };
+        if mapped == '-' {
+            if !prev_dash && !out.is_empty() {
+                out.push('-');
+                prev_dash = true;
+            }
+        } else {
+            out.push(mapped);
+            prev_dash = false;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    out
 }
 
 fn strip_date_suffix(key: &str) -> &str {
@@ -995,6 +1176,111 @@ mod tests {
         let mini = table.lookup("gpt-5-mini-2025-08-07").unwrap();
         let full = table.lookup("gpt-5").unwrap();
         assert!(mini.input_per_million < full.input_per_million);
+
+        // Modern 2025/2026 models across AGY, Claude Code, Codex, Gemini CLI, OpenCode.
+        for model in [
+            "gemini-4-neon-xhigh",
+            "gemini-4-neon-high",
+            "gemini-4-neon-medium",
+            "models/gemini-4-neon",
+            "Gemini 4 Neon (Medium)",
+            "gemini-4-carbon-high",
+            "gemini-4-hydrogen-tiered-high",
+            "gemini-3.8-flash-preview",
+            "claude-opus-5-5-high",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5-low",
+            "claude-haiku-5-5",
+            "claude-fable-5-1",
+            "claude-opus-4-8",
+            "gpt-6.2-astra",
+            "gpt-5.6-sol",
+            "gpt-5.3-codex",
+            "deepseek-v4-1-flash-261017",
+            "deepseek-v4-pro",
+            "deepseek-flash",
+            "kimi-k3-1-pro-261024",
+            "glm-5.3",
+            "Qwen3.8-27B-heretic-ara-NVFP4",
+        ] {
+            assert!(
+                table.lookup(model).is_some(),
+                "expected pricing lookup to match model `{model}`"
+            );
+        }
+
+        // Flash/hydrogen tiers stay cheaper than Pro/neon tiers.
+        assert!(
+            table
+                .lookup("gemini-4-hydrogen-tiered-high")
+                .unwrap()
+                .input_per_million
+                < table
+                    .lookup("gemini-4-neon-high")
+                    .unwrap()
+                    .input_per_million
+        );
+        // Synthetic placeholder model never matches.
+        assert!(table.lookup("<synthetic>").is_none());
+    }
+
+    #[test]
+    fn aggregate_upgrades_zero_cost_snapshots_and_drops_empty_zero_token_agents() {
+        let table = PricingTable::with_builtin_defaults();
+        let now = Utc::now();
+
+        let records = vec![
+            UsageRecord {
+                agent_id: AgentId::Antigravity,
+                session_id: "agy-1".into(),
+                cwd: "/repo/toprail".into(),
+                project_name: "toprail".into(),
+                model: Some("gemini-4-neon-high".into()),
+                tokens: TokenTotals {
+                    input_tokens: 1_000_000,
+                    output_tokens: 100_000,
+                    cache_read_tokens: 2_000_000,
+                    ..Default::default()
+                },
+                reported_cost_usd: Some(0.0), // stale $0.00 must be recomputed
+                cost_basis: CostBasis::ApiEquivalent,
+                timestamp: now - Duration::minutes(10),
+            },
+            UsageRecord {
+                agent_id: AgentId::Codex,
+                session_id: "codex-err".into(),
+                cwd: "/repo/toprail".into(),
+                project_name: "toprail".into(),
+                model: Some("models/gemini-4-neon".into()),
+                tokens: TokenTotals::default(),
+                reported_cost_usd: None,
+                cost_basis: CostBasis::ApiEquivalent,
+                timestamp: now - Duration::minutes(5),
+            },
+        ];
+
+        let mut snapshots = HashMap::new();
+        snapshots.insert(
+            AgentId::Antigravity,
+            AgentUsageSnapshot {
+                agent_id: AgentId::Antigravity,
+                windows: Vec::new(),
+                tokens_today: TokenTotals::default(),
+                cost_today_usd: Some(0.0),
+                cost_basis: CostBasis::ApiEquivalent,
+                plan_tier: None,
+                active_model: None,
+                source: TelemetrySource::LocalLogs,
+                updated_at: now,
+            },
+        );
+
+        let summary = table.aggregate_cost_summary(&records, snapshots, now);
+        let agy = summary.by_agent.get(&AgentId::Antigravity).unwrap();
+        assert!(agy.cost_today_usd.unwrap() > 1.0);
+        assert_eq!(agy.tokens_today.total_tokens(), 3_100_000);
+        // Zero-token errored Codex session must not synthesize a misleading $0.00 snapshot.
+        assert!(!summary.by_agent.contains_key(&AgentId::Codex));
     }
 
     #[test]

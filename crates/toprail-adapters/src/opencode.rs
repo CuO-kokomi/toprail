@@ -676,11 +676,15 @@ impl AgentAdapter for OpenCodeAdapter {
             }
         }
 
+        if tokens_today.total_tokens() == 0 && cost_today <= 0.0 {
+            return None;
+        }
+
         Some(AgentUsageSnapshot {
             agent_id: AgentId::OpenCode,
             windows: Vec::new(),
             tokens_today,
-            cost_today_usd: Some(cost_today),
+            cost_today_usd: (cost_today > 0.0).then_some(cost_today),
             cost_basis: CostBasis::ApiEquivalent,
             plan_tier: None,
             active_model,
