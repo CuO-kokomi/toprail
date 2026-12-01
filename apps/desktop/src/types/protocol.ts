@@ -624,6 +624,28 @@ export interface MonitorMetrics {
 }
 
 export type OverlayTab = 'sessions' | 'cost' | 'translator' | 'doctor' | 'settings';
+
+export interface ContextMenuLocaleOption {
+  code: string;
+  label: string;
+}
+
+export interface ContextMenuLabels {
+  sessions: string;
+  cost: string;
+  translator: string;
+  doctor: string;
+  settings: string;
+  placement_flush_top: string;
+  placement_floating_top: string;
+  glass_obsidian: string;
+  glass_frosted: string;
+  lock_open: string;
+  language: string;
+  quit: string;
+  locked: boolean;
+  locales: ContextMenuLocaleOption[];
+}
 export type DockerContainerAction = 'start' | 'stop' | 'restart';
 export type FocusTimerCommand =
   | { kind: 'set_mode'; mode: FocusTimerMode }

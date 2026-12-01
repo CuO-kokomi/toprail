@@ -103,7 +103,9 @@
     "switch_language": "言語切替",
     "peek_approval": "{{tool}} が権限を要求",
     "peek_approval_detail": "{{tool}} · {{detail}}",
-    "peek_queued": "+{{count}} 待機中"
+    "peek_queued": "+{{count}} 待機中",
+    "scroll_left": "ウィジェットを左へスクロール",
+    "scroll_right": "ウィジェットを右へスクロール"
   },
   "approval": {
     "title": "権限の承認が必要",
@@ -495,5 +497,8 @@
     "view_hud": "HUD レール",
     "view_overlay": "パレット",
     "toggle_expand": "開閉切替"
+  },
+  "context_menu": {
+    "quit": "Toprail を終了"
   }
 }

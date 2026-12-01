@@ -119,7 +119,7 @@ export function WidgetCard({
         </header>
       )}
 
-      <div className="flex-1 min-h-0 flex flex-col">{children}</div>
+      <div className="flex-1 min-h-0 w-full min-w-0 flex flex-col">{children}</div>
 
       {isDragging && isRemoveReady && (
         <div

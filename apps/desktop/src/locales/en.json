@@ -103,7 +103,9 @@
     "switch_language": "Switch language",
     "peek_approval": "{{tool}} requests permission",
     "peek_approval_detail": "{{tool}} · {{detail}}",
-    "peek_queued": "+{{count}} queued"
+    "peek_queued": "+{{count}} queued",
+    "scroll_left": "Scroll widgets left",
+    "scroll_right": "Scroll widgets right"
   },
   "approval": {
     "title": "Permission Required",
@@ -495,5 +497,8 @@
     "view_hud": "HUD Rail",
     "view_overlay": "Spotlight Overlay",
     "toggle_expand": "Toggle Expand"
+  },
+  "context_menu": {
+    "quit": "Quit Toprail"
   }
 }

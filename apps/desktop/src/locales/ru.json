@@ -103,7 +103,9 @@
     "switch_language": "Сменить язык",
     "peek_approval": "{{tool}} запрашивает доступ",
     "peek_approval_detail": "{{tool}} · {{detail}}",
-    "peek_queued": "+{{count}} в очереди"
+    "peek_queued": "+{{count}} в очереди",
+    "scroll_left": "Прокрутить виджеты влево",
+    "scroll_right": "Прокрутить виджеты вправо"
   },
   "approval": {
     "title": "Требуется разрешение",
@@ -495,5 +497,8 @@
     "view_hud": "Панель HUD",
     "view_overlay": "Палитра",
     "toggle_expand": "Раскрыть / Свернуть"
+  },
+  "context_menu": {
+    "quit": "Выйти из Toprail"
   }
 }

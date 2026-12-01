@@ -103,7 +103,9 @@
     "switch_language": "切换语言",
     "peek_approval": "{{tool}} 请求权限",
     "peek_approval_detail": "{{tool}} · {{detail}}",
-    "peek_queued": "+{{count}} 排队中"
+    "peek_queued": "+{{count}} 排队中",
+    "scroll_left": "向左滚动组件",
+    "scroll_right": "向右滚动组件"
   },
   "approval": {
     "title": "需要权限审批",
@@ -495,5 +497,8 @@
     "view_hud": "顶部栏 HUD",
     "view_overlay": "命令面板",
     "toggle_expand": "展开 / 收起"
+  },
+  "context_menu": {
+    "quit": "退出 Toprail"
   }
 }

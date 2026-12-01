@@ -122,6 +122,7 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
       headerRight={
         <button
           type="button"
+          data-no-drag="true"
           onClick={() => setEditing((v) => !v)}
           aria-label={editing ? t('common.done') : t('quick_launch.edit_slots')}
           title={editing ? t('common.done') : t('quick_launch.edit_slots')}
@@ -189,17 +190,17 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
           )}
         </div>
       ) : (
-        <div className={`grid ${gridCols} gap-1.5 flex-1 min-h-0`}>
+        <div className={`grid ${gridCols} gap-1.5 flex-1 min-h-0 w-full min-w-0`}>
           {quickLaunchSlots.slice(0, 8).map((slot) => (
             <button
               key={slot.id}
               type="button"
               onClick={() => void launchQuickSlot(slot)}
               title={slotLabel(slot)}
-              className="flex flex-col items-center justify-center gap-1 rounded-xl toprail-tile hover:bg-white/[0.14] px-1 py-1 transition-colors min-w-0"
+              className="flex flex-col items-center justify-center gap-1 rounded-xl toprail-tile hover:bg-white/[0.14] px-1.5 py-1 transition-colors min-w-0 w-full overflow-hidden"
             >
               <SlotIcon iconKey={slot.icon_key} accent={slot.accent_token} />
-              <span className="text-[9.5px] font-semibold text-white/75 whitespace-nowrap">
+              <span className="w-full text-center text-[9.5px] font-semibold text-white/75 truncate">
                 {slotLabel(slot)}
               </span>
             </button>

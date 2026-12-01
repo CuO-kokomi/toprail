@@ -72,6 +72,21 @@ export default function App() {
         onSettingsUpdated: (next) => {
           void applySettingsUpdate(next);
         },
+        onHudContextAction: (action) => {
+          const store = useHudStore.getState();
+          if (action === 'toggle_lock') {
+            const nextLocked = !store.locked;
+            store.setLocked(nextLocked);
+            if (nextLocked && !store.expanded) {
+              store.setExpanded(true);
+            }
+          } else if (action.startsWith('open_')) {
+            const tab = action.slice('open_'.length) as OverlayTab;
+            if (OVERLAY_TABS.includes(tab)) {
+              void store.openFeatureView(tab, true);
+            }
+          }
+        },
       })
       .then((fn) => {
         unlisten = fn;

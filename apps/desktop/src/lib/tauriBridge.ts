@@ -25,6 +25,7 @@ import type {
   AppSettings,
   ApprovalDecision,
   ClipboardState,
+  ContextMenuLabels,
   CostSummary,
   DockerContainerAction,
   DockerSnapshot,
@@ -121,6 +122,7 @@ export interface BridgeEventHandlers {
   onMonitorChanged?: (metrics: MonitorMetrics) => void;
   onOpenOverlay?: (tab: OverlayTab) => void;
   onSettingsUpdated?: (settings: AppSettings) => void;
+  onHudContextAction?: (action: string) => void;
 }
 
 export const tauriBridge = {
@@ -178,6 +180,20 @@ export const tauriBridge = {
     return invoke<void>('toggle_overlay_window', { visible, tab: tab ?? null }).catch(
       () => undefined,
     );
+  },
+
+  showHudContextMenu(labels: ContextMenuLabels): Promise<void> {
+    if (!isTauriRuntime()) {
+      return Promise.resolve();
+    }
+    return invoke<void>('show_hud_context_menu', { labels }).catch(() => undefined);
+  },
+
+  quitApp(): Promise<void> {
+    if (!isTauriRuntime()) {
+      return Promise.resolve();
+    }
+    return invoke<void>('quit_app').catch(() => undefined);
   },
 
   // --------------------------------------------------------------------------
@@ -616,6 +632,7 @@ export const tauriBridge = {
       register<MonitorMetrics>('toprail://monitor-changed', handlers.onMonitorChanged),
       register<OverlayTab>('toprail://open-overlay', handlers.onOpenOverlay),
       register<AppSettings>('toprail://settings-updated', handlers.onSettingsUpdated),
+      register<string>('toprail://hud-context-action', handlers.onHudContextAction),
     ]);
 
     return () => {

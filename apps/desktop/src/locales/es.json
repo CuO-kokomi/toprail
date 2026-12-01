@@ -103,7 +103,9 @@
     "switch_language": "Cambiar idioma",
     "peek_approval": "{{tool}} pide permiso",
     "peek_approval_detail": "{{tool}} · {{detail}}",
-    "peek_queued": "+{{count}} en cola"
+    "peek_queued": "+{{count}} en cola",
+    "scroll_left": "Desplazar widgets a la izquierda",
+    "scroll_right": "Desplazar widgets a la derecha"
   },
   "approval": {
     "title": "Permiso requerido",
@@ -495,5 +497,8 @@
     "view_hud": "Barra HUD",
     "view_overlay": "Paleta",
     "toggle_expand": "Expandir / Contraer"
+  },
+  "context_menu": {
+    "quit": "Salir de Toprail"
   }
 }

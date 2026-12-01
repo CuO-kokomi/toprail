@@ -103,7 +103,9 @@
     "switch_language": "Sprache wechseln",
     "peek_approval": "{{tool}} fragt Erlaubnis an",
     "peek_approval_detail": "{{tool}} · {{detail}}",
-    "peek_queued": "+{{count}} wartend"
+    "peek_queued": "+{{count}} wartend",
+    "scroll_left": "Widgets nach links scrollen",
+    "scroll_right": "Widgets nach rechts scrollen"
   },
   "approval": {
     "title": "Freigabe erforderlich",
@@ -495,5 +497,8 @@
     "view_hud": "HUD-Leiste",
     "view_overlay": "Palette",
     "toggle_expand": "Auf-/Zuklappen"
+  },
+  "context_menu": {
+    "quit": "Toprail beenden"
   }
 }

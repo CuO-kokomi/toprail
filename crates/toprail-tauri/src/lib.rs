@@ -42,6 +42,9 @@ pub fn run() {
             runtime::start_background_services(handle, Arc::clone(&state_for_setup));
             Ok(())
         })
+        .on_menu_event(|app, event| {
+            runtime::handle_hud_context_menu_event(app, event);
+        })
         .on_window_event(|window, event| {
             // Hide the secondary overlay instead of destroying it so re-opening is instant.
             if window.label() == "overlay" {
@@ -59,6 +62,8 @@ pub fn run() {
             commands::get_monitor_metrics,
             commands::update_active_rect,
             commands::toggle_overlay_window,
+            commands::show_hud_context_menu,
+            commands::quit_app,
             // Multi-Agent Fleet, Approvals, Questions & Cost
             commands::get_agent_descriptors,
             commands::get_fleet_state,

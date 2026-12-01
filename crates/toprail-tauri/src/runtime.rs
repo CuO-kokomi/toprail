@@ -11,13 +11,14 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
 use toprail_adapters::ClaudeCodeAdapter;
 use toprail_core::{
-    AgentId, GlassTheme, NormalizedAgentEvent, PlacementMode, RawHookEvent, SessionState,
+    AgentId, GlassTheme, NormalizedAgentEvent, OverlayMode, PlacementMode, RawHookEvent,
+    SessionState,
 };
 use toprail_platform::windowing::{HudEnvelope, NativeWindowHandle};
 use toprail_server::pending::PendingBroker;
 use toprail_server::{start_server_with_statusline, ServerConfig, StatuslineEvent};
 
-use crate::state::{AppState, OverlayTab};
+use crate::state::{save_settings_to_disk, AppState, OverlayTab};
 
 /// Event names mirrored 1:1 in `apps/desktop/src/lib/tauriBridge.ts`.
 pub const EVENT_FLEET_UPDATED: &str = "toprail://fleet-updated";
@@ -27,6 +28,121 @@ pub const EVENT_HOVER_CHANGED: &str = "toprail://hover-changed";
 pub const EVENT_MONITOR_CHANGED: &str = "toprail://monitor-changed";
 pub const EVENT_OPEN_OVERLAY: &str = "toprail://open-overlay";
 pub const EVENT_SETTINGS_UPDATED: &str = "toprail://settings-updated";
+pub const EVENT_HUD_CONTEXT_ACTION: &str = "toprail://hud-context-action";
+
+/// Cleanly tears down hover tracking, deletes `runtime.json`, shuts down the loopback server,
+/// and exits the Tauri application.
+pub fn quit_app_cleanly(app: &AppHandle, state: &AppState) {
+    state.window_manager.stop_hover_tracking();
+    state.shutdown_server_sync();
+    app.exit(0);
+}
+
+fn open_feature_from_menu(app: &AppHandle, tab: OverlayTab) {
+    let overlay_mode = app
+        .try_state::<Arc<AppState>>()
+        .and_then(|st| st.settings.lock().ok().map(|s| s.overlay_mode))
+        .unwrap_or(OverlayMode::CenteredOverlay);
+
+    if overlay_mode == OverlayMode::CenteredOverlay {
+        let _ = open_or_toggle_overlay(app, true, Some(tab));
+    } else {
+        let action = match tab {
+            OverlayTab::Sessions => "open_sessions",
+            OverlayTab::Cost => "open_cost",
+            OverlayTab::Translator => "open_translator",
+            OverlayTab::Doctor => "open_doctor",
+            OverlayTab::Settings => "open_settings",
+        };
+        let _ = app.emit(EVENT_HUD_CONTEXT_ACTION, action);
+    }
+}
+
+/// Handles clicks from the native OS HUD context menu (`ctx_*` item IDs).
+pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
+    let id = event.id().as_ref();
+    if !id.starts_with("ctx_") {
+        return;
+    }
+
+    match id {
+        "ctx_sessions" => open_feature_from_menu(app, OverlayTab::Sessions),
+        "ctx_cost" => open_feature_from_menu(app, OverlayTab::Cost),
+        "ctx_translator" => open_feature_from_menu(app, OverlayTab::Translator),
+        "ctx_doctor" => open_feature_from_menu(app, OverlayTab::Doctor),
+        "ctx_settings" => open_feature_from_menu(app, OverlayTab::Settings),
+        "ctx_toggle_lock" => {
+            let _ = app.emit(EVENT_HUD_CONTEXT_ACTION, "toggle_lock");
+        }
+        "ctx_placement_flush" | "ctx_placement_floating" => {
+            let placement = if id == "ctx_placement_flush" {
+                PlacementMode::FlushTop
+            } else {
+                PlacementMode::FloatingTop
+            };
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                let updated = state.settings.lock().ok().map(|mut s| {
+                    s.placement = placement;
+                    s.clone()
+                });
+                if let Some(settings) = updated {
+                    let wm = Arc::clone(&state.window_manager);
+                    let _ = app.run_on_main_thread(move || {
+                        if let Err(err) = wm.set_placement(placement) {
+                            tracing::warn!(error = %err, ?placement, "failed to update HUD placement");
+                        }
+                    });
+                    save_settings_to_disk(&settings);
+                    let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
+                }
+            }
+        }
+        "ctx_glass_obsidian" | "ctx_glass_frosted" => {
+            let glass_theme = if id == "ctx_glass_obsidian" {
+                GlassTheme::Obsidian
+            } else {
+                GlassTheme::Frosted
+            };
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                let updated = state.settings.lock().ok().map(|mut s| {
+                    s.glass_theme = glass_theme;
+                    s.clone()
+                });
+                if let Some(settings) = updated {
+                    let wm = Arc::clone(&state.window_manager);
+                    let _ = app.run_on_main_thread(move || {
+                        if let Err(err) = wm.set_glass_theme(glass_theme) {
+                            tracing::warn!(error = %err, ?glass_theme, "failed to update HUD glass theme");
+                        }
+                    });
+                    save_settings_to_disk(&settings);
+                    let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
+                }
+            }
+        }
+        "ctx_quit" => {
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                quit_app_cleanly(app, &state);
+            } else {
+                app.exit(0);
+            }
+        }
+        _ => {
+            if let Some(locale) = id.strip_prefix("ctx_lang:") {
+                if let Some(state) = app.try_state::<Arc<AppState>>() {
+                    let updated = state.settings.lock().ok().map(|mut s| {
+                        s.locale = locale.to_string();
+                        s.clone()
+                    });
+                    if let Some(settings) = updated {
+                        save_settings_to_disk(&settings);
+                        let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// Emits the latest [`toprail_core::SessionFleetState`] to all webview windows.
 pub fn emit_fleet_snapshot(app: &AppHandle, state: &AppState) {
@@ -201,9 +317,10 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), tauri::Error> {
             }
             "tray_quit" => {
                 if let Some(state) = app.try_state::<Arc<AppState>>() {
-                    state.shutdown_server_sync();
+                    quit_app_cleanly(app, &state);
+                } else {
+                    app.exit(0);
                 }
-                app.exit(0);
             }
             _ => {}
         });

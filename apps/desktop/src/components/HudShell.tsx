@@ -6,9 +6,11 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity,
   Check,
+  ChevronLeft,
   ChevronRight,
   Globe,
   History,
@@ -19,6 +21,7 @@ import {
   MoreHorizontal,
   PanelTop,
   Plus,
+  Power,
   Settings,
   Sparkles,
   Wrench,
@@ -33,9 +36,9 @@ import type { TitleAlignment } from '@/components/WidgetCard';
 import { WidgetManagerDrawer } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
 import { formatElapsedCompact } from '@/lib/format';
-import { isTauriRuntime } from '@/lib/tauriBridge';
+import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { ActiveRect, OverlayTab, WidgetId } from '@/types/protocol';
+import type { ActiveRect, ContextMenuLabels, OverlayTab, WidgetId } from '@/types/protocol';
 import { CostDashboardView } from '@/views/CostDashboardView';
 import { HookDoctorView } from '@/views/HookDoctorView';
 import { SessionManagerView } from '@/views/SessionManagerView';
@@ -51,8 +54,12 @@ const DRAG_ACTIVATION_PX = 6;
 const DRAG_REMOVE_THRESHOLD_PX = 60;
 const CARD_WIDTH_PX = 176;
 const CARD_GAP_PX = 10;
-const STRIP_PADDING_X_PX = 32;
+const ISLAND_PAD_X_PX = 16;
+const STRIP_PADDING_X_PX = ISLAND_PAD_X_PX * 2;
 const FLUSH_TOP_TUCK_PX = 4;
+const FALLBACK_MENU_WIDTH_PX = 204;
+const FALLBACK_MENU_HEIGHT_PX = 344;
+const FALLBACK_SUBMENU_WIDTH_PX = 152;
 
 /**
  * Exact notch-aware symmetrical title alignment replicated from NotchPanelView.swift:
@@ -102,6 +109,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const islandRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
+  const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null);
+  const attachStripRef = useCallback((node: HTMLDivElement | null) => {
+    stripRef.current = node;
+    setStripEl(node);
+  }, []);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastReportedRectRef = useRef<ActiveRect | null>(null);
   const prevNativeHoveredRef = useRef<boolean>(false);
@@ -109,14 +121,19 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [draggingId, setDraggingId] = useState<WidgetId | null>(null);
   const [removeReady, setRemoveReady] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const [langSubmenuOpen, setLangSubmenuOpen] = useState(false);
   const [stripFade, setStripFade] = useState<{ left: boolean; right: boolean }>({
     left: false,
     right: false,
   });
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 1328,
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
+    typeof window !== 'undefined'
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1328, height: 396 },
   );
+  const viewportWidth = viewportSize.width;
+  const viewportHeight = viewportSize.height;
 
   // Pointer drag state held in a ref for zero-lag 60fps pointermove processing.
   const dragSessionRef = useRef<{
@@ -143,9 +160,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const activeWidgetsRef = useRef(activeWidgets);
   activeWidgetsRef.current = activeWidgets;
 
-  // Keep viewportWidth reactive so dynamic island width always caps cleanly to screen width.
+  // Keep viewportSize reactive so dynamic island width & fallback menu always clamp cleanly.
   useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth);
+    const onResize = () =>
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -468,32 +486,99 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     void openFeatureView(tab);
   };
 
-  // Layout geometry calculation locking every widget card to 176×172px (~1:1 aspect ratio).
-  // Expands cleanly up to `screenWidth - 40px`; if 6–9 cards exceed max width, keeps cards fixed
-  // and enables smooth horizontal scroll with subtle edge fades.
+  const buildContextMenuLabels = useCallback((): ContextMenuLabels => {
+    return {
+      sessions: t('overlay.tabs.sessions'),
+      cost: t('overlay.tabs.cost'),
+      translator: t('overlay.tabs.translator'),
+      doctor: t('overlay.tabs.doctor'),
+      settings: t('overlay.tabs.settings'),
+      placement_flush_top: t('settings_view.placement_flush_top'),
+      placement_floating_top: t('settings_view.placement_floating_top'),
+      glass_obsidian: t('settings_view.glass_obsidian'),
+      glass_frosted: t('settings_view.glass_frosted'),
+      lock_open: locked ? t('hud.unlock_open') : t('hud.lock_open'),
+      language: t('hud.switch_language'),
+      quit: t('context_menu.quit'),
+      locked,
+      locales: SUPPORTED_LOCALES.map((code) => ({
+        code,
+        label: LOCALE_ENDONYMS[code],
+      })),
+    };
+  }, [locked, t]);
+
+  const openContextMenuAt = useCallback(
+    (clientX: number, clientY: number) => {
+      if (inTauri) {
+        setMenuOpen(false);
+        setLangSubmenuOpen(false);
+        void tauriBridge.showHudContextMenu(buildContextMenuLabels());
+        return;
+      }
+      setMenuAnchor({ x: Math.round(clientX), y: Math.round(clientY) });
+      setMenuOpen(true);
+      setLangSubmenuOpen(false);
+    },
+    [buildContextMenuLabels, inTauri],
+  );
+
+  const handleQuitApp = useCallback(() => {
+    setMenuOpen(false);
+    setLangSubmenuOpen(false);
+    if (inTauri) {
+      void tauriBridge.quitApp();
+      return;
+    }
+    setLocked(false);
+    setExpanded(false);
+  }, [inTauri, setExpanded, setLocked]);
+
+  // Layout geometry locking every widget card to 176×172px (~1:1 aspect ratio).
+  // Strictly snaps expanded widget-strip width to whole cards so no rightmost card is ever clipped;
+  // when activeWidgets.length > maxFitCards, shows exact maxFitCards whole cards with smooth scroll.
   const showPeekLine =
     !expanded &&
     settings.peek_notifications &&
     (Boolean(pendingApproval) || peekVisible || completionFlash);
 
-  const effectiveScreenWidth = monitorMetrics
-    ? Math.min(viewportWidth, monitorMetrics.width_logical)
-    : viewportWidth;
-  const maxExpandedWidth = Math.max(396, Math.min(1280, effectiveScreenWidth - 40));
+  const maxExpandedWidth = Math.max(
+    394,
+    Math.min(
+      1280,
+      viewportWidth - 32,
+      monitorMetrics ? monitorMetrics.width_logical - 48 : viewportWidth - 32,
+    ),
+  );
 
-  const idealWidgetsWidth =
-    activeWidgets.length * CARD_WIDTH_PX +
-    Math.max(0, activeWidgets.length - 1) * CARD_GAP_PX +
+  const availableInnerWidth = Math.max(CARD_WIDTH_PX * 2 + CARD_GAP_PX, maxExpandedWidth - STRIP_PADDING_X_PX);
+  const maxFitCards = Math.max(
+    2,
+    Math.floor((availableInnerWidth + CARD_GAP_PX) / (CARD_WIDTH_PX + CARD_GAP_PX)),
+  );
+  const visibleCardCount = Math.min(Math.max(2, activeWidgets.length), maxFitCards);
+  const snappedWidgetsWidth =
+    visibleCardCount * CARD_WIDTH_PX +
+    Math.max(0, visibleCardCount - 1) * CARD_GAP_PX +
     STRIP_PADDING_X_PX;
 
   const expandedWidth = useMemo(() => {
     if (inlineMode === 'question') return Math.min(740, maxExpandedWidth);
     if (inlineMode === 'add_widgets') return Math.min(640, maxExpandedWidth);
     if (inlineMode !== 'widgets') return Math.min(860, maxExpandedWidth);
-    return Math.max(396, Math.min(maxExpandedWidth, idealWidgetsWidth));
-  }, [idealWidgetsWidth, inlineMode, maxExpandedWidth]);
+    return snappedWidgetsWidth;
+  }, [inlineMode, maxExpandedWidth, snappedWidgetsWidth]);
 
-  const stripScrollable = inlineMode === 'widgets' && idealWidgetsWidth > expandedWidth + 1;
+  const stripScrollable = inlineMode === 'widgets' && activeWidgets.length > maxFitCards;
+
+  const scrollStripByCard = useCallback((direction: -1 | 1) => {
+    const el = stripRef.current;
+    if (!el) return;
+    el.scrollBy({
+      left: direction * (CARD_WIDTH_PX + CARD_GAP_PX),
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  }, [prefersReducedMotion]);
 
   const updateStripFade = useCallback(() => {
     const el = stripRef.current;
@@ -508,10 +593,23 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, []);
 
   useEffect(() => {
-    if (!expanded || inlineMode !== 'widgets') return;
+    if (!stripEl || !expanded || inlineMode !== 'widgets') {
+      setStripFade({ left: false, right: false });
+      return;
+    }
     const id = requestAnimationFrame(updateStripFade);
-    return () => cancelAnimationFrame(id);
-  }, [activeWidgets.length, expanded, expandedWidth, inlineMode, updateStripFade]);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => updateStripFade());
+      ro.observe(stripEl);
+      const inner = stripEl.firstElementChild;
+      if (inner) ro.observe(inner);
+    }
+    return () => {
+      cancelAnimationFrame(id);
+      ro?.disconnect();
+    };
+  }, [activeWidgets.length, expanded, expandedWidth, inlineMode, stripEl, updateStripFade]);
 
   const expandedHeight = useMemo(() => {
     if (inlineMode === 'question') return 220 + flushTopTuck;
@@ -596,11 +694,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         onMouseLeave={handleMouseLeave}
         onContextMenu={(e) => {
           e.preventDefault();
-          if (!expanded) {
-            setExpanded(true);
-          }
-          setMenuOpen(true);
-          setLangSubmenuOpen(false);
+          e.stopPropagation();
+          openContextMenuAt(e.clientX, e.clientY);
         }}
         style={{ paddingTop: flushTopTuck }}
         className={`pointer-events-auto relative overflow-hidden ${
@@ -799,12 +894,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               ) : inlineMode === 'settings' ? (
                 <SettingsView compact onClose={closeInlineMode} />
               ) : (
-                /* Sleek Modular Horizontal Widget Strip — locked 176×172px card aspect ratio with smooth horizontal scroll when 6–9 cards exceed viewport */
-                <div className="relative flex flex-col h-full w-full px-4 pt-2.5 pb-4">
+                /* Sleek Modular Horizontal Widget Strip — locked 176×172px card aspect ratio snapped to exact whole cards */
+                <div className="group/strip relative flex flex-col h-full w-full px-4 pt-2.5 pb-4">
                   <div
-                    ref={stripRef}
+                    ref={attachStripRef}
                     data-widget-strip="true"
                     data-strip-scrollable={stripScrollable ? 'true' : 'false'}
+                    data-max-fit-cards={maxFitCards}
                     onScroll={updateStripFade}
                     onWheel={(e) => {
                       const el = stripRef.current;
@@ -824,42 +920,66 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         updateStripFade();
                       }
                     }}
-                    className={`flex items-center ${cardGapClass} flex-1 min-h-0 w-full overflow-x-auto overflow-y-hidden toprail-strip-scroll ${
-                      stripScrollable ? 'justify-start' : 'justify-center'
-                    }`}
+                    className="flex items-center justify-start flex-1 min-h-0 w-full overflow-x-auto overflow-y-hidden toprail-strip-scroll"
                   >
-                    {activeWidgets.map((cfg, index) => {
-                      const WidgetComp = WIDGET_COMPONENTS[cfg.id];
-                      if (!WidgetComp) return null;
-                      const isDragTarget = draggingId === cfg.id;
-                      const align = getNotchTitleAlignment(index, activeWidgets.length);
-                      return (
-                        <WidgetComp
-                          key={cfg.id}
-                          widgetId={cfg.id}
-                          titleAlignment={align}
-                          isDragging={isDragTarget}
-                          isRemoveReady={isDragTarget && removeReady}
-                          canRemove={activeWidgets.length > 2}
-                          onRemove={() => void toggleWidget(cfg.id)}
-                          onPointerDown={(e) => handleCardPointerDown(cfg.id, e)}
-                        />
-                      );
-                    })}
+                    <div className={`flex items-center ${cardGapClass} w-max mx-auto shrink-0`}>
+                      {activeWidgets.map((cfg, index) => {
+                        const WidgetComp = WIDGET_COMPONENTS[cfg.id];
+                        if (!WidgetComp) return null;
+                        const isDragTarget = draggingId === cfg.id;
+                        const align = getNotchTitleAlignment(index, activeWidgets.length);
+                        return (
+                          <WidgetComp
+                            key={cfg.id}
+                            widgetId={cfg.id}
+                            titleAlignment={align}
+                            isDragging={isDragTarget}
+                            isRemoveReady={isDragTarget && removeReady}
+                            canRemove={activeWidgets.length > 2}
+                            onRemove={() => void toggleWidget(cfg.id)}
+                            onPointerDown={(e) => handleCardPointerDown(cfg.id, e)}
+                          />
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  {/* Subtle horizontal edge fade cues when strip scrolls */}
+                  {/* Subtle horizontal edge fade cues + hover chevron controls when strip scrolls */}
                   {stripFade.left && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-2 start-0 w-7 z-10 bg-gradient-to-r from-black/45 to-transparent"
-                    />
+                    <>
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-2 start-0 w-7 z-10 bg-gradient-to-r from-black/45 to-transparent"
+                      />
+                      <button
+                        type="button"
+                        data-no-drag="true"
+                        onClick={() => scrollStripByCard(-1)}
+                        aria-label={t('hud.scroll_left')}
+                        title={t('hud.scroll_left')}
+                        className="opacity-0 group-hover/strip:opacity-100 focus:opacity-100 transition-opacity absolute start-1 top-1/2 -translate-y-1/2 z-20 w-5 h-7 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 text-white/80 hover:text-white flex items-center justify-center"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                    </>
                   )}
                   {stripFade.right && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-2 end-0 w-7 z-10 bg-gradient-to-l from-black/45 to-transparent"
-                    />
+                    <>
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-2 end-0 w-7 z-10 bg-gradient-to-l from-black/45 to-transparent"
+                      />
+                      <button
+                        type="button"
+                        data-no-drag="true"
+                        onClick={() => scrollStripByCard(1)}
+                        aria-label={t('hud.scroll_right')}
+                        title={t('hud.scroll_right')}
+                        className="opacity-0 group-hover/strip:opacity-100 focus:opacity-100 transition-opacity absolute end-1 top-1/2 -translate-y-1/2 z-20 w-5 h-7 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 text-white/80 hover:text-white flex items-center justify-center"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </>
                   )}
 
                   {/* Minimalist original floating bottom-left Lock & bottom-right Quick Menu / + */}
@@ -885,9 +1005,19 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                   >
                     <button
                       type="button"
-                      onClick={() => {
-                        setMenuOpen((v) => !v);
-                        setLangSubmenuOpen(false);
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (inTauri) {
+                          void tauriBridge.showHudContextMenu(buildContextMenuLabels());
+                          return;
+                        }
+                        if (menuOpen) {
+                          setMenuOpen(false);
+                          setLangSubmenuOpen(false);
+                          return;
+                        }
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        openContextMenuAt(rect.right - FALLBACK_MENU_WIDTH_PX, rect.bottom + 6);
                       }}
                       aria-label={t('hud.open_palette')}
                       title={t('hud.open_palette')}
@@ -913,123 +1043,208 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       <Plus className="w-2.5 h-2.5" />
                     </button>
                   </div>
-
-                  {/* Sleek Context / Quick Action Menu Popover */}
-                  {menuOpen && (
-                    <div
-                      data-hud-menu="true"
-                      className="absolute end-2.5 bottom-9 z-30 flex items-end gap-1.5"
-                    >
-                      {langSubmenuOpen && (
-                        <div className="w-36 rounded-xl toprail-popover-glass p-1 flex flex-col gap-0.5 max-h-[148px] overflow-y-auto toprail-scroll">
-                          {SUPPORTED_LOCALES.map((code) => (
-                            <button
-                              key={code}
-                              type="button"
-                              onClick={() => {
-                                setMenuOpen(false);
-                                setLangSubmenuOpen(false);
-                                void setLocale(code);
-                              }}
-                              className={`flex items-center justify-between px-2 py-1 rounded-lg text-[10.5px] text-start transition-colors ${
-                                settings.locale === code
-                                  ? 'bg-[var(--toprail-accent)]/25 text-white font-bold'
-                                  : 'text-white/75 hover:bg-white/10 hover:text-white'
-                              }`}
-                            >
-                              <span className="truncate">{LOCALE_ENDONYMS[code]}</span>
-                              {settings.locale === code && (
-                                <Sparkles className="w-2.5 h-2.5 text-[var(--toprail-accent)] shrink-0" />
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="w-44 rounded-xl toprail-popover-glass p-1 flex flex-col gap-0.5 max-h-[152px] overflow-y-auto toprail-scroll">
-                        {(
-                          [
-                            { tab: 'sessions', Icon: History, label: t('overlay.tabs.sessions') },
-                            { tab: 'cost', Icon: Activity, label: t('overlay.tabs.cost') },
-                            { tab: 'translator', Icon: Languages, label: t('overlay.tabs.translator') },
-                            { tab: 'doctor', Icon: Wrench, label: t('overlay.tabs.doctor') },
-                            { tab: 'settings', Icon: Settings, label: t('overlay.tabs.settings') },
-                          ] as Array<{ tab: OverlayTab; Icon: typeof History; label: string }>
-                        ).map(({ tab, Icon, label }) => (
-                          <button
-                            key={tab}
-                            type="button"
-                            onClick={() => handleTriggerOverlay(tab)}
-                            className="flex items-center gap-2 px-2 py-1 rounded-lg text-[11px] font-medium text-white/82 hover:bg-white/12 hover:text-white transition-colors text-start"
-                          >
-                            <Icon className="w-3 h-3 text-white/60 shrink-0" />
-                            <span className="truncate">{label}</span>
-                          </button>
-                        ))}
-
-                        <div className="my-0.5 h-px bg-white/10" />
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void updateSettings({
-                              glass_theme:
-                                settings.glass_theme === 'obsidian' ? 'frosted' : 'obsidian',
-                            });
-                          }}
-                          className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-[11px] font-medium text-white/82 hover:bg-white/12 hover:text-white transition-colors text-start"
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <Layers className="w-3 h-3 text-white/60 shrink-0" />
-                            <span className="truncate">{t('hud.toggle_glass')}</span>
-                          </span>
-                          <span className="text-[9.5px] text-white/50 shrink-0">
-                            {settings.glass_theme === 'obsidian'
-                              ? t('settings_view.glass_obsidian').split(/[（(]/)[0].trim()
-                              : t('settings_view.glass_frosted').split(/[（(]/)[0].trim()}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void updateSettings({
-                              placement:
-                                settings.placement === 'flush_top' ? 'floating_top' : 'flush_top',
-                            });
-                          }}
-                          className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-[11px] font-medium text-white/82 hover:bg-white/12 hover:text-white transition-colors text-start"
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <PanelTop className="w-3 h-3 text-white/60 shrink-0" />
-                            <span className="truncate">{t('hud.toggle_placement')}</span>
-                          </span>
-                          {isFlush && <Check className="w-3 h-3 text-emerald-400 shrink-0" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setLangSubmenuOpen((v) => !v)}
-                          className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-[11px] font-medium text-white/82 hover:bg-white/12 hover:text-white transition-colors text-start"
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <Globe className="w-3 h-3 text-white/60 shrink-0" />
-                            <span className="truncate">{t('hud.switch_language')}</span>
-                          </span>
-                          <span className="inline-flex items-center gap-0.5 text-[9.5px] uppercase text-white/55 shrink-0">
-                            {settings.locale}
-                            <ChevronRight className="w-2.5 h-2.5" />
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
             </motion.div>
           )}
         </AnimatePresence>
       </motion.div>
+
+      {/* Browser-preview fallback context menu rendered in a top-level fixed portal outside motion.div */}
+      {!inTauri &&
+        menuOpen &&
+        menuAnchor &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const clampedLeft = Math.max(
+            8,
+            Math.min(menuAnchor.x, Math.max(8, viewportWidth - FALLBACK_MENU_WIDTH_PX - 8)),
+          );
+          const clampedTop = Math.max(
+            8,
+            Math.min(menuAnchor.y, Math.max(8, viewportHeight - FALLBACK_MENU_HEIGHT_PX - 8)),
+          );
+          const openSubmenuLeft =
+            clampedLeft + FALLBACK_MENU_WIDTH_PX + 6 + FALLBACK_SUBMENU_WIDTH_PX >
+            viewportWidth - 8;
+
+          return createPortal(
+            <div
+              data-hud-menu="true"
+              data-context-menu-portal="true"
+              style={{ left: clampedLeft, top: clampedTop }}
+              className="fixed z-50 pointer-events-auto"
+            >
+              <div className="relative">
+                <div
+                  role="menu"
+                  className="w-[204px] rounded-xl toprail-popover-glass p-1.5 flex flex-col gap-0.5"
+                >
+                  {(
+                    [
+                      { tab: 'sessions', Icon: History, label: t('overlay.tabs.sessions') },
+                      { tab: 'cost', Icon: Activity, label: t('overlay.tabs.cost') },
+                      { tab: 'translator', Icon: Languages, label: t('overlay.tabs.translator') },
+                      { tab: 'doctor', Icon: Wrench, label: t('overlay.tabs.doctor') },
+                      { tab: 'settings', Icon: Settings, label: t('overlay.tabs.settings') },
+                    ] as Array<{ tab: OverlayTab; Icon: typeof History; label: string }>
+                  ).map(({ tab, Icon, label }) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleTriggerOverlay(tab)}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                    >
+                      <Icon className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </button>
+                  ))}
+
+                  <div className="my-1 h-px bg-white/10" />
+
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={isFlush}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void updateSettings({
+                        placement:
+                          settings.placement === 'flush_top' ? 'floating_top' : 'flush_top',
+                      });
+                    }}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <PanelTop className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      <span className="truncate">
+                        {isFlush
+                          ? t('settings_view.placement_flush_top')
+                          : t('settings_view.placement_floating_top')}
+                      </span>
+                    </span>
+                    <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void updateSettings({
+                        glass_theme:
+                          settings.glass_theme === 'obsidian' ? 'frosted' : 'obsidian',
+                      });
+                    }}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Layers className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      <span className="truncate">{t('hud.toggle_glass')}</span>
+                    </span>
+                    <span className="text-[10px] text-white/55 shrink-0">
+                      {settings.glass_theme === 'obsidian'
+                        ? t('settings_view.glass_obsidian').split(/[（(]/)[0].trim()
+                        : t('settings_view.glass_frosted').split(/[（(]/)[0].trim()}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={locked}
+                    onClick={() => {
+                      const nextLocked = !locked;
+                      setLocked(nextLocked);
+                      if (nextLocked && !expanded) setExpanded(true);
+                      setMenuOpen(false);
+                    }}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {locked ? (
+                        <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      ) : (
+                        <LockOpen className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {locked ? t('hud.unlock_open') : t('hud.lock_open')}
+                      </span>
+                    </span>
+                    {locked && <Check className="w-3 h-3 text-amber-300 shrink-0" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setLangSubmenuOpen((v) => !v)}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Globe className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      <span className="truncate">{t('hud.switch_language')}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 text-[10px] uppercase text-white/55 shrink-0">
+                      {settings.locale}
+                      <ChevronRight className="w-3 h-3" />
+                    </span>
+                  </button>
+
+                  <div className="my-1 h-px bg-white/10" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-menu-quit="true"
+                    onClick={handleQuitApp}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 transition-colors text-start"
+                  >
+                    <Power className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{t('context_menu.quit')}</span>
+                  </button>
+                </div>
+
+                {langSubmenuOpen && (
+                  <div
+                    role="menu"
+                    style={
+                      openSubmenuLeft
+                        ? { right: FALLBACK_MENU_WIDTH_PX + 6 }
+                        : { left: FALLBACK_MENU_WIDTH_PX + 6 }
+                    }
+                    className="absolute bottom-0 w-[152px] rounded-xl toprail-popover-glass p-1.5 flex flex-col gap-0.5 max-h-[260px] overflow-y-auto toprail-scroll"
+                  >
+                    {SUPPORTED_LOCALES.map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={settings.locale === code}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setLangSubmenuOpen(false);
+                          void setLocale(code);
+                        }}
+                        className={`flex items-center justify-between px-2 py-1 rounded-lg text-[11px] text-start transition-colors ${
+                          settings.locale === code
+                            ? 'bg-[var(--toprail-accent)]/25 text-white font-bold'
+                            : 'text-white/75 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <span className="truncate">{LOCALE_ENDONYMS[code]}</span>
+                        {settings.locale === code && (
+                          <Sparkles className="w-2.5 h-2.5 text-[var(--toprail-accent)] shrink-0" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>,
+            document.body,
+          );
+        })()}
     </div>
   );
 }

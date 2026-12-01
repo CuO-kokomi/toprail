@@ -103,7 +103,9 @@
     "switch_language": "언어 전환",
     "peek_approval": "{{tool}} 권한 요청",
     "peek_approval_detail": "{{tool}} · {{detail}}",
-    "peek_queued": "+{{count}} 대기"
+    "peek_queued": "+{{count}} 대기",
+    "scroll_left": "위젯 왼쪽으로 스크롤",
+    "scroll_right": "위젯 오른쪽으로 스크롤"
   },
   "approval": {
     "title": "권한 승인 필요",
@@ -495,5 +497,8 @@
     "view_hud": "HUD 레일",
     "view_overlay": "팔레트",
     "toggle_expand": "펼치기 / 접기"
+  },
+  "context_menu": {
+    "quit": "Toprail 종료"
   }
 }

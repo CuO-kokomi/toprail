@@ -6,13 +6,17 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use chrono::Utc;
-use tauri::{AppHandle, Emitter, State};
+use serde::Deserialize;
+use tauri::menu::{
+    CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder,
+};
+use tauri::{AppHandle, Emitter, Manager, State};
 use toprail_core::{
     runtime_file_path, ActiveRect, AgentDescriptor, AgentId, AppSettings, ApprovalDecision,
-    ClipboardState, CostSummary, FocusTimerState, GitStatusSnapshot, InstallReport, ListeningPort,
-    QuestionAnswer, QuickLaunchSlot, QuickLaunchTarget, ResumeOptions, SessionFleetState,
-    SessionHistoryEntry, SessionSearchQuery, SystemStatsSnapshot, TranslationEngineKind,
-    TranslationRequest, TranslationResult,
+    ClipboardState, CostSummary, FocusTimerState, GitStatusSnapshot, GlassTheme, InstallReport,
+    ListeningPort, PlacementMode, QuestionAnswer, QuickLaunchSlot, QuickLaunchTarget,
+    ResumeOptions, SessionFleetState, SessionHistoryEntry, SessionSearchQuery, SystemStatsSnapshot,
+    TranslationEngineKind, TranslationRequest, TranslationResult,
 };
 use toprail_platform::keyring;
 use toprail_platform::launcher::{launch_target, validate_launch_url};
@@ -21,7 +25,7 @@ use toprail_platform::WindowingCapability;
 use toprail_widgets::{HttpTranslateEngine, LocalAgentCliEngine, LocalCliKind, PortMonitorService};
 
 use crate::runtime::{
-    emit_fleet_snapshot, open_or_toggle_overlay, refresh_history_and_cost,
+    emit_fleet_snapshot, open_or_toggle_overlay, quit_app_cleanly, refresh_history_and_cost,
     trigger_claude_cli_usage_if_needed, EVENT_SETTINGS_UPDATED,
 };
 use crate::state::{
@@ -115,6 +119,142 @@ pub fn toggle_overlay_window(
     tab: Option<OverlayTab>,
 ) -> Result<(), String> {
     open_or_toggle_overlay(&app, visible, tab)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ContextMenuLocaleOption {
+    pub code: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ContextMenuLabels {
+    pub sessions: String,
+    pub cost: String,
+    pub translator: String,
+    pub doctor: String,
+    pub settings: String,
+    pub placement_flush_top: String,
+    pub placement_floating_top: String,
+    pub glass_obsidian: String,
+    pub glass_frosted: String,
+    pub lock_open: String,
+    pub language: String,
+    pub quit: String,
+    pub locked: bool,
+    pub locales: Vec<ContextMenuLocaleOption>,
+}
+
+/// Pops up a native OS context menu at the exact current mouse cursor position using the
+/// frontend's active localized labels (supporting all 10 locales, checkmarks, and Quit Toprail).
+#[tauri::command]
+pub fn show_hud_context_menu(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    labels: ContextMenuLabels,
+) -> Result<(), String> {
+    let (placement, glass_theme, current_locale) = state
+        .settings
+        .lock()
+        .map(|s| (s.placement, s.glass_theme, s.locale.clone()))
+        .unwrap_or((PlacementMode::FlushTop, GlassTheme::Obsidian, "en".into()));
+
+    let app_for_menu = app.clone();
+    app.run_on_main_thread(move || {
+        let Some(win) = app_for_menu.get_webview_window("hud") else {
+            return;
+        };
+
+        let build_result: Result<tauri::menu::Menu<tauri::Wry>, tauri::Error> = (|| {
+            let sessions =
+                MenuItemBuilder::with_id("ctx_sessions", &labels.sessions).build(&app_for_menu)?;
+            let cost = MenuItemBuilder::with_id("ctx_cost", &labels.cost).build(&app_for_menu)?;
+            let translator = MenuItemBuilder::with_id("ctx_translator", &labels.translator)
+                .build(&app_for_menu)?;
+            let doctor =
+                MenuItemBuilder::with_id("ctx_doctor", &labels.doctor).build(&app_for_menu)?;
+            let settings =
+                MenuItemBuilder::with_id("ctx_settings", &labels.settings).build(&app_for_menu)?;
+
+            let sep1 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let flush =
+                CheckMenuItemBuilder::with_id("ctx_placement_flush", &labels.placement_flush_top)
+                    .checked(placement == PlacementMode::FlushTop)
+                    .build(&app_for_menu)?;
+            let floating = CheckMenuItemBuilder::with_id(
+                "ctx_placement_floating",
+                &labels.placement_floating_top,
+            )
+            .checked(placement == PlacementMode::FloatingTop)
+            .build(&app_for_menu)?;
+
+            let sep2 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let obsidian =
+                CheckMenuItemBuilder::with_id("ctx_glass_obsidian", &labels.glass_obsidian)
+                    .checked(glass_theme == GlassTheme::Obsidian)
+                    .build(&app_for_menu)?;
+            let frosted = CheckMenuItemBuilder::with_id("ctx_glass_frosted", &labels.glass_frosted)
+                .checked(glass_theme == GlassTheme::Frosted)
+                .build(&app_for_menu)?;
+
+            let sep3 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let lock_item = CheckMenuItemBuilder::with_id("ctx_toggle_lock", &labels.lock_open)
+                .checked(labels.locked)
+                .build(&app_for_menu)?;
+
+            let mut lang_builder =
+                SubmenuBuilder::with_id(&app_for_menu, "ctx_language_submenu", &labels.language);
+            for opt in &labels.locales {
+                let item =
+                    CheckMenuItemBuilder::with_id(format!("ctx_lang:{}", opt.code), &opt.label)
+                        .checked(opt.code == current_locale)
+                        .build(&app_for_menu)?;
+                lang_builder = lang_builder.item(&item);
+            }
+            let lang_submenu = lang_builder.build()?;
+
+            let sep4 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let quit = MenuItemBuilder::with_id("ctx_quit", &labels.quit).build(&app_for_menu)?;
+
+            MenuBuilder::new(&app_for_menu)
+                .items(&[
+                    &sessions,
+                    &cost,
+                    &translator,
+                    &doctor,
+                    &settings,
+                    &sep1,
+                    &flush,
+                    &floating,
+                    &sep2,
+                    &obsidian,
+                    &frosted,
+                    &sep3,
+                    &lock_item,
+                    &lang_submenu,
+                    &sep4,
+                    &quit,
+                ])
+                .build()
+        })();
+
+        match build_result {
+            Ok(menu) => {
+                if let Err(err) = win.popup_menu(&menu) {
+                    tracing::warn!(error = %err, "failed to pop up native HUD context menu");
+                }
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to build native HUD context menu");
+            }
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle, state: State<'_, Arc<AppState>>) {
+    quit_app_cleanly(&app, &state);
 }
 
 // ============================================================================
