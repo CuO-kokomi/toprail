@@ -385,6 +385,9 @@ export interface ActiveRect {
   height: number;
   wants_keyboard: boolean;
   expanded: boolean;
+  corner_radius?: number;
+  square_top_corners?: boolean;
+  vibrancy_enabled?: boolean;
 }
 
 export interface RuntimeConnectionInfo {

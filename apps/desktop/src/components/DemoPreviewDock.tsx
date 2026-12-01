@@ -30,7 +30,7 @@ export function DemoPreviewDock({ previewShell, onSwitchShell }: DemoPreviewDock
 
   return (
     <div className="fixed bottom-4 inset-x-0 flex justify-center pointer-events-none z-50 px-4">
-      <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-full toprail-glass text-[11px] font-semibold">
+      <div className="pointer-events-auto relative flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-full toprail-glass text-[11px] font-semibold">
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--toprail-accent)]/20 text-[var(--toprail-accent)] text-[10px] font-bold">
           <Sparkles className="w-3 h-3" />
           <span>{t('demo.badge')}</span>

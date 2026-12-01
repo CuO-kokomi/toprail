@@ -192,9 +192,13 @@ impl Default for AppSettings {
     }
 }
 
+fn default_corner_radius() -> f64 {
+    21.0
+}
+
 /// Logical interactive rectangle of the visible island inside the max-envelope
 /// transparent HUD window. Reported from frontend to `toprail-platform` to drive
-/// native OS click-through and keyboard-focus gating.
+/// native OS click-through, keyboard-focus gating, and behind-window vibrancy masking.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct ActiveRect {
@@ -204,6 +208,12 @@ pub struct ActiveRect {
     pub height: f64,
     pub wants_keyboard: bool,
     pub expanded: bool,
+    #[serde(default = "default_corner_radius")]
+    pub corner_radius: f64,
+    #[serde(default)]
+    pub square_top_corners: bool,
+    #[serde(default)]
+    pub vibrancy_enabled: bool,
 }
 
 impl ActiveRect {
@@ -222,4 +232,40 @@ pub struct RuntimeConnectionInfo {
     pub pid: u32,
     pub started_at: DateTime<Utc>,
     pub protocol_version: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_rect_deserializes_legacy_and_vibrancy_fields() {
+        let legacy_json = r#"{
+            "x": 362.0,
+            "y": 0.0,
+            "width": 284.0,
+            "height": 42.0,
+            "wants_keyboard": false,
+            "expanded": false
+        }"#;
+        let legacy: ActiveRect = serde_json::from_str(legacy_json).expect("legacy ActiveRect");
+        assert_eq!(legacy.corner_radius, 21.0);
+        assert!(!legacy.square_top_corners);
+        assert!(!legacy.vibrancy_enabled);
+
+        let full = ActiveRect {
+            x: 36.0,
+            y: 0.0,
+            width: 936.0,
+            height: 234.0,
+            wants_keyboard: true,
+            expanded: true,
+            corner_radius: 34.0,
+            square_top_corners: true,
+            vibrancy_enabled: true,
+        };
+        let encoded = serde_json::to_string(&full).expect("encode full ActiveRect");
+        let decoded: ActiveRect = serde_json::from_str(&encoded).expect("decode full ActiveRect");
+        assert_eq!(decoded, full);
+    }
 }

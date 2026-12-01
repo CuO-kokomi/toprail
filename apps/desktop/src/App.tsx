@@ -27,13 +27,13 @@ function parseHashRoute(hash: string): { shell: 'hud' | 'overlay'; tab?: Overlay
 export default function App() {
   const {
     settings,
+    windowingCapability,
     hydrate,
     tickNow,
     refreshSystemStats,
     applyFleetUpdate,
     applyHudEvent,
     applyCostUpdate,
-    setExpanded,
     setHovered,
     setOverlayTab,
     applySettingsUpdate,
@@ -63,9 +63,6 @@ export default function App() {
         onCostUpdated: applyCostUpdate,
         onHoverChanged: (inside) => {
           setHovered(inside);
-          if (inside) {
-            setExpanded(true);
-          }
         },
         onOpenOverlay: (tab) => {
           setOverlayTab(tab);
@@ -87,7 +84,6 @@ export default function App() {
     applyHudEvent,
     applySettingsUpdate,
     hydrate,
-    setExpanded,
     setHovered,
     setOverlayTab,
   ]);
@@ -104,12 +100,21 @@ export default function App() {
     return () => clearInterval(id);
   }, [refreshSystemStats]);
 
-  // Reflect active glass theme on document root for CSS variable tokens.
+  const inTauri = isTauriRuntime();
+  const isMacPlatform =
+    typeof navigator !== 'undefined' &&
+    /mac/i.test(navigator.platform || navigator.userAgent);
+  const usesNativeVibrancy =
+    inTauri &&
+    (windowingCapability !== null
+      ? windowingCapability === 'mac_os_ns_panel'
+      : isMacPlatform);
+
+  // Reflect active glass theme & native behind-window vibrancy on document root for CSS tokens.
   useEffect(() => {
     document.documentElement.dataset.glassTheme = settings.glass_theme;
-  }, [settings.glass_theme]);
-
-  const inTauri = isTauriRuntime();
+    document.documentElement.dataset.nativeVibrancy = usesNativeVibrancy ? 'true' : 'false';
+  }, [settings.glass_theme, usesNativeVibrancy]);
 
   const switchDemoShell = (shell: 'hud' | 'overlay', tab?: OverlayTab) => {
     if (tab) {
@@ -124,6 +129,7 @@ export default function App() {
   return (
     <div
       data-glass-theme={settings.glass_theme}
+      data-native-vibrancy={usesNativeVibrancy ? 'true' : 'false'}
       className={`w-full h-full ${inTauri ? 'bg-transparent' : 'toprail-demo-backdrop'}`}
     >
       {route.shell === 'overlay' ? (

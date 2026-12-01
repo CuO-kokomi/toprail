@@ -23,8 +23,9 @@ import { getSessionStateColor, StatusOrb } from '@/components/StatusVisuals';
 import { WidgetManagerDrawer } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
 import { formatElapsedCompact } from '@/lib/format';
+import { isTauriRuntime } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { OverlayTab, WidgetId } from '@/types/protocol';
+import type { ActiveRect, OverlayTab, WidgetId } from '@/types/protocol';
 import { CostDashboardView } from '@/views/CostDashboardView';
 import { HookDoctorView } from '@/views/HookDoctorView';
 import { SessionManagerView } from '@/views/SessionManagerView';
@@ -43,6 +44,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const {
     expanded,
     locked,
+    hovered,
     inlineMode,
     completionFlash,
     peekVisible,
@@ -68,6 +70,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const islandRef = useRef<HTMLDivElement | null>(null);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastReportedRectRef = useRef<ActiveRect | null>(null);
+  const prevNativeHoveredRef = useRef<boolean>(false);
   const [draggingId, setDraggingId] = useState<WidgetId | null>(null);
   const [dragOverId, setDragOverId] = useState<WidgetId | null>(null);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
@@ -107,20 +111,46 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       inlineMode === 'cost' ||
       settings.clipboard_opt_in);
 
-  // Sync exact ActiveRect geometry to Tauri backend on every resize/morph/mode change.
+  const inTauri = isTauriRuntime();
+  const isFlush = settings.placement === 'flush_top';
+  const cornerRadius = expanded ? 34 : 21;
+  const squareTopCorners = isFlush;
+
+  // Sync exact ActiveRect geometry & native vibrancy mask metadata to Tauri backend
+  // on every mount, mode switch, resize, and spring morph frame.
   const syncActiveRect = useCallback(() => {
     const el = islandRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    reportActiveRect({
+    const next: ActiveRect = {
       x: Math.round(rect.left),
       y: Math.round(rect.top),
       width: Math.round(rect.width),
       height: Math.round(rect.height),
       wants_keyboard: wantsKeyboard,
       expanded,
-    });
-  }, [expanded, reportActiveRect, wantsKeyboard]);
+      corner_radius: cornerRadius,
+      square_top_corners: squareTopCorners,
+      vibrancy_enabled: expanded,
+    };
+    const prev = lastReportedRectRef.current;
+    if (
+      prev &&
+      prev.x === next.x &&
+      prev.y === next.y &&
+      prev.width === next.width &&
+      prev.height === next.height &&
+      prev.wants_keyboard === next.wants_keyboard &&
+      prev.expanded === next.expanded &&
+      prev.corner_radius === next.corner_radius &&
+      prev.square_top_corners === next.square_top_corners &&
+      prev.vibrancy_enabled === next.vibrancy_enabled
+    ) {
+      return;
+    }
+    lastReportedRectRef.current = next;
+    reportActiveRect(next);
+  }, [cornerRadius, expanded, reportActiveRect, squareTopCorners, wantsKeyboard]);
 
   useEffect(() => {
     syncActiveRect();
@@ -130,6 +160,34 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     obs.observe(el);
     return () => obs.disconnect();
   }, [syncActiveRect, inlineMode, pendingApproval?.request_id, peekVisible, settings.placement]);
+
+  // Drive expand/collapse cleanly from native OS hit-test hover transitions in Tauri.
+  useEffect(() => {
+    if (!inTauri) return;
+    if (hovered === prevNativeHoveredRef.current) return;
+    prevNativeHoveredRef.current = hovered;
+
+    if (hovered) {
+      if (collapseTimerRef.current) {
+        clearTimeout(collapseTimerRef.current);
+        collapseTimerRef.current = null;
+      }
+      if (!expanded && !pendingApproval) {
+        setExpanded(true);
+      }
+    } else {
+      setLangMenuOpen(false);
+      if (locked || draggingId !== null || inlineMode !== 'widgets') {
+        return;
+      }
+      if (collapseTimerRef.current) {
+        clearTimeout(collapseTimerRef.current);
+      }
+      collapseTimerRef.current = setTimeout(() => {
+        setExpanded(false);
+      }, 140);
+    }
+  }, [draggingId, expanded, hovered, inTauri, inlineMode, locked, pendingApproval, setExpanded]);
 
   // Global keyboard shortcuts inside the island: Y / N / A for approvals, Esc to dismiss inline view.
   useEffect(() => {
@@ -220,7 +278,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   };
 
   // Layout geometry calculation
-  const isFlush = settings.placement === 'flush_top';
   const showPeekLine =
     !expanded &&
     settings.peek_notifications &&
@@ -250,14 +307,14 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     ? {
         borderTopLeftRadius: 0,
         borderTopRightRadius: 0,
-        borderBottomLeftRadius: expanded ? 28 : 20,
-        borderBottomRightRadius: expanded ? 28 : 20,
+        borderBottomLeftRadius: cornerRadius,
+        borderBottomRightRadius: cornerRadius,
       }
     : {
-        borderTopLeftRadius: expanded ? 26 : 21,
-        borderTopRightRadius: expanded ? 26 : 21,
-        borderBottomLeftRadius: expanded ? 26 : 21,
-        borderBottomRightRadius: expanded ? 26 : 21,
+        borderTopLeftRadius: cornerRadius,
+        borderTopRightRadius: cornerRadius,
+        borderBottomLeftRadius: cornerRadius,
+        borderBottomRightRadius: cornerRadius,
       };
 
   const springTransition = prefersReducedMotion
@@ -297,7 +354,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   return (
     <div
       className={`flex flex-col items-center w-full h-full pointer-events-none ${
-        isFlush ? 'pt-0' : 'pt-2.5'
+        isFlush || inTauri ? 'pt-0' : 'pt-2.5'
       }`}
     >
       <motion.div
@@ -308,6 +365,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
           ...borderRadiusStyle,
         }}
         transition={springTransition}
+        onUpdate={syncActiveRect}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         className={`pointer-events-auto relative overflow-hidden ${
@@ -629,7 +687,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       </button>
 
                       {langMenuOpen && (
-                        <div className="absolute bottom-8 end-7 z-30 w-40 rounded-xl toprail-glass p-1 flex flex-col gap-0.5 max-h-44 overflow-y-auto toprail-scroll">
+                        <div className="absolute bottom-8 end-7 z-30 w-40 rounded-xl toprail-popover-glass p-1 flex flex-col gap-0.5 max-h-44 overflow-y-auto toprail-scroll">
                           {SUPPORTED_LOCALES.map((code) => (
                             <button
                               key={code}

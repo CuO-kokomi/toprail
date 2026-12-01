@@ -2,7 +2,7 @@ use std::ffi::c_void;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use toprail_core::{ActiveRect, PlacementMode};
+use toprail_core::{ActiveRect, GlassTheme, PlacementMode};
 
 use crate::{PlatformError, WindowingCapability};
 
@@ -126,16 +126,36 @@ impl Default for InteractiveRegionState {
     fn default() -> Self {
         Self {
             rect: ActiveRect {
-                x: 350.0,
+                x: 362.0,
                 y: 0.0,
-                width: 260.0,
-                height: 38.0,
+                width: 284.0,
+                height: 42.0,
                 wants_keyboard: false,
                 expanded: false,
+                corner_radius: 21.0,
+                square_top_corners: true,
+                vibrancy_enabled: false,
             },
             cursor_inside: false,
         }
     }
+}
+
+/// Converts a top-left-relative DOM [`ActiveRect`] into an AppKit `contentView` subview frame
+/// `(origin_x, origin_y, width, height)`, respecting whether `contentView.isFlipped()`.
+pub fn active_rect_to_macos_view_frame(
+    rect: &ActiveRect,
+    content_height: f64,
+    content_is_flipped: bool,
+) -> (f64, f64, f64, f64) {
+    let width = rect.width.max(0.0);
+    let height = rect.height.max(0.0);
+    let origin_y = if content_is_flipped {
+        rect.y
+    } else {
+        (content_height - rect.y - height).max(0.0)
+    };
+    (rect.x, origin_y, width, height)
 }
 
 /// Evaluates whether a screen cursor `(cursor_x, cursor_y)` in top-origin logical coords
@@ -186,6 +206,18 @@ pub trait PlatformWindowOps: Send + Sync {
     fn set_keyboard_focus(&self, wants_keyboard: bool) -> Result<(), PlatformError>;
 
     fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError>;
+
+    fn set_glass_theme(&self, _theme: GlassTheme) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn configure_overlay_window(
+        &self,
+        _handle: NativeWindowHandle,
+        _theme: GlassTheme,
+    ) -> Result<(), PlatformError> {
+        Ok(())
+    }
 
     fn start_hover_tracking(&self, on_hover: HoverCallback) -> Result<(), PlatformError>;
 
@@ -257,6 +289,18 @@ impl ToprailWindowManager {
 
     pub fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError> {
         self.backend.set_placement(placement)
+    }
+
+    pub fn set_glass_theme(&self, theme: GlassTheme) -> Result<(), PlatformError> {
+        self.backend.set_glass_theme(theme)
+    }
+
+    pub fn configure_overlay_window(
+        &self,
+        handle: NativeWindowHandle,
+        theme: GlassTheme,
+    ) -> Result<(), PlatformError> {
+        self.backend.configure_overlay_window(handle, theme)
     }
 
     pub fn start_hover_tracking(&self, on_hover: HoverCallback) -> Result<(), PlatformError> {
@@ -373,6 +417,9 @@ mod tests {
             height: 38.0,
             wants_keyboard: false,
             expanded: false,
+            corner_radius: 21.0,
+            square_top_corners: true,
+            vibrancy_enabled: false,
         };
         assert!(hit_test_top_origin(252.0 + 400.0, 20.0, 252.0, 0.0, &rect));
         assert!(!hit_test_top_origin(252.0 + 400.0, 60.0, 252.0, 0.0, &rect));
@@ -388,6 +435,9 @@ mod tests {
             height: 38.0,
             wants_keyboard: false,
             expanded: false,
+            corner_radius: 21.0,
+            square_top_corners: true,
+            vibrancy_enabled: false,
         };
         // Window frame bottom y = 586, height = 396 => top y = 982.
         // Cursor at y = 965 is 17px below top => inside [0..38].
@@ -408,5 +458,30 @@ mod tests {
             396.0,
             &rect
         ));
+    }
+
+    #[test]
+    fn active_rect_converts_to_macos_view_frame_both_orientations() {
+        let rect = ActiveRect {
+            x: 36.0,
+            y: 0.0,
+            width: 936.0,
+            height: 234.0,
+            wants_keyboard: false,
+            expanded: true,
+            corner_radius: 34.0,
+            square_top_corners: true,
+            vibrancy_enabled: true,
+        };
+        // Standard AppKit bottom-left origin: y = 396 - 0 - 234 = 162
+        assert_eq!(
+            active_rect_to_macos_view_frame(&rect, 396.0, false),
+            (36.0, 162.0, 936.0, 234.0)
+        );
+        // Flipped top-left origin: y = 0
+        assert_eq!(
+            active_rect_to_macos_view_frame(&rect, 396.0, true),
+            (36.0, 0.0, 936.0, 234.0)
+        );
     }
 }

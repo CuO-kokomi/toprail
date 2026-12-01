@@ -61,9 +61,13 @@ pub fn update_app_settings(
 
     let wm = Arc::clone(&state.window_manager);
     let placement = settings.placement;
+    let glass_theme = settings.glass_theme;
     let _ = app.run_on_main_thread(move || {
         if let Err(err) = wm.set_placement(placement) {
             tracing::warn!(error = %err, ?placement, "failed to update HUD placement");
+        }
+        if let Err(err) = wm.set_glass_theme(glass_theme) {
+            tracing::warn!(error = %err, ?glass_theme, "failed to update HUD glass theme");
         }
     });
     save_settings_to_disk(&settings);

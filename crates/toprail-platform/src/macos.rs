@@ -15,21 +15,25 @@ use std::sync::{Arc, Mutex, OnceLock};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
-use objc2::{sel, ClassType, MainThreadMarker};
+use objc2::{sel, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationOptions, NSApplicationActivationPolicy, NSColor, NSEvent,
-    NSEventMask, NSPanel, NSPasteboard, NSRunningApplication, NSScreen, NSStatusWindowLevel,
-    NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark, NSApplication,
+    NSApplicationActivationOptions, NSApplicationActivationPolicy, NSAutoresizingMaskOptions,
+    NSColor, NSEvent, NSEventMask, NSPanel, NSPasteboard, NSRunningApplication, NSScreen,
+    NSStatusWindowLevel, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+    NSVisualEffectView, NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode,
+    NSWindowStyleMask, NSWorkspace,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSPoint;
-use toprail_core::{ActiveRect, BuiltinAppRole, PlacementMode, SpawnSpec};
+use objc2_quartz_core::{kCACornerCurveContinuous, CACornerMask, CATransaction};
+use toprail_core::{ActiveRect, BuiltinAppRole, GlassTheme, PlacementMode, SpawnSpec};
 
 use crate::clipboard_guard::{classify_macos_pasteboard_types, ClipboardInspection};
 use crate::terminal::TerminalFocusOptions;
 use crate::windowing::{
-    hit_test_macos_bottom_origin, FallbackMode, HoverCallback, HudEnvelope, InteractiveRegionState,
-    MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
+    active_rect_to_macos_view_frame, hit_test_macos_bottom_origin, FallbackMode, HoverCallback,
+    HudEnvelope, InteractiveRegionState, MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
 };
 use crate::{PlatformError, WindowingCapability};
 
@@ -45,8 +49,20 @@ extern "C-unwind" fn panel_can_become_main(_this: &AnyObject, _cmd: Sel) -> Bool
     Bool::NO
 }
 
+/// Prevents AppKit from clamping the borderless HUD panel below `screen.visibleFrame.maxY`
+/// (the 38pt macOS menu bar / hardware notch band) so `flush_top` sits truly flush at `screen.frame.maxY`.
+extern "C-unwind" fn panel_constrain_frame_rect_to_screen(
+    _this: &AnyObject,
+    _cmd: Sel,
+    frame_rect: CGRect,
+    _screen: *const AnyObject,
+) -> CGRect {
+    frame_rect
+}
+
 /// Registers (once) a lightweight `NSPanel` subclass `ToprailHudPanel` whose key-window
-/// eligibility is gated dynamically by `ALLOWS_KEY_FOCUS`.
+/// eligibility is gated dynamically by `ALLOWS_KEY_FOCUS` and whose frame is never clamped
+/// below the macOS menu bar.
 fn hud_panel_class() -> &'static AnyClass {
     static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
     CLASS.get_or_init(|| {
@@ -66,9 +82,20 @@ fn hud_panel_class() -> &'static AnyClass {
                 sel!(canBecomeMainWindow),
                 panel_can_become_main as extern "C-unwind" fn(_, _) -> _,
             );
+            builder.add_method(
+                sel!(constrainFrameRect:toScreen:),
+                panel_constrain_frame_rect_to_screen as extern "C-unwind" fn(_, _, _, _) -> _,
+            );
         }
         builder.register()
     })
+}
+
+fn material_for_glass_theme(theme: GlassTheme) -> NSVisualEffectMaterial {
+    match theme {
+        GlassTheme::Obsidian => NSVisualEffectMaterial::HUDWindow,
+        GlassTheme::Frosted => NSVisualEffectMaterial::FullScreenUI,
+    }
 }
 
 struct MonitorHandle(usize);
@@ -79,8 +106,13 @@ unsafe impl Sync for MonitorHandle {}
 struct MacOsWindowInner {
     /// Raw `NSWindow*` stored as `usize` (only dereferenced on the main thread).
     window_ptr: Option<usize>,
+    /// Behind-window `NSVisualEffectView*` mounted behind `WKWebView` in the HUD window.
+    hud_vibrancy_ptr: Option<usize>,
+    /// Behind-window `NSVisualEffectView*` mounted behind `WKWebView` in the Overlay window.
+    overlay_vibrancy_ptr: Option<usize>,
     envelope: HudEnvelope,
     placement: PlacementMode,
+    glass_theme: GlassTheme,
     region: InteractiveRegionState,
     last_monitor: Option<MonitorMetrics>,
     hover_cb: Option<HoverCallback>,
@@ -187,6 +219,73 @@ impl MacOsWindowController {
         }
     }
 
+    fn create_vibrancy_view(
+        mtm: MainThreadMarker,
+        frame: CGRect,
+        theme: GlassTheme,
+    ) -> Retained<NSVisualEffectView> {
+        let vev = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), frame);
+        vev.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+        vev.setState(NSVisualEffectState::Active);
+        vev.setMaterial(material_for_glass_theme(theme));
+        if let Some(dark) = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameVibrantDark }) {
+            vev.setAppearance(Some(&dark));
+        }
+        vev.setWantsLayer(true);
+        vev
+    }
+
+    fn apply_layer_corner_mask(
+        vev: &NSVisualEffectView,
+        corner_radius: f64,
+        square_top_corners: bool,
+        height: f64,
+    ) {
+        vev.setWantsLayer(true);
+        if let Some(layer) = vev.layer() {
+            layer.setMasksToBounds(true);
+            let clamped = corner_radius.max(0.0).min((height / 2.0).max(0.0));
+            layer.setCornerRadius(clamped);
+            layer.setCornerCurve(unsafe { kCACornerCurveContinuous });
+            let mask = if square_top_corners {
+                if layer.isGeometryFlipped() {
+                    CACornerMask::LayerMinXMaxYCorner | CACornerMask::LayerMaxXMaxYCorner
+                } else {
+                    CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner
+                }
+            } else {
+                CACornerMask::LayerMinXMinYCorner
+                    | CACornerMask::LayerMaxXMinYCorner
+                    | CACornerMask::LayerMinXMaxYCorner
+                    | CACornerMask::LayerMaxXMaxYCorner
+            };
+            layer.setMaskedCorners(mask);
+        }
+    }
+
+    fn apply_hud_vibrancy(
+        window: &NSWindow,
+        vev: &NSVisualEffectView,
+        rect: &ActiveRect,
+        theme: GlassTheme,
+    ) {
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        vev.setMaterial(material_for_glass_theme(theme));
+        if !rect.vibrancy_enabled || rect.width <= 1.0 || rect.height <= 1.0 {
+            vev.setHidden(true);
+        } else if let Some(content_view) = window.contentView() {
+            let bounds = content_view.bounds();
+            let is_flipped = content_view.isFlipped();
+            let (vx, vy, vw, vh) =
+                active_rect_to_macos_view_frame(rect, bounds.size.height, is_flipped);
+            vev.setFrame(CGRect::new(CGPoint::new(vx, vy), CGSize::new(vw, vh)));
+            Self::apply_layer_corner_mask(vev, rect.corner_radius, rect.square_top_corners, vh);
+            vev.setHidden(false);
+        }
+        CATransaction::commit();
+    }
+
     fn position_window_on_screen(
         window: &NSWindow,
         envelope: HudEnvelope,
@@ -200,8 +299,24 @@ impl MacOsWindowController {
         let (x, y) = envelope.compute_macos_origin(&metrics, placement);
         let width = envelope.total_width().min(metrics.width_logical);
         let height = envelope.total_height();
-        let rect = CGRect::new(CGPoint::new(x, y), CGSize::new(width, height));
-        window.setFrame_display(rect, true);
+        let target_rect = CGRect::new(CGPoint::new(x, y), CGSize::new(width, height));
+        window.setFrame_display(target_rect, true);
+
+        let actual = window.frame();
+        let screen_frame = screen.frame();
+        let visible_frame = screen.visibleFrame();
+        tracing::info!(
+            ?placement,
+            window_level = window.level(),
+            window_x = actual.origin.x,
+            window_y = actual.origin.y,
+            window_w = actual.size.width,
+            window_h = actual.size.height,
+            window_max_y = actual.origin.y + actual.size.height,
+            screen_max_y = screen_frame.origin.y + screen_frame.size.height,
+            visible_max_y = visible_frame.origin.y + visible_frame.size.height,
+            "positioned macOS Toprail HUD panel"
+        );
         Ok(metrics)
     }
 }
@@ -252,27 +367,72 @@ impl PlatformWindowOps for MacOsWindowController {
 
         ALLOWS_KEY_FOCUS.store(false, Ordering::SeqCst);
         window.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
+        // NOTE: Do NOT call `panel.setFloatingPanel(true)` — AppKit's `setFloatingPanel:` resets
+        // `window.level` back down to `NSFloatingWindowLevel` (3), below the menu bar (24).
         window.setLevel(NSStatusWindowLevel);
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
                 | NSWindowCollectionBehavior::FullScreenAuxiliary
-                | NSWindowCollectionBehavior::Stationary,
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::IgnoresCycle,
         );
-        panel.setFloatingPanel(true);
         window.setHidesOnDeactivate(false);
         window.setOpaque(false);
         window.setHasShadow(false);
         window.setBackgroundColor(Some(&NSColor::clearColor()));
         window.setIgnoresMouseEvents(false);
 
+        let glass_theme = self
+            .inner
+            .lock()
+            .map(|g| g.glass_theme)
+            .unwrap_or(GlassTheme::Obsidian);
+
+        // Mount a real behind-window NSVisualEffectView BELOW WKWebView inside panel.contentView.
+        let hud_vibrancy_ptr = if let Some(content_view) = window.contentView() {
+            let existing = self.inner.lock().ok().and_then(|g| g.hud_vibrancy_ptr);
+            if let Some(ptr) = existing {
+                Some(ptr)
+            } else {
+                let vev = Self::create_vibrancy_view(mtm, CGRect::ZERO, glass_theme);
+                vev.setHidden(true);
+                content_view.addSubview_positioned_relativeTo(
+                    &vev,
+                    NSWindowOrderingMode::Below,
+                    None,
+                );
+                let ptr = Retained::as_ptr(&vev) as usize;
+                tracing::info!(
+                    subview_count = content_view.subviews().count(),
+                    content_is_flipped = content_view.isFlipped(),
+                    ?glass_theme,
+                    "mounted behind-window NSVisualEffectView under HUD WKWebView"
+                );
+                Some(ptr)
+            }
+        } else {
+            None
+        };
+
         let metrics = Self::position_window_on_screen(window, envelope, placement, mtm)?;
         window.orderFrontRegardless();
 
-        if let Ok(mut guard) = self.inner.lock() {
-            guard.window_ptr = Some(raw_ptr as usize);
-            guard.envelope = envelope;
-            guard.placement = placement;
-            guard.last_monitor = Some(metrics.clone());
+        let current_rect = {
+            if let Ok(mut guard) = self.inner.lock() {
+                guard.window_ptr = Some(raw_ptr as usize);
+                guard.hud_vibrancy_ptr = hud_vibrancy_ptr;
+                guard.envelope = envelope;
+                guard.placement = placement;
+                guard.last_monitor = Some(metrics.clone());
+                guard.region.rect
+            } else {
+                InteractiveRegionState::default().rect
+            }
+        };
+
+        if let Some(vev_ptr) = hud_vibrancy_ptr {
+            let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
+            Self::apply_hud_vibrancy(window, vev, &current_rect, glass_theme);
         }
 
         Self::apply_mouse_hit_test(&self.inner);
@@ -281,8 +441,20 @@ impl PlatformWindowOps for MacOsWindowController {
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
         let wants_keyboard = rect.wants_keyboard;
-        if let Ok(mut guard) = self.inner.lock() {
-            guard.region.rect = rect;
+        let (window_ptr, vibrancy_ptr, glass_theme) = {
+            if let Ok(mut guard) = self.inner.lock() {
+                guard.region.rect = rect;
+                (guard.window_ptr, guard.hud_vibrancy_ptr, guard.glass_theme)
+            } else {
+                (None, None, GlassTheme::Obsidian)
+            }
+        };
+        if MainThreadMarker::new().is_some() {
+            if let (Some(win_ptr), Some(vev_ptr)) = (window_ptr, vibrancy_ptr) {
+                let window: &NSWindow = unsafe { &*(win_ptr as *const NSWindow) };
+                let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
+                Self::apply_hud_vibrancy(window, vev, &rect, glass_theme);
+            }
         }
         Self::apply_mouse_hit_test(&self.inner);
         self.set_keyboard_focus(wants_keyboard)
@@ -334,6 +506,96 @@ impl PlatformWindowOps for MacOsWindowController {
                 guard.last_monitor = Some(metrics);
             }
             Self::apply_mouse_hit_test(&self.inner);
+        }
+        Ok(())
+    }
+
+    fn set_glass_theme(&self, theme: GlassTheme) -> Result<(), PlatformError> {
+        let (window_ptr, hud_vev_ptr, overlay_vev_ptr, rect) = {
+            let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
+                detail: "window_lock_poisoned".into(),
+            })?;
+            guard.glass_theme = theme;
+            (
+                guard.window_ptr,
+                guard.hud_vibrancy_ptr,
+                guard.overlay_vibrancy_ptr,
+                guard.region.rect,
+            )
+        };
+
+        if MainThreadMarker::new().is_some() {
+            if let (Some(win_ptr), Some(vev_ptr)) = (window_ptr, hud_vev_ptr) {
+                let window: &NSWindow = unsafe { &*(win_ptr as *const NSWindow) };
+                let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
+                Self::apply_hud_vibrancy(window, vev, &rect, theme);
+            }
+            if let Some(overlay_ptr) = overlay_vev_ptr {
+                let vev: &NSVisualEffectView =
+                    unsafe { &*(overlay_ptr as *const NSVisualEffectView) };
+                vev.setMaterial(material_for_glass_theme(theme));
+            }
+        }
+        Ok(())
+    }
+
+    fn configure_overlay_window(
+        &self,
+        handle: NativeWindowHandle,
+        theme: GlassTheme,
+    ) -> Result<(), PlatformError> {
+        let mtm = MainThreadMarker::new().ok_or(PlatformError::MainThreadRequired)?;
+        let raw_ptr = match handle {
+            NativeWindowHandle::MacOsNsWindow(ptr) if !ptr.is_null() => ptr,
+            _ => {
+                return Err(PlatformError::InvalidArgument {
+                    detail: "expected_non_null_macos_overlay_ns_window".into(),
+                });
+            }
+        };
+
+        let window: &NSWindow = unsafe { &*(raw_ptr as *const NSWindow) };
+        window.setOpaque(false);
+        window.setBackgroundColor(Some(&NSColor::clearColor()));
+        window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+        );
+
+        let overlay_vibrancy_ptr = if let Some(content_view) = window.contentView() {
+            let existing = self.inner.lock().ok().and_then(|g| g.overlay_vibrancy_ptr);
+            if let Some(ptr) = existing {
+                let vev: &NSVisualEffectView = unsafe { &*(ptr as *const NSVisualEffectView) };
+                vev.setMaterial(material_for_glass_theme(theme));
+                Some(ptr)
+            } else {
+                let bounds = content_view.bounds();
+                let vev = Self::create_vibrancy_view(mtm, bounds, theme);
+                vev.setAutoresizingMask(
+                    NSAutoresizingMaskOptions::ViewWidthSizable
+                        | NSAutoresizingMaskOptions::ViewHeightSizable,
+                );
+                Self::apply_layer_corner_mask(&vev, 24.0, false, bounds.size.height.max(48.0));
+                content_view.addSubview_positioned_relativeTo(
+                    &vev,
+                    NSWindowOrderingMode::Below,
+                    None,
+                );
+                let ptr = Retained::as_ptr(&vev) as usize;
+                tracing::info!(
+                    subview_count = content_view.subviews().count(),
+                    ?theme,
+                    "mounted behind-window NSVisualEffectView under Overlay WKWebView"
+                );
+                Some(ptr)
+            }
+        } else {
+            None
+        };
+
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.glass_theme = theme;
+            guard.overlay_vibrancy_ptr = overlay_vibrancy_ptr;
         }
         Ok(())
     }
@@ -699,10 +961,27 @@ mod tests {
     fn registers_toprail_hud_panel_subclass() {
         let cls = hud_panel_class();
         assert_eq!(cls.name().to_str().unwrap(), "ToprailHudPanel");
+        assert!(
+            cls.instance_method(sel!(constrainFrameRect:toScreen:))
+                .is_some(),
+            "ToprailHudPanel must override constrainFrameRect:toScreen:"
+        );
         // Verify NSPanel adds no instance bytes beyond NSWindow so `object_setClass` is memory-safe.
         assert!(
             NSPanel::class().instance_size() <= NSWindow::class().instance_size(),
             "NSPanel instance size must not exceed NSWindow instance size"
+        );
+    }
+
+    #[test]
+    fn maps_glass_theme_to_vibrant_materials() {
+        assert_eq!(
+            material_for_glass_theme(GlassTheme::Obsidian),
+            NSVisualEffectMaterial::HUDWindow
+        );
+        assert_eq!(
+            material_for_glass_theme(GlassTheme::Frosted),
+            NSVisualEffectMaterial::FullScreenUI
         );
     }
 

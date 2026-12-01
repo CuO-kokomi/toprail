@@ -58,9 +58,17 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  const isPreview = Boolean(onClosePreview);
+
   return (
-    <div className="flex w-full h-full items-center justify-center p-3">
-      <div className="flex flex-col w-full h-full max-w-[860px] max-h-[520px] rounded-[24px] toprail-glass overflow-hidden text-white">
+    <div
+      className={`flex w-full h-full items-center justify-center ${isPreview ? 'p-3' : 'p-0'}`}
+    >
+      <div
+        className={`relative flex flex-col w-full h-full rounded-[24px] toprail-glass overflow-hidden text-white ${
+          isPreview ? 'max-w-[860px] max-h-[520px]' : ''
+        }`}
+      >
         {/* Spotlight Header & Tab Switcher */}
         <header className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2 shrink-0">

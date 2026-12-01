@@ -8,7 +8,7 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
-use toprail_core::{NormalizedAgentEvent, PlacementMode, RawHookEvent, SessionState};
+use toprail_core::{GlassTheme, NormalizedAgentEvent, PlacementMode, RawHookEvent, SessionState};
 use toprail_platform::windowing::{HudEnvelope, NativeWindowHandle};
 use toprail_server::pending::PendingBroker;
 use toprail_server::{start_server_with_statusline, ServerConfig, StatuslineEvent};
@@ -49,45 +49,59 @@ pub fn open_or_toggle_overlay(
     Ok(())
 }
 
-/// Attaches `ToprailWindowManager` to the native `hud` window handle and relays OS hover events.
+/// Attaches `ToprailWindowManager` to the native `hud` & `overlay` window handles and relays OS hover events.
 pub fn configure_hud_window(app: &AppHandle, state: &AppState) {
-    let Some(win) = app.get_webview_window("hud") else {
-        return;
-    };
-
-    let placement = state
+    let (placement, glass_theme) = state
         .settings
         .lock()
-        .map(|s| s.placement)
-        .unwrap_or(PlacementMode::FlushTop);
+        .map(|s| (s.placement, s.glass_theme))
+        .unwrap_or((PlacementMode::FlushTop, GlassTheme::Obsidian));
 
-    let native_handle = extract_native_handle(&win);
-    if let Some(handle) = native_handle {
-        match state
-            .window_manager
-            .configure_hud_window(handle, HudEnvelope::default(), placement)
-        {
-            Ok(metrics) => {
-                tracing::info!(
-                    monitor = %metrics.id,
-                    notch = metrics.has_hardware_notch,
-                    capability = ?state.window_manager.capability(),
-                    "configured top-anchored Toprail HUD window"
-                );
+    let _ = state.window_manager.set_glass_theme(glass_theme);
+
+    if let Some(win) = app.get_webview_window("hud") {
+        let native_handle = extract_native_handle(&win);
+        if let Some(handle) = native_handle {
+            match state.window_manager.configure_hud_window(
+                handle,
+                HudEnvelope::default(),
+                placement,
+            ) {
+                Ok(metrics) => {
+                    tracing::info!(
+                        monitor = %metrics.id,
+                        notch = metrics.has_hardware_notch,
+                        capability = ?state.window_manager.capability(),
+                        ?placement,
+                        ?glass_theme,
+                        "configured top-anchored Toprail HUD window"
+                    );
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "HUD native window setup fell back to standard Tauri window");
+                }
             }
-            Err(err) => {
-                tracing::warn!(error = %err, "HUD native window setup fell back to standard Tauri window");
+
+            let app_for_hover = app.clone();
+            if let Err(err) = state
+                .window_manager
+                .start_hover_tracking(Arc::new(move |inside| {
+                    let _ = app_for_hover.emit(EVENT_HOVER_CHANGED, inside);
+                }))
+            {
+                tracing::warn!(error = %err, "unable to start native hover tracking");
             }
         }
+    }
 
-        let app_for_hover = app.clone();
-        if let Err(err) = state
-            .window_manager
-            .start_hover_tracking(Arc::new(move |inside| {
-                let _ = app_for_hover.emit(EVENT_HOVER_CHANGED, inside);
-            }))
-        {
-            tracing::warn!(error = %err, "unable to start native hover tracking");
+    if let Some(overlay_win) = app.get_webview_window("overlay") {
+        if let Some(handle) = extract_native_handle(&overlay_win) {
+            if let Err(err) = state
+                .window_manager
+                .configure_overlay_window(handle, glass_theme)
+            {
+                tracing::warn!(error = %err, "overlay native vibrancy setup failed");
+            }
         }
     }
 }
