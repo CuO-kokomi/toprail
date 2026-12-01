@@ -199,7 +199,12 @@
     "pool_gemini": "Пул Gemini",
     "pool_claude": "Пул Claude",
     "switch_pool": "Переключить пул квот",
-    "refresh_agent": "Обновить телеметрию {{agent}}"
+    "refresh_agent": "Обновить телеметрию {{agent}}",
+    "badge_subscription_short": "План %",
+    "badge_api_equiv_short": "API $",
+    "badge_reported_short": "Факт $",
+    "pool_gemini_short": "Gemini",
+    "pool_claude_short": "Claude"
   },
   "session_history": {
     "resume": "Продолжить",
@@ -215,7 +220,7 @@
     "dirty_files": "изм.: {{count}}",
     "clean_tree": "Чистое дерево",
     "synced_badge": "Авто",
-    "pinned_badge": "Закреплён",
+    "pinned_badge": "Фикс",
     "pin_repo": "Закрепить текущий репозиторий",
     "unpin_repo": "Следовать за CWD агента",
     "diff_summary": "+{{add}} / -{{del}}",
@@ -227,7 +232,7 @@
     "ram": "Память",
     "upload": "Отдача",
     "download": "Загрузка",
-    "ram_pair": "{{used}} / {{total}}"
+    "ram_pair": "{{used}}/{{total}}"
   },
   "port_monitor": {
     "empty": "Нет активных dev-портов",
@@ -249,9 +254,9 @@
     "state_paused": "На паузе"
   },
   "focus_timer": {
-    "mode_stopwatch": "Секундомер",
+    "mode_stopwatch": "Секунд",
     "mode_countdown": "Таймер",
-    "mode_pomodoro": "Помодоро",
+    "mode_pomodoro": "Помо",
     "phase_idle": "Готов",
     "phase_focus": "Фокус",
     "phase_short_break": "Перерыв",
@@ -327,7 +332,7 @@
       "system_monitor": "Монитор",
       "editor": "Редактор"
     },
-    "active_cwd": "CWD агента",
+    "active_cwd": "CWD",
     "edit_slots": "Настроить ярлыки",
     "add_slot": "Добавить слот",
     "slot_label_placeholder": "Название",

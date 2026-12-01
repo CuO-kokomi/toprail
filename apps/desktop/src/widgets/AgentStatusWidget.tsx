@@ -5,6 +5,7 @@ import {
   AgentBadge,
   AgentBrandIcon,
   getAgentAccentColor,
+  getAgentShortName,
 } from '@/components/AgentIcons';
 import {
   getContextPercentColor,
@@ -12,22 +13,13 @@ import {
   PromptCacheBar,
   StatusOrb,
 } from '@/components/StatusVisuals';
-import { WidgetCard } from '@/components/WidgetCard';
+import { WidgetCard, type WidgetChromeProps } from '@/components/WidgetCard';
 import { formatElapsedCompact } from '@/lib/format';
 import { PRIMARY_AGENT_IDS } from '@/lib/mockData';
 import { useHudStore } from '@/stores/hudStore';
 import type { AgentId, AgentSession, ApprovalRequest } from '@/types/protocol';
 
-export interface WidgetChromeProps {
-  draggable?: boolean;
-  isDragTarget?: boolean;
-  canRemove?: boolean;
-  onRemove?: () => void;
-  onDragStart?: () => void;
-  onDragOver?: (e: React.DragEvent) => void;
-  onDrop?: () => void;
-  onDragEnd?: () => void;
-}
+export type { WidgetChromeProps };
 
 export function AgentStatusWidget(chrome: WidgetChromeProps) {
   const { t, i18n } = useTranslation();
@@ -56,15 +48,15 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
     return res === key ? id : res;
   };
 
-  // Equal-status title: NEVER defaults to Claude — uses selected filter, fleet, or focused session.
+  // Equal-status concise title: uses selected filter, fleet, or focused session (never truncates).
   const baseTitle = selectedAgentFilter
-    ? agentLabel(selectedAgentFilter)
+    ? getAgentShortName(selectedAgentFilter)
     : filteredSessions.length >= 2
       ? new Set(filteredSessions.map((s) => s.agent_id)).size > 1
         ? t('agents.fleet')
-        : agentLabel(filteredSessions[0].agent_id)
+        : getAgentShortName(filteredSessions[0].agent_id)
       : filteredSessions[0]
-        ? agentLabel(filteredSessions[0].agent_id)
+        ? getAgentShortName(filteredSessions[0].agent_id)
         : t('widgets.agent_status');
 
   const ctxPercent = focusedSession?.context
@@ -74,7 +66,8 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
   const headerRight =
     ctxPercent !== null && !pendingApproval ? (
       <span
-        className="text-[10.5px] font-semibold tabular-nums"
+        data-no-truncate-check="true"
+        className="text-[10px] font-semibold tabular-nums whitespace-nowrap"
         style={{ color: getContextPercentColor(ctxPercent) }}
       >
         {t('agent_status.context_inline', { percent: ctxPercent })}
@@ -100,6 +93,18 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
     return session.last_summary ?? t(`state_hints.${session.state.kind}`);
   };
 
+  const compactRowStatus = (session: AgentSession, isHovered: boolean): string => {
+    if (isHovered) return t('agent_status.focus_short');
+    if (session.state.kind === 'running_tool' && session.active_tool) {
+      const tool =
+        session.active_tool.name.length > 8
+          ? session.active_tool.name.slice(0, 7)
+          : session.active_tool.name;
+      return `${tool} ${formatElapsedCompact(session.active_tool.started_at, nowMs)}`;
+    }
+    return t(`states.${session.state.kind}`);
+  };
+
   return (
     <WidgetCard
       title={pendingApproval ? t('approval.title') : baseTitle}
@@ -107,7 +112,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
         pendingApproval ? (
           <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
         ) : selectedAgentFilter ? (
-          <AgentBrandIcon agentId={selectedAgentFilter} size={13} />
+          <AgentBrandIcon agentId={selectedAgentFilter} size={12} />
         ) : undefined
       }
       headerRight={headerRight}
@@ -116,9 +121,9 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
       {pendingApproval ? (
         <div className="flex flex-col justify-between h-full gap-1.5 text-start">
           <div className="flex items-start gap-2 min-w-0">
-            <AgentBadge agentId={pendingApproval.agent_id} size={24} />
+            <AgentBadge agentId={pendingApproval.agent_id} size={22} />
             <div className="min-w-0 flex-1">
-              <div className="text-[12px] font-bold text-amber-300 truncate">
+              <div className="text-[11.5px] font-bold text-amber-300 truncate">
                 {fleet.pending_approvals.length > 1
                   ? t('approval.queued_suffix', {
                       tool: pendingApproval.tool_name,
@@ -126,22 +131,22 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                     })
                   : pendingApproval.tool_name}
               </div>
-              <p className="text-[10.5px] font-mono text-white/75 line-clamp-2 break-all leading-tight mt-0.5">
+              <p className="text-[10px] font-mono text-white/75 line-clamp-2 break-all leading-tight mt-0.5">
                 {pendingApproval.summary ?? t('approval.awaiting_detail')}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5 mt-auto">
+          <div className="flex flex-col gap-1 mt-auto">
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => void resolveApproval(pendingApproval.request_id, { decision: 'allow' })}
                 aria-label={t('approval.allow_aria', { tool: pendingApproval.tool_name })}
-                className="flex items-center justify-center gap-1 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11px] font-bold transition-colors"
+                className="flex items-center justify-center gap-1 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[10.5px] font-bold transition-colors"
               >
                 <span>{t('approval.allow')}</span>
-                <kbd className="text-[9px] px-1 rounded bg-black/15 font-mono">
+                <kbd className="text-[8.5px] px-1 rounded bg-black/15 font-mono">
                   {t('approval.shortcut_allow')}
                 </kbd>
               </button>
@@ -154,10 +159,10 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                   })
                 }
                 aria-label={t('approval.deny_aria', { tool: pendingApproval.tool_name })}
-                className="flex items-center justify-center gap-1 py-1 rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 text-[11px] font-bold transition-colors"
+                className="flex items-center justify-center gap-1 py-1 rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 text-[10.5px] font-bold transition-colors"
               >
                 <span>{t('approval.deny')}</span>
-                <kbd className="text-[9px] px-1 rounded bg-black/15 font-mono">
+                <kbd className="text-[8.5px] px-1 rounded bg-black/15 font-mono">
                   {t('approval.shortcut_deny')}
                 </kbd>
               </button>
@@ -172,10 +177,10 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                   })
                 }
                 aria-label={t('approval.always_allow_aria', { tool: pendingApproval.tool_name })}
-                className="flex items-center justify-center gap-1 py-1 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[10.5px] font-bold transition-colors"
+                className="flex items-center justify-center gap-1 py-1 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[10px] font-bold transition-colors"
               >
                 <span>{t('approval.always_allow')}</span>
-                <kbd className="text-[9px] px-1 rounded bg-black/15 font-mono">
+                <kbd className="text-[8.5px] px-1 rounded bg-black/15 font-mono">
                   {t('approval.shortcut_always')}
                 </kbd>
               </button>
@@ -183,42 +188,38 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col justify-between h-full gap-1.5 min-h-0">
-          <div className="flex-1 min-h-0 flex flex-col justify-start overflow-hidden">
+        <div className="flex flex-col justify-between h-full gap-1 min-h-0">
+          <div className="flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
             {filteredSessions.length >= 2 ? (
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-0.5 flex-1 min-h-0">
                 {filteredSessions.slice(0, 3).map((session) => {
                   const isHovered = hoveredId === session.id;
                   const stateColor = getSessionStateColor(session.state);
-                  const rowRight = isHovered
-                    ? t('agent_status.focus_short')
-                    : session.state.kind === 'running_tool' && session.active_tool
-                      ? `${session.active_tool.name} · ${formatElapsedCompact(session.active_tool.started_at, nowMs)}`
-                      : t(`states.${session.state.kind}`);
+                  const rowRight = compactRowStatus(session, isHovered);
+                  const tooltip =
+                    session.subagents.length > 0
+                      ? `${session.project_name ?? session.id} · ${t('agent_status.subagents_badge', { count: session.subagents.length })}`
+                      : (session.project_name ?? session.id);
                   return (
                     <button
                       key={session.id}
                       type="button"
+                      title={tooltip}
                       onClick={() => void focusSession(session.id)}
                       onMouseEnter={() => setHoveredId(session.id)}
                       onMouseLeave={() => setHoveredId(null)}
-                      className="flex items-center gap-1.5 px-1.5 py-1 rounded-lg hover:bg-white/10 transition-colors text-start w-full min-w-0"
+                      className="flex items-center gap-1 px-0.5 py-[3px] rounded-lg hover:bg-white/10 transition-colors text-start w-full min-w-0"
                     >
                       <span
                         className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: stateColor }}
                       />
-                      <AgentBrandIcon agentId={session.agent_id} size={12} />
-                      <span className="text-[11.5px] font-semibold text-white/92 truncate flex-1">
+                      <AgentBrandIcon agentId={session.agent_id} size={11} />
+                      <span className="text-[10.5px] font-semibold text-white/92 truncate flex-1 min-w-[44px]">
                         {session.project_name ?? session.id.slice(0, 8)}
                       </span>
-                      {session.subagents.length > 0 && (
-                        <span className="text-[9.5px] px-1 rounded bg-white/10 text-white/70 tabular-nums shrink-0">
-                          {t('hud.subagent_count', { count: session.subagents.length })}
-                        </span>
-                      )}
                       <span
-                        className="text-[10.5px] font-semibold tabular-nums truncate max-w-[78px] shrink-0"
+                        className="text-[9.5px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                         style={{ color: isHovered ? '#ffffff' : stateColor }}
                       >
                         {rowRight}
@@ -226,11 +227,6 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                     </button>
                   );
                 })}
-                {filteredSessions.length > 3 && (
-                  <span className="text-[10px] text-white/50 ps-1.5">
-                    {t('agent_status.more_sessions', { count: filteredSessions.length - 3 })}
-                  </span>
-                )}
                 {focusedSession?.prompt_cache && (
                   <div className="mt-auto pt-0.5 px-1">
                     <PromptCacheBar
@@ -251,31 +247,29 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                     onClick={() => void focusSession(session.id)}
                     onMouseEnter={() => setHoveredId(session.id)}
                     onMouseLeave={() => setHoveredId(null)}
-                    className="flex flex-col justify-between h-full w-full text-start rounded-xl p-1 -m-1 hover:bg-white/[0.06] transition-colors gap-1.5"
+                    className="flex flex-col justify-between h-full w-full text-start rounded-xl p-1 -m-1 hover:bg-white/[0.06] transition-colors gap-1"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="relative shrink-0">
                         <StatusOrb state={session.state} />
                         <AgentBadge
                           agentId={session.agent_id}
-                          size={15}
+                          size={14}
                           className="absolute -bottom-0.5 -end-0.5"
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[13.5px] font-bold text-white truncate">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-[13px] font-bold text-white truncate">
                             {stateTitle(session)}
                           </span>
                           {session.subagents.length > 0 && (
-                            <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full bg-white/12 text-white/80 shrink-0">
-                              {t('agent_status.subagents_badge', {
-                                count: session.subagents.length,
-                              })}
+                            <span className="text-[9px] font-semibold px-1 py-0.5 rounded-full bg-white/12 text-white/80 shrink-0 tabular-nums">
+                              +{session.subagents.length}
                             </span>
                           )}
                         </div>
-                        <p className="text-[10.5px] text-white/65 truncate tabular-nums">
+                        <p className="text-[10px] text-white/65 truncate tabular-nums">
                           {sessionDetailLine(session)}
                         </p>
                       </div>
@@ -290,13 +284,13 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                     )}
 
                     <div
-                      className="flex items-center gap-1 text-[10.5px] font-semibold truncate"
+                      className="flex items-center gap-1 text-[10px] font-semibold truncate"
                       style={{ color: hoveredId === session.id ? '#ffffff' : stateColor }}
                     >
                       <span className="truncate">
                         {hoveredId === session.id
                           ? t('agent_status.click_to_focus')
-                          : session.project_name ?? t(`state_hints.${session.state.kind}`)}
+                          : (session.project_name ?? t(`state_hints.${session.state.kind}`))}
                       </span>
                       {hoveredId === session.id && <ArrowUpRight className="w-3 h-3 shrink-0" />}
                     </div>
@@ -306,7 +300,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
             ) : (
               <div className="flex flex-col items-center justify-center flex-1 text-center gap-1 px-2">
                 <StatusOrb state={{ kind: 'idle' }} compact />
-                <p className="text-[11px] font-medium text-white/60">
+                <p className="text-[10.5px] font-medium text-white/60">
                   {selectedAgentFilter
                     ? t('agent_status.no_agent_sessions', {
                         agent: agentLabel(selectedAgentFilter),
@@ -318,19 +312,19 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
           </div>
 
           {/* Equal-status All + 5 Agent filter pills */}
-          <div className="grid grid-cols-6 gap-1 shrink-0 pt-1">
+          <div className="grid grid-cols-6 gap-1 shrink-0 pt-0.5">
             <button
               type="button"
               onClick={() => setSelectedAgentFilter(null)}
               aria-label={t('agent_status.filter_all_aria')}
               title={t('agents.all_agents')}
-              className={`h-[22px] rounded-full flex items-center justify-center transition-all border ${
+              className={`h-[20px] rounded-full flex items-center justify-center transition-all border ${
                 selectedAgentFilter === null
-                  ? 'bg-white/22 border-white/45 text-white'
+                  ? 'bg-white/22 border-white/40 text-white'
                   : 'bg-white/[0.06] border-transparent text-white/60 hover:bg-white/12'
               }`}
             >
-              <LayoutGrid className="w-3 h-3" />
+              <LayoutGrid className="w-2.5 h-2.5" />
             </button>
 
             {PRIMARY_AGENT_IDS.map((agentId) => {
@@ -344,16 +338,16 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                   onClick={() => setSelectedAgentFilter(agentId)}
                   aria-label={t('agent_status.filter_agent_aria', { agent: agentLabel(agentId) })}
                   title={agentLabel(agentId)}
-                  className="relative h-[22px] rounded-full flex items-center justify-center transition-all border"
+                  className="relative h-[20px] rounded-full flex items-center justify-center transition-all border"
                   style={{
                     backgroundColor: selected ? `${accent}36` : 'rgba(255,255,255,0.06)',
-                    borderColor: selected ? `${accent}95` : 'transparent',
+                    borderColor: selected ? `${accent}90` : 'transparent',
                   }}
                 >
-                  <AgentBrandIcon agentId={agentId} size={12} dimmed={!selected && !hasLive} />
+                  <AgentBrandIcon agentId={agentId} size={11} dimmed={!selected && !hasLive} />
                   {hasLive && (
                     <span
-                      className="absolute top-0.5 end-1 w-1.5 h-1.5 rounded-full"
+                      className="absolute top-0.5 end-0.5 w-1 h-1 rounded-full"
                       style={{ backgroundColor: selected ? '#ffffff' : accent }}
                     />
                   )}

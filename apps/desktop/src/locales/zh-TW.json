@@ -199,7 +199,12 @@
     "pool_gemini": "Gemini 配額池",
     "pool_claude": "Claude 配額池",
     "switch_pool": "切換配額池",
-    "refresh_agent": "重新整理 {{agent}} 遙測"
+    "refresh_agent": "重新整理 {{agent}} 遙測",
+    "badge_subscription_short": "訂閱 %",
+    "badge_api_equiv_short": "API $",
+    "badge_reported_short": "實報 $",
+    "pool_gemini_short": "Gemini",
+    "pool_claude_short": "Claude"
   },
   "session_history": {
     "resume": "恢復",
@@ -227,7 +232,7 @@
     "ram": "記憶體",
     "upload": "上傳",
     "download": "下載",
-    "ram_pair": "{{used}} / {{total}}"
+    "ram_pair": "{{used}}/{{total}}"
   },
   "port_monitor": {
     "empty": "無使用中的開發連接埠",
@@ -251,7 +256,7 @@
   "focus_timer": {
     "mode_stopwatch": "碼錶",
     "mode_countdown": "倒數",
-    "mode_pomodoro": "番茄鐘",
+    "mode_pomodoro": "番茄",
     "phase_idle": "就緒",
     "phase_focus": "專注",
     "phase_short_break": "短休",
@@ -327,7 +332,7 @@
       "system_monitor": "監視器",
       "editor": "編輯器"
     },
-    "active_cwd": "Agent 目錄",
+    "active_cwd": "工作區",
     "edit_slots": "編輯捷徑",
     "add_slot": "新增捷徑",
     "slot_label_placeholder": "捷徑名稱",

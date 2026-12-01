@@ -4,19 +4,19 @@
   color-scheme: dark;
 
   /* Core glass & surface tokens (CSS fallback for browser preview & Linux/Windows) */
-  --toprail-glass-bg: rgba(11, 14, 20, 0.84);
-  --toprail-glass-pill: rgba(8, 10, 14, 0.92);
+  --toprail-glass-bg: rgba(14, 16, 22, 0.84);
+  --toprail-glass-pill: rgba(5, 6, 9, 0.96);
   --toprail-glass-blur: 28px;
-  --toprail-card-bg: rgba(255, 255, 255, 0.095);
-  --toprail-card-bg-hover: rgba(255, 255, 255, 0.14);
+  --toprail-card-bg: rgba(255, 255, 255, 0.09);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.13);
   --toprail-tile-bg: rgba(255, 255, 255, 0.07);
-  --toprail-border: rgba(255, 255, 255, 0.14);
-  --toprail-border-strong: rgba(255, 255, 255, 0.24);
-  --toprail-rim-top: rgba(255, 255, 255, 0.3);
-  --toprail-rim-mid: rgba(255, 255, 255, 0.07);
+  --toprail-border: rgba(255, 255, 255, 0.09);
+  --toprail-border-strong: rgba(255, 255, 255, 0.16);
+  --toprail-rim-top: rgba(255, 255, 255, 0.14);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.05);
   --toprail-rim-bottom: rgba(255, 255, 255, 0.02);
-  --toprail-card-rim-top: rgba(255, 255, 255, 0.28);
-  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.06);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.1);
+  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
   --toprail-accent: #2dd4bf;
 
   /* Equal 5-agent semantic brand tokens */
@@ -35,47 +35,47 @@
 }
 
 [data-glass-theme="frosted"] {
-  --toprail-glass-bg: rgba(20, 24, 36, 0.68);
-  --toprail-glass-pill: rgba(12, 15, 22, 0.88);
+  --toprail-glass-bg: rgba(24, 28, 40, 0.68);
+  --toprail-glass-pill: rgba(5, 6, 9, 0.96);
   --toprail-glass-blur: 36px;
-  --toprail-card-bg: rgba(255, 255, 255, 0.145);
-  --toprail-card-bg-hover: rgba(255, 255, 255, 0.2);
-  --toprail-tile-bg: rgba(255, 255, 255, 0.1);
-  --toprail-border: rgba(255, 255, 255, 0.22);
-  --toprail-border-strong: rgba(255, 255, 255, 0.34);
-  --toprail-rim-top: rgba(255, 255, 255, 0.38);
-  --toprail-rim-mid: rgba(255, 255, 255, 0.09);
-  --toprail-rim-bottom: rgba(255, 255, 255, 0.03);
-  --toprail-card-rim-top: rgba(255, 255, 255, 0.34);
-  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.08);
+  --toprail-card-bg: rgba(255, 255, 255, 0.14);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.185);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.095);
+  --toprail-border: rgba(255, 255, 255, 0.12);
+  --toprail-border-strong: rgba(255, 255, 255, 0.2);
+  --toprail-rim-top: rgba(255, 255, 255, 0.16);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.06);
+  --toprail-rim-bottom: rgba(255, 255, 255, 0.02);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.13);
+  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.04);
 }
 
 /* Native macOS behind-window vibrancy (NSVisualEffectView HUDWindow / FullScreenUI):
  * Keep WebView tint ultra-sheer so the real desktop wallpaper & apps blur cleanly through. */
 [data-native-vibrancy="true"] {
-  --toprail-glass-bg: rgba(0, 0, 0, 0.22);
-  --toprail-glass-pill: rgba(6, 8, 12, 0.92);
-  --toprail-card-bg: rgba(255, 255, 255, 0.11);
-  --toprail-card-bg-hover: rgba(255, 255, 255, 0.16);
-  --toprail-tile-bg: rgba(255, 255, 255, 0.08);
-  --toprail-rim-top: rgba(255, 255, 255, 0.32);
-  --toprail-rim-mid: rgba(255, 255, 255, 0.06);
+  --toprail-glass-bg: rgba(0, 0, 0, 0.2);
+  --toprail-glass-pill: rgba(0, 0, 0, 0.96);
+  --toprail-card-bg: rgba(255, 255, 255, 0.095);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.135);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.075);
+  --toprail-rim-top: rgba(255, 255, 255, 0.14);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.05);
   --toprail-rim-bottom: rgba(255, 255, 255, 0.02);
-  --toprail-card-rim-top: rgba(255, 255, 255, 0.28);
-  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.06);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.1);
+  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
 }
 
 [data-native-vibrancy="true"][data-glass-theme="frosted"] {
   --toprail-glass-bg: rgba(0, 0, 0, 0.08);
-  --toprail-glass-pill: rgba(6, 8, 12, 0.9);
-  --toprail-card-bg: rgba(255, 255, 255, 0.16);
-  --toprail-card-bg-hover: rgba(255, 255, 255, 0.22);
-  --toprail-tile-bg: rgba(255, 255, 255, 0.11);
-  --toprail-rim-top: rgba(255, 255, 255, 0.38);
-  --toprail-rim-mid: rgba(255, 255, 255, 0.08);
-  --toprail-rim-bottom: rgba(255, 255, 255, 0.03);
-  --toprail-card-rim-top: rgba(255, 255, 255, 0.34);
-  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.08);
+  --toprail-glass-pill: rgba(0, 0, 0, 0.96);
+  --toprail-card-bg: rgba(255, 255, 255, 0.14);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.19);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.1);
+  --toprail-rim-top: rgba(255, 255, 255, 0.16);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.06);
+  --toprail-rim-bottom: rgba(255, 255, 255, 0.02);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.13);
+  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.04);
 }
 
 html,
@@ -98,15 +98,14 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* Signature Liquid Glass shell with luminous top-lit 1px specular rim */
+/* Signature Liquid Glass shell with ultra-subtle fading rim (zero top border when flush-to-top) */
 .toprail-glass {
   background: var(--toprail-glass-bg);
-  backdrop-filter: blur(var(--toprail-glass-blur)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--toprail-glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--toprail-glass-blur)) saturate(170%);
+  -webkit-backdrop-filter: blur(var(--toprail-glass-blur)) saturate(170%);
   box-shadow:
-    0 24px 56px -12px rgba(0, 0, 0, 0.56),
-    0 8px 20px -6px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
+    0 20px 44px -12px rgba(0, 0, 0, 0.48),
+    0 6px 16px -6px rgba(0, 0, 0, 0.32);
 }
 
 .toprail-glass::before {
@@ -118,7 +117,7 @@ body,
   background: linear-gradient(
     180deg,
     var(--toprail-rim-top) 0%,
-    var(--toprail-rim-mid) 52%,
+    var(--toprail-rim-mid) 48%,
     var(--toprail-rim-bottom) 100%
   );
   -webkit-mask:
@@ -133,74 +132,58 @@ body,
   z-index: 20;
 }
 
+/* Flush-to-top: ZERO border/rim along the top edge so it merges cleanly with the screen bezel */
+.toprail-glass[data-flush-top="true"]::before {
+  padding: 0 1px 1px 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.09) 40%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+}
+
 /* Under native macOS NSVisualEffectView, disable redundant CSS backdrop-filter so desktop blur shines cleanly */
 [data-native-vibrancy="true"] .toprail-glass {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
+/* Collapsed notch pill: pure deep black seamlessly merging with the MacBook notch */
 .toprail-pill-glass {
   background: var(--toprail-glass-pill);
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
   box-shadow:
-    0 12px 32px -6px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    0 10px 24px -6px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
-[data-native-vibrancy="true"] .toprail-pill-glass {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+.toprail-pill-glass[data-flush-top="true"] {
+  background: #030406;
+  box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.52);
 }
 
 .toprail-popover-glass {
-  background: rgba(14, 17, 24, 0.92);
+  background: rgba(14, 17, 24, 0.94);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   box-shadow:
     0 16px 36px -8px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11);
 }
 
-/* Floating modular widget card plate (translucent glass tile with top-lit specular border) */
+/* Floating modular widget card plate (soft translucent glass tile with ultra-subtle hair-thin border) */
 .toprail-card {
   background: var(--toprail-card-bg);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
-}
-
-.toprail-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    180deg,
-    var(--toprail-card-rim-top) 0%,
-    var(--toprail-card-rim-bottom) 100%
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 10;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .toprail-card:hover {
   background: var(--toprail-card-bg-hover);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
 }
 
 .toprail-tile {
   background: var(--toprail-tile-bg);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 /* Completion emerald breathing glow */

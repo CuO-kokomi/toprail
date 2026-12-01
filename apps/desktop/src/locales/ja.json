@@ -199,7 +199,12 @@
     "pool_gemini": "Gemini 枠",
     "pool_claude": "Claude 枠",
     "switch_pool": "クォータ枠を切替",
-    "refresh_agent": "{{agent}} の統計を更新"
+    "refresh_agent": "{{agent}} の統計を更新",
+    "badge_subscription_short": "定額 %",
+    "badge_api_equiv_short": "API $",
+    "badge_reported_short": "実測 $",
+    "pool_gemini_short": "Gemini",
+    "pool_claude_short": "Claude"
   },
   "session_history": {
     "resume": "再開",
@@ -214,8 +219,8 @@
     "detached_head": "Detached HEAD",
     "dirty_files": "{{count}} 件変更",
     "clean_tree": "変更なし",
-    "synced_badge": "自動追従",
-    "pinned_badge": "固定中",
+    "synced_badge": "追従",
+    "pinned_badge": "固定",
     "pin_repo": "現在のリポジトリを固定",
     "unpin_repo": "エージェントの CWD に追従",
     "diff_summary": "+{{add}} / -{{del}}",
@@ -227,7 +232,7 @@
     "ram": "メモリ",
     "upload": "送信",
     "download": "受信",
-    "ram_pair": "{{used}} / {{total}}"
+    "ram_pair": "{{used}}/{{total}}"
   },
   "port_monitor": {
     "empty": "開発ポートなし",
@@ -250,8 +255,8 @@
   },
   "focus_timer": {
     "mode_stopwatch": "計測",
-    "mode_countdown": "タイマー",
-    "mode_pomodoro": "ポモドーロ",
+    "mode_countdown": "タイマ",
+    "mode_pomodoro": "ポモ",
     "phase_idle": "待機",
     "phase_focus": "集中",
     "phase_short_break": "小休憩",
@@ -327,7 +332,7 @@
       "system_monitor": "モニター",
       "editor": "エディタ"
     },
-    "active_cwd": "作業 CWD",
+    "active_cwd": "作業先",
     "edit_slots": "ショートカット編集",
     "add_slot": "スロット追加",
     "slot_label_placeholder": "ラベル名",

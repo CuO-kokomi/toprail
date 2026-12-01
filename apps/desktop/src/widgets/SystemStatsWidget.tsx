@@ -1,7 +1,11 @@
 import { ArrowDown, ArrowUp, Cpu, MemoryStick } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { WidgetCard } from '@/components/WidgetCard';
-import { formatBytes, formatBytesPerSec, formatPercent } from '@/lib/format';
+import {
+  formatBytesCompact,
+  formatBytesPerSecCompact,
+  formatPercent,
+} from '@/lib/format';
 import { useHudStore } from '@/stores/hudStore';
 import type { WidgetChromeProps } from '@/widgets/AgentStatusWidget';
 
@@ -12,16 +16,12 @@ export function SystemStatsWidget(chrome: WidgetChromeProps) {
   const cpu = systemStats ? formatPercent(systemStats.cpu_percent, i18n.language) : '—';
   const ram = systemStats
     ? t('system_stats.ram_pair', {
-        used: formatBytes(systemStats.memory_used_bytes, i18n.language),
-        total: formatBytes(systemStats.memory_total_bytes, i18n.language),
+        used: formatBytesCompact(systemStats.memory_used_bytes),
+        total: formatBytesCompact(systemStats.memory_total_bytes),
       })
     : '—';
-  const tx = systemStats
-    ? formatBytesPerSec(systemStats.net_tx_bytes_per_sec, i18n.language)
-    : '—';
-  const rx = systemStats
-    ? formatBytesPerSec(systemStats.net_rx_bytes_per_sec, i18n.language)
-    : '—';
+  const tx = systemStats ? formatBytesPerSecCompact(systemStats.net_tx_bytes_per_sec) : '—';
+  const rx = systemStats ? formatBytesPerSecCompact(systemStats.net_rx_bytes_per_sec) : '—';
 
   const tiles = [
     {
@@ -51,22 +51,18 @@ export function SystemStatsWidget(chrome: WidgetChromeProps) {
   ];
 
   return (
-    <WidgetCard
-      title={t('widgets.system_stats')}
-      icon={<Cpu className="w-3.5 h-3.5 text-sky-400" />}
-      {...chrome}
-    >
+    <WidgetCard title={t('widgets.system_stats')} {...chrome}>
       <div className="grid grid-cols-2 grid-rows-2 gap-1.5 flex-1 min-h-0">
         {tiles.map((tile) => (
           <div
             key={tile.key}
-            className="flex flex-col items-center justify-center gap-0.5 rounded-xl toprail-tile px-1.5 py-1 text-center min-w-0"
+            className="flex flex-col items-center justify-center gap-0.5 rounded-xl toprail-tile px-1 py-1 text-center min-w-0"
           >
             {tile.icon}
-            <span className="text-[9.5px] font-medium text-white/55 truncate max-w-full">
+            <span className="text-[9.5px] font-medium text-white/55 whitespace-nowrap">
               {tile.label}
             </span>
-            <span className="text-[11px] font-bold tabular-nums text-white truncate max-w-full">
+            <span className="text-[10.5px] font-bold tabular-nums text-white whitespace-nowrap">
               {tile.value}
             </span>
           </div>

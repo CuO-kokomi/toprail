@@ -199,7 +199,12 @@
     "pool_gemini": "Gemini 配额池",
     "pool_claude": "Claude 配额池",
     "switch_pool": "切换配额池",
-    "refresh_agent": "刷新 {{agent}} 遥测"
+    "refresh_agent": "刷新 {{agent}} 遥测",
+    "badge_subscription_short": "订阅 %",
+    "badge_api_equiv_short": "API $",
+    "badge_reported_short": "实报 $",
+    "pool_gemini_short": "Gemini",
+    "pool_claude_short": "Claude"
   },
   "session_history": {
     "resume": "恢复",
@@ -227,7 +232,7 @@
     "ram": "内存",
     "upload": "上传",
     "download": "下载",
-    "ram_pair": "{{used}} / {{total}}"
+    "ram_pair": "{{used}}/{{total}}"
   },
   "port_monitor": {
     "empty": "暂无活跃开发端口",
@@ -250,8 +255,8 @@
   },
   "focus_timer": {
     "mode_stopwatch": "秒表",
-    "mode_countdown": "倒计时",
-    "mode_pomodoro": "番茄钟",
+    "mode_countdown": "倒计",
+    "mode_pomodoro": "番茄",
     "phase_idle": "就绪",
     "phase_focus": "专注",
     "phase_short_break": "短休",
@@ -327,7 +332,7 @@
       "system_monitor": "监视器",
       "editor": "编辑器"
     },
-    "active_cwd": "Agent 目录",
+    "active_cwd": "工作区",
     "edit_slots": "编辑快捷方式",
     "add_slot": "添加快捷项",
     "slot_label_placeholder": "快捷名称",

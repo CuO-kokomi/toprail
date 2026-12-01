@@ -199,7 +199,12 @@
     "pool_gemini": "Gemini 풀",
     "pool_claude": "Claude 풀",
     "switch_pool": "할당량 풀 전환",
-    "refresh_agent": "{{agent}} 텔레메트리 새로고침"
+    "refresh_agent": "{{agent}} 텔레메트리 새로고침",
+    "badge_subscription_short": "구독 %",
+    "badge_api_equiv_short": "API $",
+    "badge_reported_short": "실제 $",
+    "pool_gemini_short": "Gemini",
+    "pool_claude_short": "Claude"
   },
   "session_history": {
     "resume": "재개",
@@ -214,8 +219,8 @@
     "detached_head": "분리된 HEAD",
     "dirty_files": "{{count}}개 변경",
     "clean_tree": "작업 트리 깨끗함",
-    "synced_badge": "자동 동기화",
-    "pinned_badge": "고정됨",
+    "synced_badge": "동기화",
+    "pinned_badge": "고정",
     "pin_repo": "현재 저장소 고정",
     "unpin_repo": "활성 에이전트 CWD 추적",
     "diff_summary": "+{{add}} / -{{del}}",
@@ -227,7 +232,7 @@
     "ram": "메모리",
     "upload": "업로드",
     "download": "다운로드",
-    "ram_pair": "{{used}} / {{total}}"
+    "ram_pair": "{{used}}/{{total}}"
   },
   "port_monitor": {
     "empty": "활성 개발 포트 없음",
@@ -249,9 +254,9 @@
     "state_paused": "일시 중지"
   },
   "focus_timer": {
-    "mode_stopwatch": "스톱워치",
+    "mode_stopwatch": "스톱",
     "mode_countdown": "타이머",
-    "mode_pomodoro": "포모도로",
+    "mode_pomodoro": "뽀모",
     "phase_idle": "준비",
     "phase_focus": "집중",
     "phase_short_break": "짧은 휴식",
@@ -327,7 +332,7 @@
       "system_monitor": "모니터",
       "editor": "에디터"
     },
-    "active_cwd": "작업 CWD",
+    "active_cwd": "작업실",
     "edit_slots": "단축 항목 편집",
     "add_slot": "슬롯 추가",
     "slot_label_placeholder": "항목 이름",

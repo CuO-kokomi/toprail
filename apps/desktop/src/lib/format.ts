@@ -155,6 +155,38 @@ export function formatBytes(bytes: number, locale: string): string {
   }
 }
 
+/**
+ * Compact HUD byte formatter matching the original notch density (`13.4G`, `32G`, `512M`, `34K`)
+ * so 2x2 system tiles never clip with `...` in narrow cards.
+ */
+export function formatBytesCompact(bytes: number): string {
+  const safe = Math.max(0, bytes);
+  const fmt = (val: number, suffix: string) => {
+    const rounded = val >= 100 || Math.abs(val - Math.round(val)) < 0.05 ? Math.round(val).toString() : val.toFixed(1);
+    return `${rounded}${suffix}`;
+  };
+  if (safe >= 1024 ** 4) return fmt(safe / 1024 ** 4, 'T');
+  if (safe >= 1024 ** 3) return fmt(safe / 1024 ** 3, 'G');
+  if (safe >= 1024 ** 2) return fmt(safe / 1024 ** 2, 'M');
+  if (safe >= 1024) return fmt(safe / 1024, 'K');
+  return `${Math.round(safe)}B`;
+}
+
+/**
+ * Compact network throughput formatter (`5K/s`, `148K/s`, `1.4M/s`) that stays crisp in 2x2 HUD tiles.
+ */
+export function formatBytesPerSecCompact(bytesPerSec: number): string {
+  const safe = Math.max(0, bytesPerSec);
+  const fmt = (val: number, suffix: string) => {
+    const rounded = val >= 10 || Math.abs(val - Math.round(val)) < 0.05 ? Math.round(val).toString() : val.toFixed(1);
+    return `${rounded}${suffix}/s`;
+  };
+  if (safe >= 1024 ** 3) return fmt(safe / 1024 ** 3, 'G');
+  if (safe >= 1024 ** 2) return fmt(safe / 1024 ** 2, 'M');
+  if (safe >= 1024) return fmt(safe / 1024, 'K');
+  return `${Math.round(safe)}B/s`;
+}
+
 export function formatBytesPerSec(bytesPerSec: number, locale: string): string {
   const safe = Math.max(0, bytesPerSec);
   const unit =

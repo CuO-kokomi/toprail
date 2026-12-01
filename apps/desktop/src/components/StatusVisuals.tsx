@@ -163,12 +163,12 @@ export function QuotaRing({
             className="transition-[stroke-dashoffset,stroke] duration-500 ease-out"
           />
         </svg>
-        <span className="absolute text-[12px] font-bold tabular-nums text-white">
+        <span className="absolute text-[11px] font-bold tabular-nums text-white">
           {remainingPercent === null ? '—' : `${Math.round(clamped)}%`}
         </span>
       </div>
-      <span className="text-[10.5px] font-semibold text-white/88 truncate max-w-full">{label}</span>
-      <span className="text-[9.5px] font-medium text-white/55 tabular-nums truncate max-w-full">
+      <span className="text-[10px] font-semibold text-white/88 whitespace-nowrap">{label}</span>
+      <span className="text-[9px] font-medium text-white/55 tabular-nums whitespace-nowrap">
         {sublabel}
       </span>
     </div>

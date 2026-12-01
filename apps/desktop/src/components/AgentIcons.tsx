@@ -19,6 +19,23 @@ export function getAgentAccentColor(agentId: AgentId): string {
   return AGENT_ACCENT_HEX[agentId] ?? '#2dd4bf';
 }
 
+export const AGENT_SHORT_NAMES: Record<string, string> = {
+  claude_code: 'Claude',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  gemini_cli: 'Gemini',
+  antigravity: 'AGY',
+  cursor: 'Cursor',
+  copilot_cli: 'Copilot',
+  cline: 'Cline',
+  roo_code: 'Roo',
+  aider: 'Aider',
+};
+
+export function getAgentShortName(agentId: AgentId): string {
+  return AGENT_SHORT_NAMES[agentId] ?? agentId;
+}
+
 export function useAgentDisplayName(agentId: AgentId): string {
   const { t } = useTranslation();
   const key = `agents.${agentId}`;

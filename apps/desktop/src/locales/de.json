@@ -199,7 +199,12 @@
     "pool_gemini": "Gemini-Pool",
     "pool_claude": "Claude-Pool",
     "switch_pool": "Pool wechseln",
-    "refresh_agent": "{{agent}}-Telemetrie aktualisieren"
+    "refresh_agent": "{{agent}}-Telemetrie aktualisieren",
+    "badge_subscription_short": "Abo %",
+    "badge_api_equiv_short": "API $",
+    "badge_reported_short": "Real $",
+    "pool_gemini_short": "Gemini",
+    "pool_claude_short": "Claude"
   },
   "session_history": {
     "resume": "Fortsetzen",
@@ -214,8 +219,8 @@
     "detached_head": "Detached HEAD",
     "dirty_files": "{{count}} geändert",
     "clean_tree": "Sauberes Verzeichnis",
-    "synced_badge": "Auto-Sync",
-    "pinned_badge": "Angeheftet",
+    "synced_badge": "Sync",
+    "pinned_badge": "Fix",
     "pin_repo": "Aktuelles Repo anheften",
     "unpin_repo": "Aktivem Agent-CWD folgen",
     "diff_summary": "+{{add}} / -{{del}}",
@@ -227,7 +232,7 @@
     "ram": "RAM",
     "upload": "Upload",
     "download": "Download",
-    "ram_pair": "{{used}} / {{total}}"
+    "ram_pair": "{{used}}/{{total}}"
   },
   "port_monitor": {
     "empty": "Keine aktiven Dev-Ports",
@@ -249,9 +254,9 @@
     "state_paused": "Pausiert"
   },
   "focus_timer": {
-    "mode_stopwatch": "Stoppuhr",
+    "mode_stopwatch": "Uhr",
     "mode_countdown": "Timer",
-    "mode_pomodoro": "Pomodoro",
+    "mode_pomodoro": "Pomo",
     "phase_idle": "Bereit",
     "phase_focus": "Fokus",
     "phase_short_break": "Kurze Pause",
@@ -327,7 +332,7 @@
       "system_monitor": "Monitor",
       "editor": "Editor"
     },
-    "active_cwd": "Agent-CWD",
+    "active_cwd": "CWD",
     "edit_slots": "Verknüpfungen bearbeiten",
     "add_slot": "Eintrag hinzufügen",
     "slot_label_placeholder": "Name",

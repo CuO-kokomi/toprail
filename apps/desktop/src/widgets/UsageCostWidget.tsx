@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { ArrowUpRight, DollarSign, Gauge, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { AgentBrandIcon, getAgentAccentColor } from '@/components/AgentIcons';
+import {
+  AgentBrandIcon,
+  getAgentAccentColor,
+  getAgentShortName,
+} from '@/components/AgentIcons';
 import { getContextPercentColor, QuotaRing } from '@/components/StatusVisuals';
 import { WidgetCard } from '@/components/WidgetCard';
 import { formatCurrencyUsd, formatRelativeTime } from '@/lib/format';
@@ -28,11 +32,12 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
 
   const snapshot = costSummary?.by_agent[selectedUsageAgent] ?? null;
   const accent = getAgentAccentColor(selectedUsageAgent);
-  const agentName = (id: AgentId) => {
+  const fullAgentName = (id: AgentId) => {
     const key = `agents.${id}`;
     const res = t(key);
     return res === key ? id : res;
   };
+  const shortAgentName = getAgentShortName(selectedUsageAgent);
 
   const formatWindowLabel = (w: QuotaWindow): string => {
     switch (w.kind.kind) {
@@ -61,23 +66,26 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
     return formatRelativeTime(resetsAt, i18n.language, nowMs);
   };
 
-  const costBasisBadge = (basis: CostBasis): { label: string; cls: string } => {
+  const costBasisBadge = (basis: CostBasis): { label: string; full: string; cls: string } => {
     switch (basis) {
       case 'subscription_quota':
         return {
-          label: t('usage_cost.badge_subscription'),
-          cls: 'bg-sky-400/18 text-sky-300 border-sky-400/35',
+          label: t('usage_cost.badge_subscription_short'),
+          full: t('usage_cost.badge_subscription'),
+          cls: 'bg-sky-400/18 text-sky-300 border-sky-400/30',
         };
       case 'reported_by_agent':
         return {
-          label: t('usage_cost.badge_reported'),
-          cls: 'bg-emerald-400/18 text-emerald-300 border-emerald-400/35',
+          label: t('usage_cost.badge_reported_short'),
+          full: t('usage_cost.badge_reported'),
+          cls: 'bg-emerald-400/18 text-emerald-300 border-emerald-400/30',
         };
       case 'api_equivalent':
       default:
         return {
-          label: t('usage_cost.badge_api_equiv'),
-          cls: 'bg-amber-400/18 text-amber-300 border-amber-400/35',
+          label: t('usage_cost.badge_api_equiv_short'),
+          full: t('usage_cost.badge_api_equiv'),
+          cls: 'bg-amber-400/18 text-amber-300 border-amber-400/30',
         };
     }
   };
@@ -109,29 +117,23 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
 
   return (
     <WidgetCard
-      title={
-        viewMode === 'cost'
-          ? t('widgets.usage_cost')
-          : snapshot?.plan_tier
-            ? `${agentName(selectedUsageAgent)} · ${snapshot.plan_tier}`
-            : agentName(selectedUsageAgent)
-      }
-      icon={<AgentBrandIcon agentId={selectedUsageAgent} size={13} />}
+      title={viewMode === 'cost' ? t('usage_cost.mode_cost') : shortAgentName}
+      icon={<AgentBrandIcon agentId={selectedUsageAgent} size={12} />}
       headerRight={
         <button
           type="button"
           onClick={() => setViewMode((m) => (m === 'quota' ? 'cost' : 'quota'))}
           title={viewMode === 'quota' ? t('usage_cost.switch_to_cost') : t('usage_cost.switch_to_quota')}
-          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-white/10 hover:bg-white/18 text-white/85 transition-colors"
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-white/10 hover:bg-white/18 text-white/85 transition-colors whitespace-nowrap"
         >
           {viewMode === 'quota' ? (
             <>
-              <DollarSign className="w-2.5 h-2.5 text-emerald-300" />
+              <DollarSign className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
               <span>{t('usage_cost.mode_cost')}</span>
             </>
           ) : (
             <>
-              <Gauge className="w-2.5 h-2.5 text-sky-300" />
+              <Gauge className="w-2.5 h-2.5 text-sky-300 shrink-0" />
               <span>{t('usage_cost.mode_quota')}</span>
             </>
           )}
@@ -139,11 +141,11 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
       }
       {...chrome}
     >
-      <div className="flex flex-col justify-between h-full gap-1.5 min-h-0">
+      <div className="flex flex-col justify-between h-full gap-1 min-h-0">
         {viewMode === 'quota' ? (
           <div className="flex flex-col justify-between flex-1 min-h-0">
             {visibleWindows.length > 0 ? (
-              <div className="flex items-center justify-around gap-1.5 pt-0.5">
+              <div className="flex items-center justify-around gap-1">
                 {visibleWindows.map((w) => {
                   const remaining = Math.max(0, Math.min(100, 100 - w.used_percent));
                   const label = formatWindowLabel(w);
@@ -159,7 +161,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                         remaining: Math.round(remaining),
                         used: Math.round(w.used_percent),
                       })}
-                      size={44}
+                      size={40}
                     />
                   );
                 })}
@@ -177,14 +179,17 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-1 text-[10px] pt-0.5">
+            <div className="flex items-center justify-between gap-1 text-[9.5px]">
               <div className="flex items-center gap-1 min-w-0">
-                <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border truncate ${basis.cls}`}>
+                <span
+                  title={basis.full}
+                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border whitespace-nowrap shrink-0 ${basis.cls}`}
+                >
                   {basis.label}
                 </span>
                 {ctxPct !== null && (
                   <span
-                    className="text-[10px] font-semibold tabular-nums shrink-0"
+                    className="text-[9.5px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                     style={{ color: getContextPercentColor(ctxPct) }}
                   >
                     {t('agent_status.context_inline', { percent: ctxPct })}
@@ -198,66 +203,70 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                     type="button"
                     onClick={() => setAgyPool((p) => (p === 'gemini' ? 'claude' : 'gemini'))}
                     title={t('usage_cost.switch_pool')}
-                    className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/12 hover:bg-white/20 text-white/90"
+                    className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/12 hover:bg-white/20 text-white/90 whitespace-nowrap"
                   >
-                    {agyPool === 'gemini' ? t('usage_cost.pool_gemini') : t('usage_cost.pool_claude')}
+                    {agyPool === 'gemini'
+                      ? t('usage_cost.pool_gemini_short')
+                      : t('usage_cost.pool_claude_short')}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => void handleRefresh()}
-                  aria-label={t('usage_cost.refresh_agent', { agent: agentName(selectedUsageAgent) })}
+                  aria-label={t('usage_cost.refresh_agent', { agent: fullAgentName(selectedUsageAgent) })}
                   className="p-0.5 rounded text-white/60 hover:text-white transition-colors"
                 >
-                  <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-2.5 h-2.5 ${refreshing ? 'animate-spin' : ''}`} />
                 </button>
               </div>
             </div>
           </div>
         ) : (
           <div className="flex flex-col justify-between flex-1 min-h-0 text-start">
-            <div className="grid grid-cols-3 gap-1.5">
-              <div className="rounded-xl toprail-tile px-2 py-1.5">
-                <div className="text-[9.5px] text-white/55">{t('usage_cost.today_label')}</div>
-                <div className="text-[12.5px] font-bold tabular-nums text-emerald-300 truncate">
+            <div className="grid grid-cols-3 gap-1">
+              <div className="rounded-lg toprail-tile px-1.5 py-1 text-center">
+                <div className="text-[9px] text-white/55">{t('usage_cost.today_label')}</div>
+                <div className="text-[10.5px] font-bold tabular-nums text-emerald-300 whitespace-nowrap">
                   {formatCurrencyUsd(costSummary?.today_usd ?? 0, i18n.language)}
                 </div>
               </div>
-              <div className="rounded-xl toprail-tile px-2 py-1.5">
-                <div className="text-[9.5px] text-white/55">{t('usage_cost.last_7d_label')}</div>
-                <div className="text-[12.5px] font-bold tabular-nums text-white truncate">
+              <div className="rounded-lg toprail-tile px-1.5 py-1 text-center">
+                <div className="text-[9px] text-white/55">{t('usage_cost.last_7d_label')}</div>
+                <div className="text-[10.5px] font-bold tabular-nums text-white whitespace-nowrap">
                   {formatCurrencyUsd(costSummary?.last_7d_usd ?? 0, i18n.language)}
                 </div>
               </div>
-              <div className="rounded-xl toprail-tile px-2 py-1.5">
-                <div className="text-[9.5px] text-white/55">{t('usage_cost.last_30d_label')}</div>
-                <div className="text-[12.5px] font-bold tabular-nums text-white/85 truncate">
+              <div className="rounded-lg toprail-tile px-1.5 py-1 text-center">
+                <div className="text-[9px] text-white/55">{t('usage_cost.last_30d_label')}</div>
+                <div className="text-[10.5px] font-bold tabular-nums text-white/85 whitespace-nowrap">
                   {formatCurrencyUsd(costSummary?.last_30d_usd ?? 0, i18n.language)}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-1 text-[10.5px]">
-              <span className="text-white/60 tabular-nums">
-                {t('usage_cost.burn_rate_label')}:{' '}
+            <div className="flex items-center justify-between gap-1 text-[10px]">
+              <span className="text-white/65 tabular-nums whitespace-nowrap">
                 <strong className="text-amber-300 font-semibold">
                   {t('usage_cost.burn_rate', {
                     rate: formatCurrencyUsd(costSummary?.hourly_burn_rate_usd ?? 0, i18n.language),
                   })}
                 </strong>
               </span>
-              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-amber-400/18 text-amber-300 border-amber-400/35 shrink-0">
-                {t('usage_cost.badge_api_equiv')}
+              <span
+                title={t('usage_cost.badge_api_equiv')}
+                className="px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-amber-400/18 text-amber-300 border-amber-400/30 shrink-0 whitespace-nowrap"
+              >
+                {t('usage_cost.badge_api_equiv_short')}
               </span>
             </div>
 
             <button
               type="button"
               onClick={() => void openFeatureView('cost')}
-              className="flex items-center justify-center gap-1 py-1 rounded-xl bg-white/10 hover:bg-white/16 text-[10.5px] font-semibold text-white/90 transition-colors"
+              className="flex items-center justify-center gap-1 py-1 rounded-lg bg-white/10 hover:bg-white/16 text-[10px] font-semibold text-white/90 transition-colors"
             >
               <span>{t('usage_cost.open_dashboard')}</span>
-              <ArrowUpRight className="w-3 h-3" />
+              <ArrowUpRight className="w-2.5 h-2.5 shrink-0" />
             </button>
           </div>
         )}
@@ -273,18 +282,18 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                 key={agentId}
                 type="button"
                 onClick={() => setSelectedUsageAgent(agentId)}
-                aria-label={agentName(agentId)}
-                title={agentName(agentId)}
-                className="relative h-[22px] rounded-full flex items-center justify-center transition-all border"
+                aria-label={fullAgentName(agentId)}
+                title={fullAgentName(agentId)}
+                className="relative h-[20px] rounded-full flex items-center justify-center transition-all border"
                 style={{
                   backgroundColor: selected ? `${tint}36` : 'rgba(255,255,255,0.06)',
-                  borderColor: selected ? `${tint}95` : 'transparent',
+                  borderColor: selected ? `${tint}90` : 'transparent',
                 }}
               >
-                <AgentBrandIcon agentId={agentId} size={12} dimmed={!selected && !hasData} />
+                <AgentBrandIcon agentId={agentId} size={11} dimmed={!selected && !hasData} />
                 {hasData && (
                   <span
-                    className="absolute top-0.5 end-1 w-1.5 h-1.5 rounded-full"
+                    className="absolute top-0.5 end-1 w-1 h-1 rounded-full"
                     style={{ backgroundColor: selected ? '#ffffff' : tint }}
                   />
                 )}

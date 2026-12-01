@@ -167,6 +167,7 @@ interface HudStoreState {
 
 let completionTimer: ReturnType<typeof setTimeout> | null = null;
 let peekTimer: ReturnType<typeof setTimeout> | null = null;
+let settingsMutationSeq = 0;
 
 export const useHudStore = create<HudStoreState>((set, get) => ({
   hydrated: false,
@@ -379,6 +380,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   },
 
   updateSettings: async (patch) => {
+    const seq = ++settingsMutationSeq;
     const next: AppSettings = { ...get().settings, ...patch };
     set({ settings: next });
     if (patch.locale) {
@@ -387,7 +389,10 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     const saved = await tauriBridge.updateAppSettings(next);
     const clipboard =
       patch.clipboard_opt_in !== undefined ? await tauriBridge.getClipboardState() : get().clipboard;
-    set({ settings: saved, clipboard });
+    // Ignore stale in-flight IPC replies if a newer optimistic mutation (e.g. live drag swap) occurred.
+    if (seq === settingsMutationSeq) {
+      set({ settings: saved, clipboard });
+    }
   },
 
   applySettingsUpdate: async (next) => {

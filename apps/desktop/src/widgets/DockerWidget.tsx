@@ -14,12 +14,14 @@ export function DockerWidget(chrome: WidgetChromeProps) {
   return (
     <WidgetCard
       title={docker?.runtime_kind ? docker.runtime_kind : t('widgets.docker')}
-      icon={<Box className="w-3.5 h-3.5 text-sky-400" />}
       headerRight={
         <div className="flex items-center gap-1">
           {docker?.daemon_available && totalCount > 0 && (
-            <span className="text-[10px] text-white/55 tabular-nums">
-              {t('docker.running_count', { running: runningCount, total: totalCount })}
+            <span
+              title={t('docker.running_count', { running: runningCount, total: totalCount })}
+              className="px-1.5 py-0.5 rounded-full bg-white/[0.08] text-[9.5px] font-semibold text-white/75 tabular-nums whitespace-nowrap"
+            >
+              {runningCount}/{totalCount}
             </span>
           )}
           <button
@@ -54,7 +56,7 @@ export function DockerWidget(chrome: WidgetChromeProps) {
           {docker.containers.map((c) => (
             <div
               key={c.id}
-              className="flex items-center justify-between gap-1.5 rounded-lg toprail-tile px-2 py-1 text-start"
+              className="flex items-center justify-between gap-1 rounded-lg toprail-tile px-2 py-1 text-start"
             >
               <div className="flex items-center gap-1.5 min-w-0 flex-1">
                 <span
@@ -63,10 +65,10 @@ export function DockerWidget(chrome: WidgetChromeProps) {
                   }`}
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold text-white/90 truncate leading-tight">
+                  <div className="text-[10.5px] font-semibold text-white/90 truncate leading-tight">
                     {c.name}
                   </div>
-                  <div className="text-[9.5px] text-white/45 truncate font-mono leading-tight">
+                  <div className="text-[9px] text-white/45 truncate font-mono leading-tight">
                     {c.ports.length > 0 ? `:${c.ports.join(', :')}` : c.image}
                   </div>
                 </div>
@@ -80,18 +82,18 @@ export function DockerWidget(chrome: WidgetChromeProps) {
                       onClick={() => void controlDocker(c.id, 'restart')}
                       aria-label={t('docker.restart', { name: c.name })}
                       title={t('docker.restart', { name: c.name })}
-                      className="p-1 rounded hover:bg-white/14 text-white/65 hover:text-sky-300 transition-colors"
+                      className="p-0.5 rounded hover:bg-white/14 text-white/65 hover:text-sky-300 transition-colors"
                     >
-                      <RotateCw className="w-3 h-3" />
+                      <RotateCw className="w-2.5 h-2.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => void controlDocker(c.id, 'stop')}
                       aria-label={t('docker.stop', { name: c.name })}
                       title={t('docker.stop', { name: c.name })}
-                      className="p-1 rounded hover:bg-white/14 text-white/65 hover:text-rose-400 transition-colors"
+                      className="p-0.5 rounded hover:bg-white/14 text-white/65 hover:text-rose-400 transition-colors"
                     >
-                      <Square className="w-3 h-3 fill-current" />
+                      <Square className="w-2.5 h-2.5 fill-current" />
                     </button>
                   </>
                 ) : (
@@ -100,9 +102,9 @@ export function DockerWidget(chrome: WidgetChromeProps) {
                     onClick={() => void controlDocker(c.id, 'start')}
                     aria-label={t('docker.start', { name: c.name })}
                     title={t('docker.start', { name: c.name })}
-                    className="p-1 rounded hover:bg-white/14 text-white/65 hover:text-emerald-400 transition-colors"
+                    className="p-0.5 rounded hover:bg-white/14 text-white/65 hover:text-emerald-400 transition-colors"
                   >
-                    <Play className="w-3 h-3 fill-current" />
+                    <Play className="w-2.5 h-2.5 fill-current" />
                   </button>
                 )}
               </div>

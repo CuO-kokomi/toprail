@@ -119,7 +119,6 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
   return (
     <WidgetCard
       title={t('widgets.quick_launch')}
-      icon={<Rocket className="w-3.5 h-3.5 text-emerald-400" />}
       headerRight={
         <button
           type="button"
@@ -127,10 +126,10 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
           aria-label={editing ? t('common.done') : t('quick_launch.edit_slots')}
           title={editing ? t('common.done') : t('quick_launch.edit_slots')}
           className={`p-0.5 rounded transition-colors ${
-            editing ? 'text-emerald-300' : 'text-white/55 hover:text-white'
+            editing ? 'text-emerald-300' : 'text-white/50 hover:text-white'
           }`}
         >
-          {editing ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3 h-3" />}
+          {editing ? <Check className="w-3 h-3" /> : <Pencil className="w-2.5 h-2.5" />}
         </button>
       }
       {...chrome}
@@ -145,7 +144,7 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <SlotIcon iconKey={slot.icon_key} accent={slot.accent_token} />
-                  <span className="text-[10.5px] font-medium text-white/85 truncate">
+                  <span className="text-[10px] font-medium text-white/85 truncate">
                     {slotLabel(slot)}
                   </span>
                 </div>
@@ -197,10 +196,10 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
               type="button"
               onClick={() => void launchQuickSlot(slot)}
               title={slotLabel(slot)}
-              className="flex flex-col items-center justify-center gap-1 rounded-xl toprail-tile hover:bg-white/[0.14] px-1.5 py-1.5 transition-colors min-w-0"
+              className="flex flex-col items-center justify-center gap-1 rounded-xl toprail-tile hover:bg-white/[0.14] px-1 py-1 transition-colors min-w-0"
             >
               <SlotIcon iconKey={slot.icon_key} accent={slot.accent_token} />
-              <span className="text-[10px] font-semibold text-white/85 truncate max-w-full">
+              <span className="text-[9.5px] font-semibold text-white/75 whitespace-nowrap">
                 {slotLabel(slot)}
               </span>
             </button>

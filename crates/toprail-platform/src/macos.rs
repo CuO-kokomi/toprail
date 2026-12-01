@@ -232,6 +232,11 @@ impl MacOsWindowController {
             vev.setAppearance(Some(&dark));
         }
         vev.setWantsLayer(true);
+        if let Some(layer) = vev.layer() {
+            layer.setBorderWidth(0.0);
+            layer.setShadowOpacity(0.0);
+            layer.setMasksToBounds(true);
+        }
         vev
     }
 
@@ -243,6 +248,8 @@ impl MacOsWindowController {
     ) {
         vev.setWantsLayer(true);
         if let Some(layer) = vev.layer() {
+            layer.setBorderWidth(0.0);
+            layer.setShadowOpacity(0.0);
             layer.setMasksToBounds(true);
             let clamped = corner_radius.max(0.0).min((height / 2.0).max(0.0));
             layer.setCornerRadius(clamped);
@@ -272,15 +279,35 @@ impl MacOsWindowController {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         vev.setMaterial(material_for_glass_theme(theme));
-        if !rect.vibrancy_enabled || rect.width <= 1.0 || rect.height <= 1.0 {
+        if !rect.vibrancy_enabled || !rect.expanded || rect.width <= 1.0 || rect.height <= 1.0 {
             vev.setHidden(true);
         } else if let Some(content_view) = window.contentView() {
             let bounds = content_view.bounds();
             let is_flipped = content_view.isFlipped();
             let (vx, vy, vw, vh) =
                 active_rect_to_macos_view_frame(rect, bounds.size.height, is_flipped);
-            vev.setFrame(CGRect::new(CGPoint::new(vx, vy), CGSize::new(vw, vh)));
-            Self::apply_layer_corner_mask(vev, rect.corner_radius, rect.square_top_corners, vh);
+            // Inset by 0.5pt along rounded sides (never top when flush) so the behind-window
+            // vibrancy backing never bleeds a bright 1px halo outside the WebView shell curve.
+            let side_inset = 0.5_f64;
+            let top_inset = if rect.square_top_corners { 0.0 } else { 0.5 };
+            let adj_x = vx + side_inset;
+            let adj_w = (vw - side_inset * 2.0).max(0.0);
+            let adj_h = (vh - top_inset - side_inset).max(0.0);
+            let adj_y = if is_flipped {
+                vy + top_inset
+            } else {
+                vy + side_inset
+            };
+            vev.setFrame(CGRect::new(
+                CGPoint::new(adj_x, adj_y),
+                CGSize::new(adj_w, adj_h),
+            ));
+            Self::apply_layer_corner_mask(
+                vev,
+                (rect.corner_radius - 0.5).max(0.0),
+                rect.square_top_corners,
+                adj_h,
+            );
             vev.setHidden(false);
         }
         CATransaction::commit();

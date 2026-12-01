@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ExternalLink, Network, OctagonX, RefreshCw } from 'lucide-react';
+import { Check, ExternalLink, OctagonX, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { WidgetCard } from '@/components/WidgetCard';
 import { useHudStore } from '@/stores/hudStore';
@@ -13,7 +13,6 @@ export function PortMonitorWidget(chrome: WidgetChromeProps) {
   return (
     <WidgetCard
       title={t('widgets.port_monitor')}
-      icon={<Network className="w-3.5 h-3.5 text-emerald-400" />}
       headerRight={
         <button
           type="button"
@@ -38,30 +37,34 @@ export function PortMonitorWidget(chrome: WidgetChromeProps) {
             return (
               <div
                 key={`${entry.port}-${entry.pid}`}
-                className="flex items-center justify-between gap-1.5 rounded-lg toprail-tile px-2 py-1 text-start"
+                className="flex items-center justify-between gap-1 rounded-lg toprail-tile px-2 py-1 text-start"
               >
                 {confirming ? (
-                  <div className="flex items-center justify-between gap-1 w-full">
-                    <span className="text-[10.5px] font-semibold text-rose-300 tabular-nums">
+                  <div className="flex items-center justify-between gap-1 w-full min-w-0">
+                    <span className="text-[10px] font-semibold text-rose-300 tabular-nums whitespace-nowrap">
                       {t('port_monitor.confirm_kill', { port: entry.port })}
                     </span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
+                        aria-label={t('common.confirm')}
+                        title={t('common.confirm')}
                         onClick={() => {
                           setConfirmPort(null);
                           void killPort(entry.pid, entry.port);
                         }}
-                        className="px-1.5 py-0.5 rounded bg-rose-500 hover:bg-rose-400 text-[9.5px] font-bold text-white"
+                        className="w-5 h-5 rounded bg-rose-500 hover:bg-rose-400 text-white flex items-center justify-center"
                       >
-                        {t('common.confirm')}
+                        <Check className="w-3 h-3" />
                       </button>
                       <button
                         type="button"
+                        aria-label={t('common.cancel')}
+                        title={t('common.cancel')}
                         onClick={() => setConfirmPort(null)}
-                        className="px-1.5 py-0.5 rounded bg-white/12 hover:bg-white/20 text-[9.5px] font-medium text-white/80"
+                        className="w-5 h-5 rounded bg-white/12 hover:bg-white/20 text-white/80 flex items-center justify-center"
                       >
-                        {t('common.cancel')}
+                        <X className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
@@ -71,15 +74,16 @@ export function PortMonitorWidget(chrome: WidgetChromeProps) {
                       type="button"
                       onClick={() => void openUrl(`http://localhost:${entry.port}`)}
                       title={t('port_monitor.open_localhost', { port: entry.port })}
-                      className="flex items-center gap-1.5 min-w-0 flex-1 group/port"
+                      className="flex items-center gap-1 min-w-0 flex-1 group/port"
                     >
-                      <span className="text-[11px] font-mono font-bold tabular-nums text-emerald-300 shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      <span className="text-[11px] font-mono font-bold tabular-nums text-cyan-300 shrink-0">
                         :{entry.port}
                       </span>
-                      <span className="text-[11px] text-white/80 truncate group-hover/port:text-white">
+                      <span className="text-[10.5px] text-white/80 truncate group-hover/port:text-white">
                         {entry.process_name}
                       </span>
-                      <ExternalLink className="w-2.5 h-2.5 text-white/35 opacity-0 group-hover/port:opacity-100 shrink-0" />
+                      <ExternalLink className="w-2.5 h-2.5 text-white/45 hidden group-hover/port:inline-block shrink-0" />
                     </button>
 
                     <button
@@ -89,7 +93,7 @@ export function PortMonitorWidget(chrome: WidgetChromeProps) {
                       title={t('port_monitor.kill_port', { port: entry.port })}
                       className="p-0.5 rounded text-white/40 hover:text-rose-400 transition-colors shrink-0"
                     >
-                      <OctagonX className="w-3.5 h-3.5" />
+                      <OctagonX className="w-3 h-3" />
                     </button>
                   </>
                 )}

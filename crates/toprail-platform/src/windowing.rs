@@ -59,7 +59,7 @@ pub struct HudEnvelope {
 impl Default for HudEnvelope {
     fn default() -> Self {
         Self {
-            width: 960.0,
+            width: 1280.0,
             height: 380.0,
             overshoot_margin_x: 24.0,
             overshoot_margin_bottom: 16.0,
@@ -68,6 +68,9 @@ impl Default for HudEnvelope {
 }
 
 impl HudEnvelope {
+    /// Subtle upward tuck in `FlushTop` mode on macOS (matching the native notch bezel tuck)
+    /// so zero 1px screen/bezel seam can ever show along the top edge.
+    pub const FLUSH_TOP_TUCK: f64 = 4.0;
     pub const FLOATING_TOP_GAP: f64 = 8.0;
 
     pub fn total_width(&self) -> f64 {
@@ -105,11 +108,14 @@ impl HudEnvelope {
         let win_w = self.total_width().min(monitor.width_logical);
         let win_h = self.total_height();
         let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0;
-        let top_gap = match placement {
-            PlacementMode::FlushTop => 0.0,
-            PlacementMode::FloatingTop => Self::FLOATING_TOP_GAP,
+        let top_y = match placement {
+            PlacementMode::FlushTop => {
+                monitor.origin_y + monitor.height_logical + Self::FLUSH_TOP_TUCK
+            }
+            PlacementMode::FloatingTop => {
+                monitor.origin_y + monitor.height_logical - Self::FLOATING_TOP_GAP
+            }
         };
-        let top_y = monitor.origin_y + monitor.height_logical - top_gap;
         let y = top_y - win_h;
         (x.round(), y.round())
     }
@@ -126,10 +132,10 @@ impl Default for InteractiveRegionState {
     fn default() -> Self {
         Self {
             rect: ActiveRect {
-                x: 362.0,
+                x: 534.0,
                 y: 0.0,
-                width: 284.0,
-                height: 42.0,
+                width: 260.0,
+                height: 46.0,
                 wants_keyboard: false,
                 expanded: false,
                 corner_radius: 21.0,
@@ -382,14 +388,14 @@ mod tests {
     fn envelope_flush_and_floating_positions_top_origin() {
         let env = HudEnvelope::default();
         let mon = sample_monitor();
-        // total_width = 960 + 48 = 1008; centered x = (1512 - 1008)/2 = 252
+        // total_width = 1280 + 48 = 1328; centered x = (1512 - 1328)/2 = 92
         assert_eq!(
             env.compute_top_origin_position(&mon, PlacementMode::FlushTop),
-            (252.0, 0.0)
+            (92.0, 0.0)
         );
         assert_eq!(
             env.compute_top_origin_position(&mon, PlacementMode::FloatingTop),
-            (252.0, HudEnvelope::FLOATING_TOP_GAP)
+            (92.0, HudEnvelope::FLOATING_TOP_GAP)
         );
     }
 
@@ -397,14 +403,16 @@ mod tests {
     fn envelope_flush_and_floating_positions_macos() {
         let env = HudEnvelope::default();
         let mon = sample_monitor();
-        // total_height = 380 + 16 = 396; macOS bottom-left y = 982 - 396 = 586
+        // total_height = 380 + 16 = 396;
+        // FlushTop tucks 4pt above screen.maxY => y = 982 + 4 - 396 = 590
+        // FloatingTop sits 8pt below screen.maxY => y = 982 - 8 - 396 = 578
         assert_eq!(
             env.compute_macos_origin(&mon, PlacementMode::FlushTop),
-            (252.0, 586.0)
+            (92.0, 590.0)
         );
         assert_eq!(
             env.compute_macos_origin(&mon, PlacementMode::FloatingTop),
-            (252.0, 578.0)
+            (92.0, 578.0)
         );
     }
 
