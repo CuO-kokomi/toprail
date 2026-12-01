@@ -227,7 +227,11 @@ pub struct PromptCacheWindow {
 impl PromptCacheWindow {
     pub const DEFAULT_TTL_SECS: u64 = 300;
 
-    pub fn from_turn(last_turn_at: DateTime<Utc>, ttl_secs: u64, cached_tokens: Option<u64>) -> Self {
+    pub fn from_turn(
+        last_turn_at: DateTime<Utc>,
+        ttl_secs: u64,
+        cached_tokens: Option<u64>,
+    ) -> Self {
         let expires_at = last_turn_at + Duration::seconds(ttl_secs as i64);
         Self {
             last_turn_at,
@@ -239,7 +243,11 @@ impl PromptCacheWindow {
 
     pub fn remaining_secs(&self, now: DateTime<Utc>) -> u64 {
         let diff = (self.expires_at - now).num_seconds();
-        if diff > 0 { diff as u64 } else { 0 }
+        if diff > 0 {
+            diff as u64
+        } else {
+            0
+        }
     }
 
     pub fn is_warm(&self, now: DateTime<Utc>) -> bool {
@@ -309,12 +317,24 @@ pub struct RawHookEvent {
 /// Normalized event produced by an [`AgentAdapter`] from a raw hook payload.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum NormalizedAgentEvent {
-    SessionUpdated { session: AgentSession },
-    SessionEnded { agent_id: AgentId, session_id: String },
-    ApprovalRequested { request: ApprovalRequest },
-    QuestionRequested { request: QuestionRequest },
-    UsageReported { snapshot: AgentUsageSnapshot },
+    SessionUpdated {
+        session: AgentSession,
+    },
+    SessionEnded {
+        agent_id: AgentId,
+        session_id: String,
+    },
+    ApprovalRequested {
+        request: ApprovalRequest,
+    },
+    QuestionRequested {
+        request: QuestionRequest,
+    },
+    UsageReported {
+        snapshot: AgentUsageSnapshot,
+    },
     ContextReported {
         agent_id: AgentId,
         session_id: String,
@@ -372,8 +392,7 @@ pub trait AgentAdapter: Send + Sync {
 
     async fn fetch_usage_telemetry(&self) -> Option<AgentUsageSnapshot>;
 
-    async fn scan_session_history(&self, since: Option<DateTime<Utc>>)
-        -> Vec<SessionHistoryEntry>;
+    async fn scan_session_history(&self, since: Option<DateTime<Utc>>) -> Vec<SessionHistoryEntry>;
 
     fn build_resume_command(
         &self,

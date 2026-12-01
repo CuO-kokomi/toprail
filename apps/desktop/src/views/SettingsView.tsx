@@ -1,0 +1,325 @@
+import { Check, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { WIDGET_CATALOG } from '@/components/WidgetManagerDrawer';
+import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
+import { useHudStore } from '@/stores/hudStore';
+import type { GlassTheme, OverlayMode, PlacementMode } from '@/types/protocol';
+
+interface ViewProps {
+  compact?: boolean;
+  onClose?: () => void;
+}
+
+const TERMINALS = ['Terminal', 'iTerm2', 'Ghostty', 'Kitty', 'Alacritty', 'WezTerm', 'Windows Terminal'];
+const EDITORS = ['VS Code', 'Cursor', 'Zed', 'Neovim', 'IntelliJ IDEA'];
+
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (val: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl toprail-tile px-3 py-2">
+      <div className="min-w-0">
+        <div className="text-[12px] font-semibold text-white">{label}</div>
+        <div className="text-[10.5px] text-white/55 leading-snug">{description}</div>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
+          checked ? 'bg-[var(--toprail-accent)]' : 'bg-white/16'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 start-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+            checked ? 'ltr:translate-x-4 rtl:-translate-x-4' : 'translate-x-0'
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
+export function SettingsView({ compact = false, onClose }: ViewProps) {
+  const { t } = useTranslation();
+  const {
+    settings,
+    updateSettings,
+    setLocale,
+    toggleWidget,
+    resetDefaultWidgets,
+  } = useHudStore();
+
+  const enabledSet = new Set(settings.active_widgets.filter((w) => w.enabled).map((w) => w.id));
+
+  return (
+    <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <h2 className="text-[14px] font-bold text-white">{t('settings_view.title')}</h2>
+        {compact && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1 flex flex-col gap-3.5">
+        {/* Appearance & Language */}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-white/45">
+            {t('settings_view.section_appearance')}
+          </h3>
+
+          <div className="grid grid-cols-2 gap-2">
+            {/* 10-Language Selector */}
+            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
+              <label className="text-[11.5px] font-semibold text-white">
+                {t('settings_view.language_label')}
+              </label>
+              <select
+                value={settings.locale}
+                onChange={(e) => void setLocale(e.target.value)}
+                aria-label={t('settings_view.language_label')}
+                className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[11.5px] font-medium text-white outline-none"
+              >
+                {SUPPORTED_LOCALES.map((code) => (
+                  <option key={code} value={code} className="bg-slate-900">
+                    {LOCALE_ENDONYMS[code]} ({code})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Placement */}
+            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
+              <span className="text-[11.5px] font-semibold text-white">
+                {t('settings_view.placement_label')}
+              </span>
+              <div className="grid grid-cols-2 gap-1">
+                {(['flush_top', 'floating_top'] as PlacementMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => void updateSettings({ placement: mode })}
+                    className={`py-1 px-2 rounded-lg text-[10.5px] font-semibold transition-colors truncate ${
+                      settings.placement === mode
+                        ? 'bg-[var(--toprail-accent)] text-slate-950'
+                        : 'bg-white/8 text-white/70 hover:text-white'
+                    }`}
+                  >
+                    {t(`settings_view.placement_${mode}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Glass Theme */}
+            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
+              <span className="text-[11.5px] font-semibold text-white">
+                {t('settings_view.glass_label')}
+              </span>
+              <div className="grid grid-cols-2 gap-1">
+                {(['obsidian', 'frosted'] as GlassTheme[]).map((theme) => (
+                  <button
+                    key={theme}
+                    type="button"
+                    onClick={() => void updateSettings({ glass_theme: theme })}
+                    className={`py-1 px-2 rounded-lg text-[10.5px] font-semibold transition-colors truncate ${
+                      settings.glass_theme === theme
+                        ? 'bg-[var(--toprail-accent)] text-slate-950'
+                        : 'bg-white/8 text-white/70 hover:text-white'
+                    }`}
+                  >
+                    {t(`settings_view.glass_${theme}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Overlay presentation */}
+            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
+              <span className="text-[11.5px] font-semibold text-white">
+                {t('settings_view.overlay_mode_label')}
+              </span>
+              <div className="grid grid-cols-2 gap-1">
+                {(
+                  [
+                    { id: 'centered_overlay', key: 'overlay_centered' },
+                    { id: 'inline_island', key: 'overlay_inline' },
+                  ] as Array<{ id: OverlayMode; key: string }>
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void updateSettings({ overlay_mode: item.id })}
+                    className={`py-1 px-2 rounded-lg text-[10.5px] font-semibold transition-colors truncate ${
+                      settings.overlay_mode === item.id
+                        ? 'bg-[var(--toprail-accent)] text-slate-950'
+                        : 'bg-white/8 text-white/70 hover:text-white'
+                    }`}
+                  >
+                    {t(`settings_view.${item.key}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <ToggleRow
+              label={t('settings_view.peek_label')}
+              description={t('settings_view.peek_desc')}
+              checked={settings.peek_notifications}
+              onChange={(val) => void updateSettings({ peek_notifications: val })}
+            />
+            <ToggleRow
+              label={t('settings_view.desktop_notif_label')}
+              description={t('settings_view.desktop_notif_desc')}
+              checked={settings.desktop_notifications}
+              onChange={(val) => void updateSettings({ desktop_notifications: val })}
+            />
+            <ToggleRow
+              label={t('settings_view.sound_label')}
+              description={t('settings_view.sound_desc')}
+              checked={settings.sound_effects}
+              onChange={(val) => void updateSettings({ sound_effects: val })}
+            />
+            <ToggleRow
+              label={t('settings_view.launch_login_label')}
+              description={t('settings_view.launch_login_desc')}
+              checked={settings.launch_at_login}
+              onChange={(val) => void updateSettings({ launch_at_login: val })}
+            />
+          </div>
+        </section>
+
+        {/* Privacy & Opt-In Permissions */}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-300/80 flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>{t('settings_view.section_privacy')}</span>
+          </h3>
+          <div className="grid grid-cols-2 gap-2">
+            <ToggleRow
+              label={t('settings_view.clipboard_opt_in_label')}
+              description={t('settings_view.clipboard_opt_in_desc')}
+              checked={settings.clipboard_opt_in}
+              onChange={(val) => void updateSettings({ clipboard_opt_in: val })}
+            />
+            <ToggleRow
+              label={t('settings_view.shortcuts_opt_in_label')}
+              description={t('settings_view.shortcuts_opt_in_desc')}
+              checked={settings.global_shortcuts_opt_in}
+              onChange={(val) => void updateSettings({ global_shortcuts_opt_in: val })}
+            />
+          </div>
+        </section>
+
+        {/* Environment */}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-white/45">
+            {t('settings_view.section_environment')}
+          </h3>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
+              <label className="text-[11.5px] font-semibold text-white">
+                {t('settings_view.terminal_label')}
+              </label>
+              <select
+                value={settings.preferred_terminal ?? ''}
+                onChange={(e) =>
+                  void updateSettings({ preferred_terminal: e.target.value || null })
+                }
+                aria-label={t('settings_view.terminal_label')}
+                className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[11.5px] text-white outline-none"
+              >
+                <option value="" className="bg-slate-900">
+                  {t('settings_view.terminal_auto')}
+                </option>
+                {TERMINALS.map((term) => (
+                  <option key={term} value={term} className="bg-slate-900">
+                    {term}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
+              <label className="text-[11.5px] font-semibold text-white">
+                {t('settings_view.editor_label')}
+              </label>
+              <select
+                value={settings.preferred_editor ?? ''}
+                onChange={(e) => void updateSettings({ preferred_editor: e.target.value || null })}
+                aria-label={t('settings_view.editor_label')}
+                className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[11.5px] text-white outline-none"
+              >
+                <option value="" className="bg-slate-900">
+                  {t('settings_view.editor_auto')}
+                </option>
+                {EDITORS.map((ed) => (
+                  <option key={ed} value={ed} className="bg-slate-900">
+                    {ed}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
+
+        {/* Active Widgets Quick Grid */}
+        <section className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-white/45">
+              {t('settings_view.section_widgets')}
+            </h3>
+            <button
+              type="button"
+              onClick={() => void resetDefaultWidgets()}
+              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-white/65 hover:text-white"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{t('settings_view.reset_widgets')}</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {WIDGET_CATALOG.map(({ id, accent, Icon }) => {
+              const active = enabledSet.has(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => void toggleWidget(id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                    active
+                      ? 'bg-white/15 border-white/30 text-white'
+                      : 'bg-white/[0.04] border-white/8 text-white/55 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3 h-3" style={{ color: accent }} />
+                  <span>{t(`widgets.${id}`)}</span>
+                  {active && <Check className="w-3 h-3 text-[var(--toprail-accent)]" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

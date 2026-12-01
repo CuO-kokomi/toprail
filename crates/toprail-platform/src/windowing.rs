@@ -1,11 +1,44 @@
+use std::ffi::c_void;
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
-use toprail_core::ActiveRect;
+use toprail_core::{ActiveRect, PlacementMode};
+
+use crate::{PlatformError, WindowingCapability};
+
+/// Callback fired when the OS cursor enters or leaves the interactive Dynamic Island rect.
+pub type HoverCallback = Arc<dyn Fn(bool) + Send + Sync + 'static>;
+
+/// Windowing fallback strategy reported when top-anchored overlay positioning is restricted
+/// by the host desktop environment (most notably GNOME Shell / Mutter on Wayland).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FallbackMode {
+    #[default]
+    None,
+    TrayPopover,
+}
+
+/// Platform-native window handle passed from `toprail-tauri` into `toprail-platform`.
+#[derive(Debug, Clone, Copy)]
+pub enum NativeWindowHandle {
+    MacOsNsWindow(*mut c_void),
+    WindowsHwnd(isize),
+    LinuxGtkWindow(*mut c_void),
+    LinuxX11Window(u32),
+}
+
+// Raw OS window handles are only dereferenced on the appropriate OS thread inside platform backends.
+unsafe impl Send for NativeWindowHandle {}
+unsafe impl Sync for NativeWindowHandle {}
 
 /// Geometry & hardware-notch metadata for the monitor hosting the Toprail HUD.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct MonitorMetrics {
     pub id: String,
+    pub origin_x: f64,
+    pub origin_y: f64,
     pub width_logical: f64,
     pub height_logical: f64,
     pub scale_factor: f64,
@@ -34,6 +67,54 @@ impl Default for HudEnvelope {
     }
 }
 
+impl HudEnvelope {
+    pub const FLOATING_TOP_GAP: f64 = 8.0;
+
+    pub fn total_width(&self) -> f64 {
+        self.width + self.overshoot_margin_x * 2.0
+    }
+
+    pub fn total_height(&self) -> f64 {
+        self.height + self.overshoot_margin_bottom
+    }
+
+    /// Computes top-left screen coordinates `(x, y)` in a top-origin coordinate system
+    /// (Windows / X11 / Wayland logical coordinates).
+    pub fn compute_top_origin_position(
+        &self,
+        monitor: &MonitorMetrics,
+        placement: PlacementMode,
+    ) -> (f64, f64) {
+        let win_w = self.total_width().min(monitor.width_logical);
+        let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0;
+        let top_gap = match placement {
+            PlacementMode::FlushTop => 0.0,
+            PlacementMode::FloatingTop => Self::FLOATING_TOP_GAP,
+        };
+        let y = monitor.origin_y + top_gap;
+        (x.round(), y.round())
+    }
+
+    /// Computes bottom-left screen origin `(x, y)` in macOS AppKit coordinates
+    /// (where `origin_y` is bottom and `origin_y + height_logical` is the top edge).
+    pub fn compute_macos_origin(
+        &self,
+        monitor: &MonitorMetrics,
+        placement: PlacementMode,
+    ) -> (f64, f64) {
+        let win_w = self.total_width().min(monitor.width_logical);
+        let win_h = self.total_height();
+        let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0;
+        let top_gap = match placement {
+            PlacementMode::FlushTop => 0.0,
+            PlacementMode::FloatingTop => Self::FLOATING_TOP_GAP,
+        };
+        let top_y = monitor.origin_y + monitor.height_logical - top_gap;
+        let y = top_y - win_h;
+        (x.round(), y.round())
+    }
+}
+
 /// Shared hit-testing state updated by the frontend whenever the visible island rect changes.
 #[derive(Debug, Clone, Copy)]
 pub struct InteractiveRegionState {
@@ -54,5 +135,278 @@ impl Default for InteractiveRegionState {
             },
             cursor_inside: false,
         }
+    }
+}
+
+/// Evaluates whether a screen cursor `(cursor_x, cursor_y)` in top-origin logical coords
+/// lies within `rect` relative to `(win_x, win_y)`.
+pub fn hit_test_top_origin(
+    cursor_x: f64,
+    cursor_y: f64,
+    win_x: f64,
+    win_y: f64,
+    rect: &ActiveRect,
+) -> bool {
+    let local_x = cursor_x - win_x;
+    let local_y = cursor_y - win_y;
+    rect.contains(local_x, local_y)
+}
+
+/// Evaluates whether a macOS AppKit cursor `(cursor_x, cursor_y)` (bottom-left screen origin)
+/// lies within a top-left-relative `rect` inside a window frame `(frame_x, frame_y, frame_h)`.
+pub fn hit_test_macos_bottom_origin(
+    cursor_x: f64,
+    cursor_y: f64,
+    frame_x: f64,
+    frame_y: f64,
+    frame_h: f64,
+    rect: &ActiveRect,
+) -> bool {
+    let local_x = cursor_x - frame_x;
+    let window_top_y = frame_y + frame_h;
+    let local_y_from_top = window_top_y - cursor_y;
+    rect.contains(local_x, local_y_from_top)
+}
+
+/// Cross-platform contract implemented by each OS window controller backend.
+pub trait PlatformWindowOps: Send + Sync {
+    fn capability(&self) -> WindowingCapability;
+
+    fn fallback_mode(&self) -> FallbackMode;
+
+    fn configure_hud_window(
+        &self,
+        handle: NativeWindowHandle,
+        envelope: HudEnvelope,
+        placement: PlacementMode,
+    ) -> Result<MonitorMetrics, PlatformError>;
+
+    fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError>;
+
+    fn set_keyboard_focus(&self, wants_keyboard: bool) -> Result<(), PlatformError>;
+
+    fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError>;
+
+    fn start_hover_tracking(&self, on_hover: HoverCallback) -> Result<(), PlatformError>;
+
+    fn stop_hover_tracking(&self);
+
+    fn current_monitor_metrics(&self) -> Option<MonitorMetrics>;
+}
+
+/// Unified OS-agnostic manager wrapping the active [`PlatformWindowOps`] backend.
+pub struct ToprailWindowManager {
+    backend: Box<dyn PlatformWindowOps>,
+}
+
+impl Default for ToprailWindowManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ToprailWindowManager {
+    pub fn new() -> Self {
+        #[cfg(target_os = "macos")]
+        let backend: Box<dyn PlatformWindowOps> =
+            Box::new(crate::macos::MacOsWindowController::new());
+
+        #[cfg(target_os = "windows")]
+        let backend: Box<dyn PlatformWindowOps> =
+            Box::new(crate::windows::WindowsWindowController::new());
+
+        #[cfg(target_os = "linux")]
+        let backend: Box<dyn PlatformWindowOps> =
+            Box::new(crate::linux::LinuxWindowController::new());
+
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        let backend: Box<dyn PlatformWindowOps> = Box::new(NoopWindowController);
+
+        Self { backend }
+    }
+
+    pub fn with_backend(backend: Box<dyn PlatformWindowOps>) -> Self {
+        Self { backend }
+    }
+
+    pub fn capability(&self) -> WindowingCapability {
+        self.backend.capability()
+    }
+
+    pub fn fallback_mode(&self) -> FallbackMode {
+        self.backend.fallback_mode()
+    }
+
+    pub fn configure_hud_window(
+        &self,
+        handle: NativeWindowHandle,
+        envelope: HudEnvelope,
+        placement: PlacementMode,
+    ) -> Result<MonitorMetrics, PlatformError> {
+        self.backend
+            .configure_hud_window(handle, envelope, placement)
+    }
+
+    pub fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
+        self.backend.update_active_rect(rect)
+    }
+
+    pub fn set_keyboard_focus(&self, wants_keyboard: bool) -> Result<(), PlatformError> {
+        self.backend.set_keyboard_focus(wants_keyboard)
+    }
+
+    pub fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError> {
+        self.backend.set_placement(placement)
+    }
+
+    pub fn start_hover_tracking(&self, on_hover: HoverCallback) -> Result<(), PlatformError> {
+        self.backend.start_hover_tracking(on_hover)
+    }
+
+    pub fn stop_hover_tracking(&self) {
+        self.backend.stop_hover_tracking();
+    }
+
+    pub fn current_monitor_metrics(&self) -> Option<MonitorMetrics> {
+        self.backend.current_monitor_metrics()
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+struct NoopWindowController;
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+impl PlatformWindowOps for NoopWindowController {
+    fn capability(&self) -> WindowingCapability {
+        WindowingCapability::TrayPopoverFallback
+    }
+
+    fn fallback_mode(&self) -> FallbackMode {
+        FallbackMode::TrayPopover
+    }
+
+    fn configure_hud_window(
+        &self,
+        _handle: NativeWindowHandle,
+        _envelope: HudEnvelope,
+        _placement: PlacementMode,
+    ) -> Result<MonitorMetrics, PlatformError> {
+        Err(PlatformError::Unsupported)
+    }
+
+    fn update_active_rect(&self, _rect: ActiveRect) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn set_keyboard_focus(&self, _wants_keyboard: bool) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn set_placement(&self, _placement: PlacementMode) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn start_hover_tracking(&self, _on_hover: HoverCallback) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn stop_hover_tracking(&self) {}
+
+    fn current_monitor_metrics(&self) -> Option<MonitorMetrics> {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_monitor() -> MonitorMetrics {
+        MonitorMetrics {
+            id: "display-1".into(),
+            origin_x: 0.0,
+            origin_y: 0.0,
+            width_logical: 1512.0,
+            height_logical: 982.0,
+            scale_factor: 2.0,
+            has_hardware_notch: true,
+            top_safe_inset: 38.0,
+        }
+    }
+
+    #[test]
+    fn envelope_flush_and_floating_positions_top_origin() {
+        let env = HudEnvelope::default();
+        let mon = sample_monitor();
+        // total_width = 960 + 48 = 1008; centered x = (1512 - 1008)/2 = 252
+        assert_eq!(
+            env.compute_top_origin_position(&mon, PlacementMode::FlushTop),
+            (252.0, 0.0)
+        );
+        assert_eq!(
+            env.compute_top_origin_position(&mon, PlacementMode::FloatingTop),
+            (252.0, HudEnvelope::FLOATING_TOP_GAP)
+        );
+    }
+
+    #[test]
+    fn envelope_flush_and_floating_positions_macos() {
+        let env = HudEnvelope::default();
+        let mon = sample_monitor();
+        // total_height = 380 + 16 = 396; macOS bottom-left y = 982 - 396 = 586
+        assert_eq!(
+            env.compute_macos_origin(&mon, PlacementMode::FlushTop),
+            (252.0, 586.0)
+        );
+        assert_eq!(
+            env.compute_macos_origin(&mon, PlacementMode::FloatingTop),
+            (252.0, 578.0)
+        );
+    }
+
+    #[test]
+    fn hit_test_top_origin_checks_exact_island_bounds() {
+        let rect = ActiveRect {
+            x: 374.0,
+            y: 0.0,
+            width: 260.0,
+            height: 38.0,
+            wants_keyboard: false,
+            expanded: false,
+        };
+        assert!(hit_test_top_origin(252.0 + 400.0, 20.0, 252.0, 0.0, &rect));
+        assert!(!hit_test_top_origin(252.0 + 400.0, 60.0, 252.0, 0.0, &rect));
+        assert!(!hit_test_top_origin(252.0 + 100.0, 20.0, 252.0, 0.0, &rect));
+    }
+
+    #[test]
+    fn hit_test_macos_bottom_origin_converts_y_axis() {
+        let rect = ActiveRect {
+            x: 374.0,
+            y: 0.0,
+            width: 260.0,
+            height: 38.0,
+            wants_keyboard: false,
+            expanded: false,
+        };
+        // Window frame bottom y = 586, height = 396 => top y = 982.
+        // Cursor at y = 965 is 17px below top => inside [0..38].
+        assert!(hit_test_macos_bottom_origin(
+            252.0 + 450.0,
+            965.0,
+            252.0,
+            586.0,
+            396.0,
+            &rect
+        ));
+        // Cursor at y = 920 is 62px below top => outside collapsed 38px pill.
+        assert!(!hit_test_macos_bottom_origin(
+            252.0 + 450.0,
+            920.0,
+            252.0,
+            586.0,
+            396.0,
+            &rect
+        ));
     }
 }

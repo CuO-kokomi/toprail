@@ -1,0 +1,40 @@
+cask "toprail" do
+  arch arm: "aarch64", intel: "x64"
+
+  version "{{VERSION}}"
+  sha256 arm:   "{{SHA256_ARM64}}",
+         intel: "{{SHA256_X64}}"
+
+  url "https://github.com/toprail-dev/toprail/releases/download/v#{version}/Toprail_#{version}_#{arch}.dmg",
+      verified: "github.com/toprail-dev/toprail/"
+  name "Toprail"
+  desc "Cross-platform top-edge Dynamic Island HUD for commanding AI coding agents"
+  homepage "https://toprail.dev"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: ">= :ventura"
+
+  app "Toprail.app"
+  binary "#{appdir}/Toprail.app/Contents/MacOS/toprail"
+  binary "#{appdir}/Toprail.app/Contents/MacOS/toprail-hook"
+
+  caveats <<~EOS
+    Toprail requests zero Screen Recording or Accessibility permissions on install.
+    To preview and connect your AI coding agents safely:
+      toprail install --dry-run
+      toprail install
+      toprail doctor
+  EOS
+
+  zap trash: [
+    "~/Library/Application Support/dev.toprail.app",
+    "~/Library/Caches/dev.toprail.app",
+    "~/Library/Preferences/dev.toprail.app.plist",
+    "~/Library/Saved Application State/dev.toprail.app.savedState",
+    "~/.config/toprail",
+  ]
+end

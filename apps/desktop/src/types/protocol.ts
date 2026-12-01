@@ -569,3 +569,53 @@ export interface QuickLaunchSlot {
   accent_token: string;
   target: QuickLaunchTarget;
 }
+
+// ============================================================================
+// Hook Installation & Diagnostics (mirroring `crates/toprail-core/src/agent.rs`)
+// ============================================================================
+
+export type InstallStatus =
+  | 'installed'
+  | 'already_installed'
+  | 'uninstalled'
+  | 'preview_only'
+  | 'skipped_not_found';
+
+export interface InstallChange {
+  file_path: string;
+  backup_path: string | null;
+  diff_preview: string;
+}
+
+export interface InstallReport {
+  agent_id: AgentId;
+  status: InstallStatus;
+  changes: InstallChange[];
+}
+
+export type DoctorCheckStatus = 'pass' | 'warn' | 'fail';
+
+export interface DoctorCheckItem {
+  id: string;
+  status: DoctorCheckStatus;
+  detail_value: string | null;
+  latency_ms: number | null;
+}
+
+export interface DoctorReport {
+  checks: DoctorCheckItem[];
+  server_port: number | null;
+  hook_binary_path: string | null;
+  checked_at: string;
+}
+
+export type OverlayTab = 'sessions' | 'cost' | 'translator' | 'doctor' | 'settings';
+export type DockerContainerAction = 'start' | 'stop' | 'restart';
+export type FocusTimerCommand =
+  | { kind: 'set_mode'; mode: FocusTimerMode }
+  | { kind: 'toggle_running' }
+  | { kind: 'reset' }
+  | { kind: 'set_countdown_secs'; secs: number }
+  | { kind: 'adjust_countdown_secs'; delta: number }
+  | { kind: 'skip_phase' };
+

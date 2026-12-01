@@ -1,25 +1,50 @@
 import { create } from 'zustand';
-import { isTauriRuntime, toprailIpc } from '@/lib/ipc';
+import { loadAndSetLocale } from '@/i18n';
+import {
+  createDefaultSettings,
+  createDefaultWidgets,
+  createDemoApproval,
+  createDemoQuestion,
+} from '@/lib/mockData';
+import { tauriBridge } from '@/lib/tauriBridge';
 import type {
+  ActiveRect,
   AgentDescriptor,
+  AgentId,
   AppSettings,
+  ApprovalDecision,
+  ClipboardState,
   CostSummary,
+  DockerContainerAction,
+  DockerSnapshot,
+  DoctorReport,
+  FocusTimerCommand,
+  FocusTimerState,
+  GitStatusSnapshot,
+  HudEvent,
+  InstallReport,
+  ListeningPort,
+  OverlayTab,
+  QuestionAnswer,
+  QuickLaunchSlot,
   SessionFleetState,
+  SessionHistoryEntry,
+  SystemStatsSnapshot,
+  TranslationRequest,
+  TranslationResult,
+  WidgetId,
   WindowingCapability,
 } from '@/types/protocol';
 
-interface HudStoreState {
-  expanded: boolean;
-  hovered: boolean;
-  settings: AppSettings | null;
-  agents: AgentDescriptor[];
-  fleet: SessionFleetState;
-  costSummary: CostSummary | null;
-  windowingCapability: WindowingCapability | null;
-  setExpanded: (expanded: boolean) => void;
-  setHovered: (hovered: boolean) => void;
-  hydrate: () => Promise<void>;
-}
+export type InlineIslandMode =
+  | 'widgets'
+  | 'add_widgets'
+  | 'question'
+  | 'sessions'
+  | 'cost'
+  | 'translator'
+  | 'doctor'
+  | 'settings';
 
 const emptyFleet: SessionFleetState = {
   dominant_session_id: null,
@@ -32,33 +57,624 @@ const emptyFleet: SessionFleetState = {
   updated_at: null,
 };
 
-export const useHudStore = create<HudStoreState>((set) => ({
-  expanded: false,
-  hovered: false,
-  settings: null,
-  agents: [],
-  fleet: emptyFleet,
-  costSummary: null,
+interface HudStoreState {
+  // Hydration & runtime
+  hydrated: boolean;
+  isDemoMode: boolean;
+  nowMs: number;
+  windowingCapability: WindowingCapability | null;
+
+  // Dynamic Island presentation state
+  expanded: boolean;
+  locked: boolean;
+  hovered: boolean;
+  inlineMode: InlineIslandMode;
+  overlayTab: OverlayTab;
+  completionFlash: boolean;
+  peekVisible: boolean;
+  peekReasonKey: string | null;
+
+  // User settings
+  settings: AppSettings;
+
+  // Multi-agent core state (strictly agent-neutral defaults)
+  agents: AgentDescriptor[];
+  fleet: SessionFleetState;
+  selectedAgentFilter: AgentId | null;
+  selectedUsageAgent: AgentId;
+  costSummary: CostSummary | null;
+  recentSessions: SessionHistoryEntry[];
+
+  // Companion & utility widget states
+  gitStatus: GitStatusSnapshot | null;
+  systemStats: SystemStatsSnapshot | null;
+  ports: ListeningPort[];
+  docker: DockerSnapshot | null;
+  focusTimer: FocusTimerState | null;
+  clipboard: ClipboardState | null;
+  translations: TranslationResult[];
+  translating: boolean;
+  quickLaunchSlots: QuickLaunchSlot[];
+  doctorReport: DoctorReport | null;
+  installPreview: InstallReport | null;
+
+  // Actions
+  hydrate: () => Promise<void>;
+  tickNow: () => void;
+  setExpanded: (expanded: boolean) => void;
+  setLocked: (locked: boolean) => void;
+  setHovered: (hovered: boolean) => void;
+  setInlineMode: (mode: InlineIslandMode) => void;
+  setOverlayTab: (tab: OverlayTab) => void;
+  openFeatureView: (tab: OverlayTab, forceInline?: boolean) => Promise<void>;
+  closeInlineMode: () => void;
+  reportActiveRect: (rect: ActiveRect) => void;
+  triggerCompletionFlash: () => void;
+
+  // Settings & widget customization
+  updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  applySettingsUpdate: (next: AppSettings) => Promise<void>;
+  setLocale: (locale: string) => Promise<void>;
+  toggleWidget: (id: WidgetId) => Promise<void>;
+  reorderWidgets: (fromId: WidgetId, toId: WidgetId) => Promise<void>;
+  resetDefaultWidgets: () => Promise<void>;
+
+  // Agent & approval actions
+  setSelectedAgentFilter: (agentId: AgentId | null) => void;
+  setSelectedUsageAgent: (agentId: AgentId) => void;
+  resolveApproval: (requestId: string, decision: ApprovalDecision) => Promise<void>;
+  answerQuestion: (answer: QuestionAnswer) => Promise<void>;
+  deferQuestionToTerminal: (requestId: string, sessionId: string | null) => Promise<void>;
+  focusSession: (sessionId: string) => Promise<void>;
+  resumeSession: (entryId: string) => Promise<void>;
+  refreshUsage: (agentId?: AgentId) => Promise<void>;
+  refreshRecentSessions: () => Promise<void>;
+
+  // Widget actions
+  toggleGitPin: () => Promise<void>;
+  refreshSystemStats: () => Promise<void>;
+  refreshPorts: () => Promise<void>;
+  killPort: (pid: number, port: number) => Promise<void>;
+  openUrl: (url: string) => Promise<void>;
+  refreshDocker: () => Promise<void>;
+  controlDocker: (id: string, action: DockerContainerAction) => Promise<void>;
+  controlTimer: (cmd: FocusTimerCommand) => Promise<void>;
+  setClipboardOptIn: (enabled: boolean) => Promise<void>;
+  setClipboardPaused: (paused: boolean) => Promise<void>;
+  clearClipboard: () => Promise<void>;
+  toggleClipboardPin: (id: string) => Promise<void>;
+  translate: (req: TranslationRequest) => Promise<TranslationResult | null>;
+  saveQuickLaunchSlots: (slots: QuickLaunchSlot[]) => Promise<void>;
+  launchQuickSlot: (slot: QuickLaunchSlot) => Promise<void>;
+
+  // Doctor & hook installer
+  refreshDoctor: () => Promise<void>;
+  previewAgentHook: (agentId: AgentId) => Promise<void>;
+  clearInstallPreview: () => void;
+  installAgentHook: (agentId: AgentId) => Promise<void>;
+  uninstallAgentHook: (agentId: AgentId) => Promise<void>;
+
+  // Incoming Tauri push handlers
+  applyFleetUpdate: (fleet: SessionFleetState) => void;
+  applyHudEvent: (event: HudEvent) => void;
+  applyCostUpdate: (costSummary: CostSummary) => void;
+
+  // Browser preview simulators (no-op in Tauri unless called)
+  simulateApproval: () => void;
+  simulateQuestion: () => void;
+  simulateCompletion: () => void;
+}
+
+let completionTimer: ReturnType<typeof setTimeout> | null = null;
+let peekTimer: ReturnType<typeof setTimeout> | null = null;
+
+export const useHudStore = create<HudStoreState>((set, get) => ({
+  hydrated: false,
+  isDemoMode: !tauriBridge.isTauri(),
+  nowMs: Date.now(),
   windowingCapability: null,
 
-  setExpanded: (expanded) => set({ expanded }),
-  setHovered: (hovered) => set({ hovered }),
+  expanded: false,
+  locked: false,
+  hovered: false,
+  inlineMode: 'widgets',
+  overlayTab: 'sessions',
+  completionFlash: false,
+  peekVisible: false,
+  peekReasonKey: null,
+
+  settings: createDefaultSettings(),
+
+  agents: [],
+  fleet: emptyFleet,
+  selectedAgentFilter: null,
+  selectedUsageAgent: 'codex',
+  costSummary: null,
+  recentSessions: [],
+
+  gitStatus: null,
+  systemStats: null,
+  ports: [],
+  docker: null,
+  focusTimer: null,
+  clipboard: null,
+  translations: [],
+  translating: false,
+  quickLaunchSlots: [],
+  doctorReport: null,
+  installPreview: null,
 
   hydrate: async () => {
-    if (!isTauriRuntime()) {
+    try {
+      const [
+        settings,
+        agents,
+        fleet,
+        costSummary,
+        windowingCapability,
+        recentSessions,
+        gitStatus,
+        systemStats,
+        ports,
+        docker,
+        focusTimer,
+        clipboard,
+        translations,
+        quickLaunchSlots,
+        doctorReport,
+      ] = await Promise.all([
+        tauriBridge.getAppSettings(),
+        tauriBridge.getAgentDescriptors(),
+        tauriBridge.getFleetState(),
+        tauriBridge.getCostSummary(),
+        tauriBridge.getWindowingCapability(),
+        tauriBridge.searchSessions({ text: null, agent_id: null, project_name: null, limit: 24, offset: 0 }),
+        tauriBridge.getGitStatus(),
+        tauriBridge.getSystemStats(),
+        tauriBridge.getListeningPorts(),
+        tauriBridge.getDockerSnapshot(),
+        tauriBridge.getFocusTimerState(),
+        tauriBridge.getClipboardState(),
+        tauriBridge.getTranslationHistory(),
+        tauriBridge.getQuickLaunchSlots(),
+        tauriBridge.getDoctorReport(),
+      ]);
+
+      await loadAndSetLocale(settings.locale);
+
+      // Select initial usage agent neutrally: prefer dominant active agent, else first agent with data.
+      const preferredUsageAgent =
+        fleet.dominant_agent_id ??
+        Object.keys(costSummary.by_agent)[0] ??
+        agents[0]?.id ??
+        'claude_code';
+
+      set({
+        hydrated: true,
+        isDemoMode: !tauriBridge.isTauri(),
+        settings,
+        agents,
+        fleet,
+        costSummary,
+        windowingCapability,
+        recentSessions,
+        gitStatus,
+        systemStats,
+        ports,
+        docker,
+        focusTimer,
+        clipboard,
+        translations,
+        quickLaunchSlots,
+        doctorReport,
+        selectedUsageAgent: preferredUsageAgent,
+      });
+    } catch {
+      set({ hydrated: true });
+    }
+  },
+
+  tickNow: () => {
+    const state = get();
+    const nextNow = Date.now();
+    let nextTimer = state.focusTimer;
+
+    // Advance running focus timer cleanly every second in local state.
+    if (nextTimer && nextTimer.running) {
+      if (nextTimer.mode === 'stopwatch') {
+        nextTimer = { ...nextTimer, elapsed_secs: nextTimer.elapsed_secs + 1 };
+      } else if (nextTimer.remaining_secs > 1) {
+        nextTimer = {
+          ...nextTimer,
+          remaining_secs: nextTimer.remaining_secs - 1,
+          elapsed_secs: nextTimer.elapsed_secs + 1,
+        };
+      } else {
+        // Phase/countdown completed
+        if (nextTimer.mode === 'pomodoro') {
+          const isFocus = nextTimer.phase === 'focus';
+          const completed = isFocus ? nextTimer.completed_pomodoros + 1 : nextTimer.completed_pomodoros;
+          const nextPhase = isFocus
+            ? completed % 4 === 0
+              ? 'long_break'
+              : 'short_break'
+            : 'focus';
+          const nextSecs =
+            nextPhase === 'focus'
+              ? nextTimer.work_duration_secs
+              : nextPhase === 'long_break'
+                ? nextTimer.long_break_secs
+                : nextTimer.short_break_secs;
+          nextTimer = {
+            ...nextTimer,
+            running: false,
+            phase: nextPhase,
+            completed_pomodoros: completed,
+            remaining_secs: nextSecs,
+            target_secs: nextSecs,
+          };
+        } else {
+          nextTimer = { ...nextTimer, running: false, remaining_secs: 0 };
+        }
+        state.triggerCompletionFlash();
+      }
+    }
+
+    set({ nowMs: nextNow, focusTimer: nextTimer });
+  },
+
+  setExpanded: (expanded) => {
+    const state = get();
+    if (expanded) {
+      const hasQuestion = state.fleet.pending_questions.length > 0;
+      const nextMode =
+        state.inlineMode === 'widgets' && hasQuestion ? 'question' : state.inlineMode;
+      set({ expanded: true, inlineMode: nextMode });
+    } else {
+      set({
+        expanded: false,
+        inlineMode: state.fleet.pending_questions.length > 0 ? 'question' : 'widgets',
+      });
+    }
+  },
+
+  setLocked: (locked) => set({ locked }),
+  setHovered: (hovered) => set({ hovered }),
+  setInlineMode: (inlineMode) => set({ inlineMode, expanded: true }),
+  setOverlayTab: (overlayTab) => set({ overlayTab }),
+
+  openFeatureView: async (tab, forceInline = false) => {
+    const { settings } = get();
+    set({ overlayTab: tab });
+    if (!forceInline && settings.overlay_mode === 'centered_overlay' && tauriBridge.isTauri()) {
+      await tauriBridge.toggleOverlayWindow(true, tab);
+      if (!get().locked) {
+        set({ expanded: false, inlineMode: 'widgets' });
+      }
       return;
     }
-    try {
-      const [settings, agents, fleet, costSummary, windowingCapability] = await Promise.all([
-        toprailIpc.getAppSettings(),
-        toprailIpc.getAgentDescriptors(),
-        toprailIpc.getFleetState(),
-        toprailIpc.getCostSummary(),
-        toprailIpc.getWindowingCapability(),
-      ]);
-      set({ settings, agents, fleet, costSummary, windowingCapability });
-    } catch {
-      // Backend may still be initializing during early mount.
+    set({ expanded: true, inlineMode: tab });
+  },
+
+  closeInlineMode: () => {
+    set({ inlineMode: 'widgets' });
+  },
+
+  reportActiveRect: (rect) => {
+    void tauriBridge.setActiveRect(rect);
+  },
+
+  triggerCompletionFlash: () => {
+    if (completionTimer) clearTimeout(completionTimer);
+    if (peekTimer) clearTimeout(peekTimer);
+    set({ completionFlash: true, peekVisible: get().settings.peek_notifications });
+    completionTimer = setTimeout(() => {
+      set({ completionFlash: false });
+    }, 2600);
+    peekTimer = setTimeout(() => {
+      if (get().fleet.pending_approvals.length === 0) {
+        set({ peekVisible: false });
+      }
+    }, 2400);
+  },
+
+  updateSettings: async (patch) => {
+    const next: AppSettings = { ...get().settings, ...patch };
+    set({ settings: next });
+    if (patch.locale) {
+      await loadAndSetLocale(patch.locale);
     }
+    const saved = await tauriBridge.updateAppSettings(next);
+    const clipboard =
+      patch.clipboard_opt_in !== undefined ? await tauriBridge.getClipboardState() : get().clipboard;
+    set({ settings: saved, clipboard });
+  },
+
+  applySettingsUpdate: async (next) => {
+    const prev = get().settings;
+    set({ settings: next });
+    if (next.locale !== prev.locale) {
+      await loadAndSetLocale(next.locale);
+    }
+    if (next.clipboard_opt_in !== prev.clipboard_opt_in) {
+      const clipboard = await tauriBridge.getClipboardState();
+      set({ clipboard });
+    }
+  },
+
+  setLocale: async (locale) => {
+    await get().updateSettings({ locale });
+  },
+
+  toggleWidget: async (id) => {
+    const current = get().settings.active_widgets;
+    const enabledCount = current.filter((w) => w.enabled).length;
+    const target = current.find((w) => w.id === id);
+    if (!target) return;
+
+    // Enforce comfortable 2–9 active widgets bounds.
+    if (target.enabled && enabledCount <= 2) return;
+    if (!target.enabled && enabledCount >= 9) return;
+
+    const updated = current.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w));
+    await get().updateSettings({ active_widgets: updated });
+  },
+
+  reorderWidgets: async (fromId, toId) => {
+    if (fromId === toId) return;
+    const sorted = [...get().settings.active_widgets].sort((a, b) => a.order - b.order);
+    const fromIdx = sorted.findIndex((w) => w.id === fromId);
+    const toIdx = sorted.findIndex((w) => w.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const [moved] = sorted.splice(fromIdx, 1);
+    sorted.splice(toIdx, 0, moved);
+    const reordered = sorted.map((w, idx) => ({ ...w, order: idx }));
+    await get().updateSettings({ active_widgets: reordered });
+  },
+
+  resetDefaultWidgets: async () => {
+    await get().updateSettings({ active_widgets: createDefaultWidgets() });
+  },
+
+  setSelectedAgentFilter: (selectedAgentFilter) => set({ selectedAgentFilter }),
+  setSelectedUsageAgent: (selectedUsageAgent) => set({ selectedUsageAgent }),
+
+  resolveApproval: async (requestId, decision) => {
+    // Optimistically remove the approval so the UI responds instantaneously.
+    set((state) => ({
+      fleet: {
+        ...state.fleet,
+        pending_approvals: state.fleet.pending_approvals.filter((r) => r.request_id !== requestId),
+      },
+    }));
+    await tauriBridge.resolveApproval(requestId, decision);
+  },
+
+  answerQuestion: async (answer) => {
+    set((state) => {
+      const remaining = state.fleet.pending_questions.filter(
+        (q) => q.request_id !== answer.request_id,
+      );
+      return {
+        fleet: { ...state.fleet, pending_questions: remaining },
+        inlineMode:
+          remaining.length === 0 && state.inlineMode === 'question' ? 'widgets' : state.inlineMode,
+      };
+    });
+    await tauriBridge.answerQuestion(answer);
+  },
+
+  deferQuestionToTerminal: async (requestId, sessionId) => {
+    set((state) => {
+      const remaining = state.fleet.pending_questions.filter((q) => q.request_id !== requestId);
+      return {
+        fleet: { ...state.fleet, pending_questions: remaining },
+        inlineMode:
+          remaining.length === 0 && state.inlineMode === 'question' ? 'widgets' : state.inlineMode,
+      };
+    });
+    await tauriBridge.deferQuestionToTerminal(requestId, sessionId);
+    if (sessionId) {
+      await tauriBridge.focusSession(sessionId);
+    }
+  },
+
+  focusSession: async (sessionId) => {
+    await tauriBridge.focusSession(sessionId);
+    if (!get().locked) {
+      set({ expanded: false, inlineMode: 'widgets' });
+    }
+  },
+
+  resumeSession: async (entryId) => {
+    await tauriBridge.resumeSession(entryId);
+    if (!get().locked) {
+      set({ expanded: false, inlineMode: 'widgets' });
+    }
+  },
+
+  refreshUsage: async (agentId) => {
+    const costSummary = await tauriBridge.refreshUsageTelemetry(agentId);
+    set({ costSummary });
+  },
+
+  refreshRecentSessions: async () => {
+    const recentSessions = await tauriBridge.searchSessions({
+      text: null,
+      agent_id: null,
+      project_name: null,
+      limit: 24,
+      offset: 0,
+    });
+    set({ recentSessions });
+  },
+
+  toggleGitPin: async () => {
+    const current = get().gitStatus;
+    if (!current) return;
+    const next = await tauriBridge.toggleGitPin(!current.pinned_manually, current.repo_root);
+    set({ gitStatus: next });
+  },
+
+  refreshSystemStats: async () => {
+    const systemStats = await tauriBridge.getSystemStats();
+    set({ systemStats });
+  },
+
+  refreshPorts: async () => {
+    const ports = await tauriBridge.getListeningPorts();
+    set({ ports });
+  },
+
+  killPort: async (pid, port) => {
+    const ok = await tauriBridge.killPort(pid, port);
+    if (ok) {
+      set((state) => ({ ports: state.ports.filter((p) => p.port !== port) }));
+    }
+  },
+
+  openUrl: async (url) => {
+    await tauriBridge.openExternalUrl(url);
+  },
+
+  refreshDocker: async () => {
+    const docker = await tauriBridge.getDockerSnapshot();
+    set({ docker });
+  },
+
+  controlDocker: async (id, action) => {
+    const docker = await tauriBridge.controlDockerContainer(id, action);
+    set({ docker });
+  },
+
+  controlTimer: async (cmd) => {
+    const focusTimer = await tauriBridge.controlFocusTimer(cmd);
+    set({ focusTimer });
+  },
+
+  setClipboardOptIn: async (enabled) => {
+    await get().updateSettings({ clipboard_opt_in: enabled });
+  },
+
+  setClipboardPaused: async (paused) => {
+    const clipboard = await tauriBridge.setClipboardPaused(paused);
+    set({ clipboard });
+  },
+
+  clearClipboard: async () => {
+    const clipboard = await tauriBridge.clearClipboardHistory();
+    set({ clipboard });
+  },
+
+  toggleClipboardPin: async (id) => {
+    const clipboard = await tauriBridge.toggleClipboardPin(id);
+    set({ clipboard });
+  },
+
+  translate: async (req) => {
+    if (!req.text.trim()) return null;
+    set({ translating: true });
+    try {
+      const result = await tauriBridge.translateText(req);
+      set((state) => ({
+        translating: false,
+        translations: [result, ...state.translations.filter((r) => r.id !== result.id)].slice(0, 20),
+      }));
+      return result;
+    } catch {
+      set({ translating: false });
+      return null;
+    }
+  },
+
+  saveQuickLaunchSlots: async (slots) => {
+    const saved = await tauriBridge.saveQuickLaunchSlots(slots);
+    set({ quickLaunchSlots: saved });
+  },
+
+  launchQuickSlot: async (slot) => {
+    await tauriBridge.launchQuickSlot(slot, get().fleet.active_cwd);
+  },
+
+  refreshDoctor: async () => {
+    const [doctorReport, agents] = await Promise.all([
+      tauriBridge.getDoctorReport(),
+      tauriBridge.getAgentDescriptors(),
+    ]);
+    set({ doctorReport, agents });
+  },
+
+  previewAgentHook: async (agentId) => {
+    const installPreview = await tauriBridge.previewAgentHook(agentId);
+    set({ installPreview });
+  },
+
+  clearInstallPreview: () => set({ installPreview: null }),
+
+  installAgentHook: async (agentId) => {
+    await tauriBridge.installAgentHook(agentId);
+    const agents = await tauriBridge.getAgentDescriptors();
+    set({ agents, installPreview: null });
+  },
+
+  uninstallAgentHook: async (agentId) => {
+    await tauriBridge.uninstallAgentHook(agentId);
+    const agents = await tauriBridge.getAgentDescriptors();
+    set({ agents, installPreview: null });
+  },
+
+  applyFleetUpdate: (fleet) => {
+    const prev = get().fleet;
+    const hadQuestion = prev.pending_questions.length > 0;
+    const hasQuestion = fleet.pending_questions.length > 0;
+    set((state) => ({
+      fleet,
+      inlineMode:
+        !hadQuestion && hasQuestion && state.expanded && state.inlineMode === 'widgets'
+          ? 'question'
+          : !hasQuestion && state.inlineMode === 'question'
+            ? 'widgets'
+            : state.inlineMode,
+    }));
+  },
+
+  applyHudEvent: (event) => {
+    if (event.kind === 'session_completed') {
+      get().triggerCompletionFlash();
+    } else if (event.kind === 'approval_requested' && get().settings.peek_notifications) {
+      set({ peekVisible: true });
+    } else if (event.kind === 'question_requested' && get().expanded) {
+      set({ inlineMode: 'question' });
+    }
+  },
+
+  applyCostUpdate: (costSummary) => set({ costSummary }),
+
+  simulateApproval: () => {
+    const approval = createDemoApproval();
+    set((state) => ({
+      peekVisible: true,
+      fleet: {
+        ...state.fleet,
+        pending_approvals: [approval, ...state.fleet.pending_approvals],
+      },
+    }));
+  },
+
+  simulateQuestion: () => {
+    const q = createDemoQuestion();
+    set((state) => ({
+      expanded: true,
+      inlineMode: 'question',
+      fleet: {
+        ...state.fleet,
+        pending_questions: [q, ...state.fleet.pending_questions],
+      },
+    }));
+  },
+
+  simulateCompletion: () => {
+    get().triggerCompletionFlash();
   },
 }));

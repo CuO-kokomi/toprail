@@ -1,0 +1,411 @@
+//! Background services, loopback server wiring, platform HUD windowing, and system tray.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::Utc;
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::mpsc;
+use toprail_core::{NormalizedAgentEvent, PlacementMode, RawHookEvent, SessionState};
+use toprail_platform::windowing::{HudEnvelope, NativeWindowHandle};
+use toprail_server::pending::PendingBroker;
+use toprail_server::{start_server_with_statusline, ServerConfig, StatuslineEvent};
+
+use crate::state::{AppState, OverlayTab};
+
+/// Event names mirrored 1:1 in `apps/desktop/src/lib/tauriBridge.ts`.
+pub const EVENT_FLEET_UPDATED: &str = "toprail://fleet-updated";
+pub const EVENT_HUD_EVENT: &str = "toprail://hud-event";
+pub const EVENT_COST_UPDATED: &str = "toprail://cost-updated";
+pub const EVENT_HOVER_CHANGED: &str = "toprail://hover-changed";
+pub const EVENT_OPEN_OVERLAY: &str = "toprail://open-overlay";
+pub const EVENT_SETTINGS_UPDATED: &str = "toprail://settings-updated";
+
+/// Emits the latest [`toprail_core::SessionFleetState`] to all webview windows.
+pub fn emit_fleet_snapshot(app: &AppHandle, state: &AppState) {
+    let snapshot = state.fleet_snapshot();
+    let _ = app.emit(EVENT_FLEET_UPDATED, snapshot);
+}
+
+/// Shows or hides the secondary centered `overlay` window and optionally switches its active tab.
+pub fn open_or_toggle_overlay(
+    app: &AppHandle,
+    visible: bool,
+    tab: Option<OverlayTab>,
+) -> Result<(), String> {
+    if let Some(tab) = tab {
+        let _ = app.emit(EVENT_OPEN_OVERLAY, tab);
+    }
+    if let Some(win) = app.get_webview_window("overlay") {
+        if visible {
+            win.show().map_err(|e| e.to_string())?;
+            win.set_focus().map_err(|e| e.to_string())?;
+        } else {
+            win.hide().map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Attaches `ToprailWindowManager` to the native `hud` window handle and relays OS hover events.
+pub fn configure_hud_window(app: &AppHandle, state: &AppState) {
+    let Some(win) = app.get_webview_window("hud") else {
+        return;
+    };
+
+    let placement = state
+        .settings
+        .lock()
+        .map(|s| s.placement)
+        .unwrap_or(PlacementMode::FlushTop);
+
+    let native_handle = extract_native_handle(&win);
+    if let Some(handle) = native_handle {
+        match state
+            .window_manager
+            .configure_hud_window(handle, HudEnvelope::default(), placement)
+        {
+            Ok(metrics) => {
+                tracing::info!(
+                    monitor = %metrics.id,
+                    notch = metrics.has_hardware_notch,
+                    capability = ?state.window_manager.capability(),
+                    "configured top-anchored Toprail HUD window"
+                );
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "HUD native window setup fell back to standard Tauri window");
+            }
+        }
+
+        let app_for_hover = app.clone();
+        if let Err(err) = state
+            .window_manager
+            .start_hover_tracking(Arc::new(move |inside| {
+                let _ = app_for_hover.emit(EVENT_HOVER_CHANGED, inside);
+            }))
+        {
+            tracing::warn!(error = %err, "unable to start native hover tracking");
+        }
+    }
+}
+
+fn extract_native_handle(win: &tauri::WebviewWindow) -> Option<NativeWindowHandle> {
+    #[cfg(target_os = "macos")]
+    {
+        win.ns_window().ok().map(NativeWindowHandle::MacOsNsWindow)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        win.hwnd()
+            .ok()
+            .map(|h| NativeWindowHandle::WindowsHwnd(h.0 as isize))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::Cast;
+        if let Ok(gtk_win) = win.gtk_window() {
+            let widget: gtk::Widget = gtk_win.upcast();
+            let ptr = glib::translate::ToGlibPtr::to_glib_none(&widget).0 as *mut std::ffi::c_void;
+            return Some(NativeWindowHandle::LinuxGtkWindow(ptr));
+        }
+        None
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = win;
+        None
+    }
+}
+
+/// Builds the cross-platform system tray icon & menu for quick access and GNOME fallback support.
+pub fn setup_system_tray(app: &AppHandle) -> Result<(), tauri::Error> {
+    let toggle_hud =
+        MenuItemBuilder::with_id("tray_toggle_hud", "Toggle Toprail HUD").build(app)?;
+    let open_sessions =
+        MenuItemBuilder::with_id("tray_sessions", "Session History & Search").build(app)?;
+    let open_cost = MenuItemBuilder::with_id("tray_cost", "Usage & Cost Dashboard").build(app)?;
+    let open_translator = MenuItemBuilder::with_id("tray_translator", "Translator").build(app)?;
+    let open_doctor = MenuItemBuilder::with_id("tray_doctor", "Hook Doctor").build(app)?;
+    let open_settings = MenuItemBuilder::with_id("tray_settings", "Settings").build(app)?;
+    let quit = MenuItemBuilder::with_id("tray_quit", "Quit Toprail").build(app)?;
+
+    let menu = MenuBuilder::new(app)
+        .items(&[
+            &toggle_hud,
+            &open_sessions,
+            &open_cost,
+            &open_translator,
+            &open_doctor,
+            &open_settings,
+            &quit,
+        ])
+        .build()?;
+
+    let mut builder = TrayIconBuilder::with_id("toprail-tray")
+        .menu(&menu)
+        .tooltip("Toprail")
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray_toggle_hud" => {
+                if let Some(win) = app.get_webview_window("hud") {
+                    if win.is_visible().unwrap_or(true) {
+                        let _ = win.hide();
+                    } else {
+                        let _ = win.show();
+                    }
+                }
+            }
+            "tray_sessions" => {
+                let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::Sessions));
+            }
+            "tray_cost" => {
+                let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::Cost));
+            }
+            "tray_translator" => {
+                let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::Translator));
+            }
+            "tray_doctor" => {
+                let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::Doctor));
+            }
+            "tray_settings" => {
+                let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::Settings));
+            }
+            "tray_quit" => {
+                if let Some(state) = app.try_state::<Arc<AppState>>() {
+                    state.shutdown_server_sync();
+                }
+                app.exit(0);
+            }
+            _ => {}
+        });
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+
+    let _tray = builder.build(app)?;
+    Ok(())
+}
+
+/// Starts the authenticated loopback server and all background ingestion/refresh loops.
+pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
+    // 1. Authenticated loopback HTTP/SSE server + hook/statusline ingestion loops.
+    let app_srv = app.clone();
+    let state_srv = Arc::clone(&state);
+    tauri::async_runtime::spawn(async move {
+        let (hook_tx, mut hook_rx) = mpsc::channel::<RawHookEvent>(256);
+        let (statusline_tx, mut statusline_rx) = mpsc::channel::<StatuslineEvent>(128);
+
+        let handle =
+            match start_server_with_statusline(ServerConfig::default(), hook_tx, statusline_tx)
+                .await
+            {
+                Ok(h) => h,
+                Err(err) => {
+                    tracing::error!(error = %err, "failed to start Toprail loopback server");
+                    return;
+                }
+            };
+
+        let port = handle.addr.port();
+        let pending = Arc::clone(&handle.pending);
+        let hud_tx = handle.hud_tx.clone();
+        tracing::info!(port, "Toprail loopback server listening on 127.0.0.1");
+
+        if let Ok(mut g) = state_srv.server_port.lock() {
+            *g = Some(port);
+        }
+        if let Ok(mut g) = state_srv.pending_broker.lock() {
+            *g = Some(Arc::clone(&pending));
+        }
+        if let Ok(mut g) = state_srv.server_handle.lock() {
+            *g = Some(handle);
+        }
+
+        // Hook ingestion loop
+        let app_hook = app_srv.clone();
+        let state_hook = Arc::clone(&state_srv);
+        let hud_tx_hook = hud_tx.clone();
+        let pending_hook = Arc::clone(&pending);
+        tauri::async_runtime::spawn(async move {
+            while let Some(raw) = hook_rx.recv().await {
+                if let Some(normalized) = state_hook.adapters.normalize_hook_event(raw).await {
+                    apply_normalized_event(
+                        &app_hook,
+                        &state_hook,
+                        &pending_hook,
+                        &hud_tx_hook,
+                        normalized,
+                    );
+                }
+            }
+        });
+
+        // Statusline ingestion loop
+        let app_sl = app_srv.clone();
+        let state_sl = Arc::clone(&state_srv);
+        let hud_tx_sl = hud_tx.clone();
+        let pending_sl = Arc::clone(&pending);
+        tauri::async_runtime::spawn(async move {
+            while let Some(sl) = statusline_rx.recv().await {
+                let raw = RawHookEvent {
+                    agent_id: sl.agent_id,
+                    event_name: "StatusLine".into(),
+                    session_id: sl
+                        .payload
+                        .get("session_id")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    pid: None,
+                    cwd: sl
+                        .payload
+                        .get("cwd")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string),
+                    received_at: sl.received_at,
+                    payload: sl.payload,
+                };
+                if let Some(normalized) = state_sl.adapters.normalize_hook_event(raw).await {
+                    apply_normalized_event(&app_sl, &state_sl, &pending_sl, &hud_tx_sl, normalized);
+                }
+            }
+        });
+    });
+
+    // 2. Focus Timer 1s ticker loop.
+    let state_timer = Arc::clone(&state);
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            interval.tick().await;
+            if let Ok(mut timer) = state_timer.focus_timer.lock() {
+                if let Some(alert) = timer.tick() {
+                    tracing::info!(?alert, "focus timer alert triggered");
+                }
+            }
+        }
+    });
+
+    // 3. Passive session poller & stale/dead-PID pruner (every 5s).
+    let app_poll = app.clone();
+    let state_poll = Arc::clone(&state);
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(5));
+        loop {
+            interval.tick().await;
+            let passive = state_poll.adapters.poll_all_passive_sessions().await;
+            let now = Utc::now();
+            let mut changed = false;
+            if let Ok(mut agg) = state_poll.fleet.lock() {
+                for session in passive {
+                    let events = agg.upsert_session_at(session, now);
+                    changed = true;
+                    for ev in events {
+                        let _ = app_poll.emit(EVENT_HUD_EVENT, ev);
+                    }
+                }
+                let pruned = agg.prune_stale_and_dead(
+                    now,
+                    toprail_core::state_machine::DEFAULT_STALE_SESSION_SECS,
+                );
+                if !pruned.is_empty() {
+                    changed = true;
+                }
+            }
+            if changed {
+                emit_fleet_snapshot(&app_poll, &state_poll);
+            }
+        }
+    });
+
+    // 4. Cross-agent FTS5 session history & LiteLLM cost summary refresher (startup + every 60s).
+    let app_hist = app;
+    let state_hist = state;
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            interval.tick().await;
+            let _ = refresh_history_and_cost(Some(&app_hist), &state_hist).await;
+        }
+    });
+}
+
+fn apply_normalized_event(
+    app: &AppHandle,
+    state: &AppState,
+    pending: &PendingBroker,
+    hud_tx: &tokio::sync::broadcast::Sender<toprail_core::HudEvent>,
+    normalized: NormalizedAgentEvent,
+) {
+    let now = Utc::now();
+
+    // Keep cached per-agent usage snapshots updated when statusline/usage reports arrive.
+    if let NormalizedAgentEvent::UsageReported { ref snapshot } = normalized {
+        if let Ok(mut map) = state.agent_usage.lock() {
+            map.insert(snapshot.agent_id.clone(), snapshot.clone());
+        }
+    }
+
+    // Reconcile handled-elsewhere approvals/questions when sessions advance.
+    match &normalized {
+        NormalizedAgentEvent::SessionUpdated { session } => {
+            pending.dismiss_handled_elsewhere(&session.id, &session.state, session.updated_at);
+        }
+        NormalizedAgentEvent::SessionEnded { session_id, .. } => {
+            pending.dismiss_handled_elsewhere(session_id, &SessionState::Disconnected, now);
+        }
+        _ => {}
+    }
+
+    let events = state
+        .fleet
+        .lock()
+        .map(|mut agg| agg.apply_event_at(normalized, now))
+        .unwrap_or_default();
+
+    for ev in events {
+        let _ = hud_tx.send(ev.clone());
+        let _ = app.emit(EVENT_HUD_EVENT, ev);
+    }
+
+    emit_fleet_snapshot(app, state);
+}
+
+/// Scans all 5 agents for session history + safe usage telemetry, indexes into SQLite FTS5,
+/// and recomputes the unified [`toprail_core::CostSummary`].
+pub async fn refresh_history_and_cost(
+    app: Option<&AppHandle>,
+    state: &AppState,
+) -> toprail_core::CostSummary {
+    let entries = state.adapters.scan_all_session_history(None).await;
+    if !entries.is_empty() {
+        if let Ok(mut index) = state.session_index.lock() {
+            let _ = index.upsert_entries(&entries);
+        }
+    }
+
+    let fetched_usage = state.adapters.fetch_all_usage_telemetry().await;
+    let merged_usage = {
+        let mut map = state.agent_usage.lock().unwrap_or_else(|e| e.into_inner());
+        for (id, snap) in fetched_usage {
+            map.insert(id, snap);
+        }
+        map.clone()
+    };
+
+    let now = Utc::now();
+    let summary = {
+        let pricing = state.pricing.lock().unwrap_or_else(|e| e.into_inner());
+        pricing.aggregate_from_history(&entries, merged_usage, now)
+    };
+
+    if let Ok(mut guard) = state.cost_summary.lock() {
+        *guard = summary.clone();
+    }
+    if let Some(app_handle) = app {
+        let _ = app_handle.emit(EVENT_COST_UPDATED, &summary);
+    }
+    summary
+}

@@ -1,0 +1,581 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import {
+  createDefaultSettings,
+  createDemoAgents,
+  createDemoClipboard,
+  createDemoCostSummary,
+  createDemoDocker,
+  createDemoDoctorReport,
+  createDemoFleet,
+  createDemoFocusTimer,
+  createDemoGitStatus,
+  createDemoInstallPreview,
+  createDemoPorts,
+  createDemoQuickLaunchSlots,
+  createDemoSessionHistory,
+  createDemoSystemStats,
+  createDemoTranslations,
+  createMockTranslation,
+} from '@/lib/mockData';
+import type {
+  ActiveRect,
+  AgentDescriptor,
+  AgentId,
+  AppSettings,
+  ApprovalDecision,
+  ClipboardState,
+  CostSummary,
+  DockerContainerAction,
+  DockerSnapshot,
+  DoctorReport,
+  FocusTimerCommand,
+  FocusTimerState,
+  GitStatusSnapshot,
+  HudEvent,
+  InstallReport,
+  ListeningPort,
+  OverlayTab,
+  QuestionAnswer,
+  QuickLaunchSlot,
+  SessionFleetState,
+  SessionHistoryEntry,
+  SessionSearchQuery,
+  SystemStatsSnapshot,
+  TranslationRequest,
+  TranslationResult,
+  WindowingCapability,
+} from '@/types/protocol';
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+async function safeInvoke<T>(
+  cmd: string,
+  args: Record<string, unknown> | undefined,
+  fallback: () => T,
+): Promise<T> {
+  if (!isTauriRuntime()) {
+    return fallback();
+  }
+  try {
+    return await invoke<T>(cmd, args);
+  } catch {
+    return fallback();
+  }
+}
+
+// ============================================================================
+// Browser Preview In-Memory State (used ONLY when `!isTauriRuntime()`)
+// ============================================================================
+
+interface DemoBackendState {
+  settings: AppSettings;
+  agents: AgentDescriptor[];
+  fleet: SessionFleetState;
+  costSummary: CostSummary;
+  history: SessionHistoryEntry[];
+  git: GitStatusSnapshot;
+  sys: SystemStatsSnapshot;
+  ports: ListeningPort[];
+  docker: DockerSnapshot;
+  timer: FocusTimerState;
+  clipboard: ClipboardState;
+  translations: TranslationResult[];
+  quickLaunch: QuickLaunchSlot[];
+  windowing: WindowingCapability;
+}
+
+let demoState: DemoBackendState | null = null;
+
+function getDemoState(): DemoBackendState {
+  if (!demoState) {
+    const settings = createDefaultSettings();
+    demoState = {
+      settings,
+      agents: createDemoAgents(),
+      fleet: createDemoFleet(),
+      costSummary: createDemoCostSummary(),
+      history: createDemoSessionHistory(),
+      git: createDemoGitStatus(),
+      sys: createDemoSystemStats(),
+      ports: createDemoPorts(),
+      docker: createDemoDocker(),
+      timer: createDemoFocusTimer(),
+      clipboard: createDemoClipboard(settings.clipboard_opt_in),
+      translations: createDemoTranslations(),
+      quickLaunch: createDemoQuickLaunchSlots(),
+      windowing: 'mac_os_ns_panel',
+    };
+  }
+  return demoState;
+}
+
+export interface BridgeEventHandlers {
+  onFleetUpdated?: (fleet: SessionFleetState) => void;
+  onHudEvent?: (event: HudEvent) => void;
+  onCostUpdated?: (summary: CostSummary) => void;
+  onHoverChanged?: (inside: boolean) => void;
+  onOpenOverlay?: (tab: OverlayTab) => void;
+  onSettingsUpdated?: (settings: AppSettings) => void;
+}
+
+export const tauriBridge = {
+  isTauri: isTauriRuntime,
+
+  // --------------------------------------------------------------------------
+  // Settings & Windowing
+  // --------------------------------------------------------------------------
+
+  getAppSettings(): Promise<AppSettings> {
+    return safeInvoke('get_app_settings', undefined, () => structuredClone(getDemoState().settings));
+  },
+
+  updateAppSettings(settings: AppSettings): Promise<AppSettings> {
+    return safeInvoke('update_app_settings', { settings }, () => {
+      const state = getDemoState();
+      state.settings = structuredClone(settings);
+      state.clipboard.enabled = settings.clipboard_opt_in;
+      return structuredClone(state.settings);
+    });
+  },
+
+  getWindowingCapability(): Promise<WindowingCapability> {
+    return safeInvoke('get_windowing_capability', undefined, () => getDemoState().windowing);
+  },
+
+  setActiveRect(rect: ActiveRect): Promise<void> {
+    if (!isTauriRuntime()) {
+      return Promise.resolve();
+    }
+    return invoke<void>('update_active_rect', { rect }).catch(() => undefined);
+  },
+
+  toggleOverlayWindow(visible: boolean, tab?: OverlayTab): Promise<void> {
+    if (!isTauriRuntime()) {
+      return Promise.resolve();
+    }
+    return invoke<void>('toggle_overlay_window', { visible, tab: tab ?? null }).catch(
+      () => undefined,
+    );
+  },
+
+  // --------------------------------------------------------------------------
+  // Multi-Agent Fleet, Approvals, Questions & Cost
+  // --------------------------------------------------------------------------
+
+  getAgentDescriptors(): Promise<AgentDescriptor[]> {
+    return safeInvoke('get_agent_descriptors', undefined, () =>
+      structuredClone(getDemoState().agents),
+    );
+  },
+
+  getFleetState(): Promise<SessionFleetState> {
+    return safeInvoke('get_fleet_state', undefined, () => structuredClone(getDemoState().fleet));
+  },
+
+  getCostSummary(): Promise<CostSummary> {
+    return safeInvoke('get_cost_summary', undefined, () =>
+      structuredClone(getDemoState().costSummary),
+    );
+  },
+
+  refreshUsageTelemetry(agentId?: AgentId): Promise<CostSummary> {
+    return safeInvoke('refresh_usage_telemetry', { agentId: agentId ?? null }, () => {
+      const state = getDemoState();
+      state.costSummary.updated_at = new Date().toISOString();
+      return structuredClone(state.costSummary);
+    });
+  },
+
+  resolveApproval(requestId: string, decision: ApprovalDecision): Promise<boolean> {
+    return safeInvoke('resolve_approval', { requestId, decision }, () => {
+      const state = getDemoState();
+      const idx = state.fleet.pending_approvals.findIndex((r) => r.request_id === requestId);
+      if (idx >= 0) {
+        state.fleet.pending_approvals.splice(idx, 1);
+        return true;
+      }
+      return false;
+    });
+  },
+
+  answerQuestion(answer: QuestionAnswer): Promise<boolean> {
+    return safeInvoke('answer_question', { answer }, () => {
+      const state = getDemoState();
+      const idx = state.fleet.pending_questions.findIndex((q) => q.request_id === answer.request_id);
+      if (idx >= 0) {
+        state.fleet.pending_questions.splice(idx, 1);
+        return true;
+      }
+      return false;
+    });
+  },
+
+  deferQuestionToTerminal(requestId: string, sessionId: string | null): Promise<boolean> {
+    return safeInvoke('defer_question_to_terminal', { requestId, sessionId }, () => {
+      const state = getDemoState();
+      state.fleet.pending_questions = state.fleet.pending_questions.filter(
+        (q) => q.request_id !== requestId,
+      );
+      return true;
+    });
+  },
+
+  focusSession(sessionId: string): Promise<boolean> {
+    return safeInvoke('focus_session', { sessionId }, () => true);
+  },
+
+  searchSessions(query: SessionSearchQuery): Promise<SessionHistoryEntry[]> {
+    return safeInvoke('search_sessions', { query }, () => {
+      const state = getDemoState();
+      const text = query.text?.trim().toLowerCase() ?? '';
+      return state.history
+        .filter((entry) => {
+          if (query.agent_id && entry.agent_id !== query.agent_id) return false;
+          if (query.project_name && entry.project_name !== query.project_name) return false;
+          if (!text) return true;
+          return (
+            entry.title.toLowerCase().includes(text) ||
+            entry.project_name.toLowerCase().includes(text) ||
+            (entry.snippet?.toLowerCase().includes(text) ?? false) ||
+            (entry.model?.toLowerCase().includes(text) ?? false)
+          );
+        })
+        .slice(query.offset, query.offset + query.limit);
+    });
+  },
+
+  resumeSession(entryId: string): Promise<boolean> {
+    return safeInvoke('resume_session', { entryId }, () => true);
+  },
+
+  // --------------------------------------------------------------------------
+  // Widgets: Git, System, Ports, Docker, Timer, Clipboard, Translator, Launch
+  // --------------------------------------------------------------------------
+
+  getGitStatus(cwd?: string | null): Promise<GitStatusSnapshot> {
+    return safeInvoke('get_git_status', { cwd: cwd ?? null }, () =>
+      structuredClone(getDemoState().git),
+    );
+  },
+
+  toggleGitPin(pinned: boolean, repoRoot: string | null): Promise<GitStatusSnapshot> {
+    return safeInvoke('toggle_git_pin', { pinned, repoRoot }, () => {
+      const state = getDemoState();
+      state.git.pinned_manually = pinned;
+      return structuredClone(state.git);
+    });
+  },
+
+  getSystemStats(): Promise<SystemStatsSnapshot> {
+    return safeInvoke('get_system_stats', undefined, () => {
+      const state = getDemoState();
+      // Subtle organic jitter in demo mode so the HUD feels alive.
+      const jitter = (base: number, spread: number, min: number, max: number) =>
+        Math.max(min, Math.min(max, base + (Math.random() - 0.5) * spread));
+      state.sys = {
+        ...state.sys,
+        cpu_percent: Math.round(jitter(state.sys.cpu_percent, 6, 6, 84)),
+        net_rx_bytes_per_sec: Math.round(jitter(state.sys.net_rx_bytes_per_sec, 65_000, 2_400, 920_000)),
+        net_tx_bytes_per_sec: Math.round(jitter(state.sys.net_tx_bytes_per_sec, 22_000, 800, 320_000)),
+        updated_at: new Date().toISOString(),
+      };
+      return structuredClone(state.sys);
+    });
+  },
+
+  getListeningPorts(): Promise<ListeningPort[]> {
+    return safeInvoke('get_listening_ports', undefined, () => structuredClone(getDemoState().ports));
+  },
+
+  killPort(pid: number, port: number): Promise<boolean> {
+    return safeInvoke('kill_port', { pid, port }, () => {
+      const state = getDemoState();
+      state.ports = state.ports.filter((p) => p.port !== port);
+      return true;
+    });
+  },
+
+  openExternalUrl(url: string): Promise<void> {
+    return safeInvoke('open_external_url', { url }, () => {
+      if (typeof window !== 'undefined' && /^https?:\/\//i.test(url)) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    });
+  },
+
+  getDockerSnapshot(): Promise<DockerSnapshot> {
+    return safeInvoke('get_docker_snapshot', undefined, () =>
+      structuredClone(getDemoState().docker),
+    );
+  },
+
+  controlDockerContainer(id: string, action: DockerContainerAction): Promise<DockerSnapshot> {
+    return safeInvoke('control_docker_container', { id, action }, () => {
+      const state = getDemoState();
+      state.docker.containers = state.docker.containers.map((c) => {
+        if (c.id !== id) return c;
+        if (action === 'stop') return { ...c, running: false, state: 'exited' };
+        return { ...c, running: true, state: 'running' };
+      });
+      state.docker.updated_at = new Date().toISOString();
+      return structuredClone(state.docker);
+    });
+  },
+
+  getFocusTimerState(): Promise<FocusTimerState> {
+    return safeInvoke('get_focus_timer_state', undefined, () =>
+      structuredClone(getDemoState().timer),
+    );
+  },
+
+  controlFocusTimer(command: FocusTimerCommand): Promise<FocusTimerState> {
+    return safeInvoke('control_focus_timer', { command }, () => {
+      const state = getDemoState();
+      const t = { ...state.timer };
+      switch (command.kind) {
+        case 'set_mode': {
+          t.mode = command.mode;
+          t.running = false;
+          t.elapsed_secs = 0;
+          if (command.mode === 'pomodoro') {
+            t.phase = 'focus';
+            t.target_secs = t.work_duration_secs;
+            t.remaining_secs = t.work_duration_secs;
+          } else if (command.mode === 'countdown') {
+            t.phase = 'idle';
+            t.target_secs = t.target_secs > 0 ? t.target_secs : 15 * 60;
+            t.remaining_secs = t.target_secs;
+          } else {
+            t.phase = 'idle';
+            t.remaining_secs = 0;
+          }
+          break;
+        }
+        case 'toggle_running': {
+          t.running = !t.running;
+          if (t.mode === 'pomodoro' && t.phase === 'idle') {
+            t.phase = 'focus';
+          }
+          break;
+        }
+        case 'reset': {
+          t.running = false;
+          t.elapsed_secs = 0;
+          if (t.mode === 'pomodoro') {
+            t.remaining_secs =
+              t.phase === 'short_break'
+                ? t.short_break_secs
+                : t.phase === 'long_break'
+                  ? t.long_break_secs
+                  : t.work_duration_secs;
+          } else if (t.mode === 'countdown') {
+            t.remaining_secs = t.target_secs;
+          }
+          break;
+        }
+        case 'set_countdown_secs': {
+          t.running = false;
+          t.target_secs = Math.max(60, command.secs);
+          t.remaining_secs = t.target_secs;
+          break;
+        }
+        case 'adjust_countdown_secs': {
+          const next = Math.max(60, Math.min(180 * 60, t.remaining_secs + command.delta));
+          t.remaining_secs = next;
+          if (!t.running) {
+            t.target_secs = next;
+          }
+          break;
+        }
+        case 'skip_phase': {
+          t.running = false;
+          if (t.phase === 'focus') {
+            t.completed_pomodoros += 1;
+            const isLong = t.completed_pomodoros % 4 === 0;
+            t.phase = isLong ? 'long_break' : 'short_break';
+            t.remaining_secs = isLong ? t.long_break_secs : t.short_break_secs;
+            t.target_secs = t.remaining_secs;
+          } else {
+            t.phase = 'focus';
+            t.remaining_secs = t.work_duration_secs;
+            t.target_secs = t.work_duration_secs;
+          }
+          break;
+        }
+      }
+      state.timer = t;
+      return structuredClone(t);
+    });
+  },
+
+  getClipboardState(): Promise<ClipboardState> {
+    return safeInvoke('get_clipboard_state', undefined, () =>
+      structuredClone(getDemoState().clipboard),
+    );
+  },
+
+  setClipboardPaused(paused: boolean): Promise<ClipboardState> {
+    return safeInvoke('set_clipboard_paused', { paused }, () => {
+      const state = getDemoState();
+      state.clipboard.paused = paused;
+      return structuredClone(state.clipboard);
+    });
+  },
+
+  clearClipboardHistory(): Promise<ClipboardState> {
+    return safeInvoke('clear_clipboard_history', undefined, () => {
+      const state = getDemoState();
+      state.clipboard.items = state.clipboard.items.filter((i) => i.pinned);
+      return structuredClone(state.clipboard);
+    });
+  },
+
+  toggleClipboardPin(id: string): Promise<ClipboardState> {
+    return safeInvoke('toggle_clipboard_pin', { id }, () => {
+      const state = getDemoState();
+      state.clipboard.items = state.clipboard.items.map((item) =>
+        item.id === id ? { ...item, pinned: !item.pinned } : item,
+      );
+      return structuredClone(state.clipboard);
+    });
+  },
+
+  copyText(text: string): Promise<boolean> {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      return navigator.clipboard
+        .writeText(text)
+        .then(() => true)
+        .catch(() => true);
+    }
+    return Promise.resolve(true);
+  },
+
+  readClipboardText(): Promise<string> {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+      return navigator.clipboard.readText().catch(() => '');
+    }
+    return Promise.resolve('');
+  },
+
+  getTranslationHistory(): Promise<TranslationResult[]> {
+    return safeInvoke('get_translation_history', undefined, () =>
+      structuredClone(getDemoState().translations),
+    );
+  },
+
+  translateText(request: TranslationRequest): Promise<TranslationResult> {
+    return safeInvoke('translate_text', { request }, () => {
+      const state = getDemoState();
+      const result = createMockTranslation(request);
+      state.translations = [result, ...state.translations].slice(0, 20);
+      return result;
+    });
+  },
+
+  getQuickLaunchSlots(): Promise<QuickLaunchSlot[]> {
+    return safeInvoke('get_quick_launch_slots', undefined, () =>
+      structuredClone(getDemoState().quickLaunch),
+    );
+  },
+
+  saveQuickLaunchSlots(slots: QuickLaunchSlot[]): Promise<QuickLaunchSlot[]> {
+    return safeInvoke('save_quick_launch_slots', { slots }, () => {
+      const state = getDemoState();
+      state.quickLaunch = structuredClone(slots);
+      return structuredClone(state.quickLaunch);
+    });
+  },
+
+  launchQuickSlot(slot: QuickLaunchSlot, activeCwd: string | null): Promise<boolean> {
+    return safeInvoke('launch_quick_slot', { slot, activeCwd }, () => {
+      if (slot.target.kind === 'url' && typeof window !== 'undefined') {
+        if (/^https?:\/\//i.test(slot.target.url)) {
+          window.open(slot.target.url, '_blank', 'noopener,noreferrer');
+        }
+      }
+      return true;
+    });
+  },
+
+  // --------------------------------------------------------------------------
+  // Hook Installer & Doctor Diagnostics
+  // --------------------------------------------------------------------------
+
+  getDoctorReport(): Promise<DoctorReport> {
+    return safeInvoke('get_doctor_report', undefined, () =>
+      createDemoDoctorReport(getDemoState().windowing),
+    );
+  },
+
+  previewAgentHook(agentId: AgentId): Promise<InstallReport> {
+    return safeInvoke('preview_agent_hook', { agentId }, () => {
+      const agent = getDemoState().agents.find((a) => a.id === agentId);
+      return createDemoInstallPreview(agentId, Boolean(agent?.integration_installed));
+    });
+  },
+
+  installAgentHook(agentId: AgentId): Promise<InstallReport> {
+    return safeInvoke('install_agent_hook', { agentId }, () => {
+      const state = getDemoState();
+      state.agents = state.agents.map((a) =>
+        a.id === agentId ? { ...a, integration_installed: true } : a,
+      );
+      return {
+        ...createDemoInstallPreview(agentId, true),
+        status: 'installed',
+      };
+    });
+  },
+
+  uninstallAgentHook(agentId: AgentId): Promise<InstallReport> {
+    return safeInvoke('uninstall_agent_hook', { agentId }, () => {
+      const state = getDemoState();
+      state.agents = state.agents.map((a) =>
+        a.id === agentId ? { ...a, integration_installed: false } : a,
+      );
+      return {
+        agent_id: agentId,
+        status: 'uninstalled',
+        changes: [],
+      };
+    });
+  },
+
+  // --------------------------------------------------------------------------
+  // Event Subscriptions (Tauri Push Events)
+  // --------------------------------------------------------------------------
+
+  async subscribe(handlers: BridgeEventHandlers): Promise<() => void> {
+    if (!isTauriRuntime()) {
+      return () => undefined;
+    }
+    const unlisteners: UnlistenFn[] = [];
+    const register = async <T>(event: string, fn?: (payload: T) => void) => {
+      if (!fn) return;
+      try {
+        const un = await listen<T>(event, (ev) => fn(ev.payload));
+        unlisteners.push(un);
+      } catch {
+        // Ignore if event listener cannot attach during early startup.
+      }
+    };
+
+    await Promise.all([
+      register<SessionFleetState>('toprail://fleet-updated', handlers.onFleetUpdated),
+      register<HudEvent>('toprail://hud-event', handlers.onHudEvent),
+      register<CostSummary>('toprail://cost-updated', handlers.onCostUpdated),
+      register<boolean>('toprail://hover-changed', handlers.onHoverChanged),
+      register<OverlayTab>('toprail://open-overlay', handlers.onOpenOverlay),
+      register<AppSettings>('toprail://settings-updated', handlers.onSettingsUpdated),
+    ]);
+
+    return () => {
+      for (const un of unlisteners) {
+        un();
+      }
+    };
+  },
+};

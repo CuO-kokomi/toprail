@@ -1,0 +1,116 @@
+import { useEffect } from 'react';
+import {
+  Activity,
+  History,
+  Languages,
+  Settings,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { tauriBridge } from '@/lib/tauriBridge';
+import { useHudStore } from '@/stores/hudStore';
+import type { OverlayTab } from '@/types/protocol';
+import { CostDashboardView } from '@/views/CostDashboardView';
+import { HookDoctorView } from '@/views/HookDoctorView';
+import { SessionManagerView } from '@/views/SessionManagerView';
+import { SettingsView } from '@/views/SettingsView';
+import { TranslatorView } from '@/views/TranslatorView';
+
+interface OverlayShellProps {
+  initialTab?: OverlayTab;
+  onClosePreview?: () => void;
+}
+
+const TABS: Array<{ id: OverlayTab; Icon: typeof History }> = [
+  { id: 'sessions', Icon: History },
+  { id: 'cost', Icon: Activity },
+  { id: 'translator', Icon: Languages },
+  { id: 'doctor', Icon: Wrench },
+  { id: 'settings', Icon: Settings },
+];
+
+export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) {
+  const { t } = useTranslation();
+  const { overlayTab, setOverlayTab } = useHudStore();
+
+  useEffect(() => {
+    if (initialTab) {
+      setOverlayTab(initialTab);
+    }
+  }, [initialTab, setOverlayTab]);
+
+  const handleClose = () => {
+    if (onClosePreview) {
+      onClosePreview();
+      return;
+    }
+    void tauriBridge.toggleOverlayWindow(false);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  return (
+    <div className="flex w-full h-full items-center justify-center p-3">
+      <div className="flex flex-col w-full h-full max-w-[860px] max-h-[520px] rounded-[24px] toprail-glass overflow-hidden text-white">
+        {/* Spotlight Header & Tab Switcher */}
+        <header className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-[var(--toprail-accent)]" />
+            <span className="text-[13px] font-bold tracking-tight text-white">
+              {t('overlay.title')}
+            </span>
+          </div>
+
+          <nav className="flex items-center gap-1 overflow-x-auto toprail-scroll" aria-label={t('overlay.title')}>
+            {TABS.map(({ id, Icon }) => {
+              const active = overlayTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setOverlayTab(id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold transition-colors shrink-0 ${
+                    active
+                      ? 'bg-[var(--toprail-accent)] text-slate-950'
+                      : 'bg-white/[0.06] text-white/70 hover:bg-white/12 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{t(`overlay.tabs.${id}`)}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label={t('overlay.close')}
+            title={t('overlay.shortcut_hint')}
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75 hover:text-white transition-colors shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </header>
+
+        {/* Active View Content */}
+        <main className="flex-1 min-h-0 p-4 overflow-hidden">
+          {overlayTab === 'sessions' && <SessionManagerView />}
+          {overlayTab === 'cost' && <CostDashboardView />}
+          {overlayTab === 'translator' && <TranslatorView />}
+          {overlayTab === 'doctor' && <HookDoctorView />}
+          {overlayTab === 'settings' && <SettingsView />}
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -91,7 +91,9 @@ impl AddAssign for TokenTotals {
         self.input_tokens = self.input_tokens.saturating_add(rhs.input_tokens);
         self.output_tokens = self.output_tokens.saturating_add(rhs.output_tokens);
         self.cache_read_tokens = self.cache_read_tokens.saturating_add(rhs.cache_read_tokens);
-        self.cache_write_tokens = self.cache_write_tokens.saturating_add(rhs.cache_write_tokens);
+        self.cache_write_tokens = self
+            .cache_write_tokens
+            .saturating_add(rhs.cache_write_tokens);
         self.reasoning_tokens = self.reasoning_tokens.saturating_add(rhs.reasoning_tokens);
     }
 }

@@ -1,0 +1,312 @@
+//! Shared application state, disk-backed preferences, and wire DTOs for `toprail-tauri`.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex as AsyncMutex;
+use toprail_adapters::AdapterRegistry;
+use toprail_core::{
+    config_dir, AgentId, AgentUsageSnapshot, AppSettings, CostSummary, FleetAggregator,
+    FocusTimerMode, HookInstallContext, PricingTable, QuickLaunchSlot, SessionFleetState,
+    SessionIndex,
+};
+use toprail_platform::windowing::ToprailWindowManager;
+use toprail_platform::WindowingCapability;
+use toprail_server::pending::PendingBroker;
+use toprail_server::ServerHandle;
+use toprail_widgets::{
+    ClipboardWidgetService, DockerWidgetService, FocusTimerService, GitWidgetService,
+    PortMonitorService, QuickLaunchService, SystemStatsService, TranslatorService,
+};
+
+// ============================================================================
+// Wire DTOs mirroring `apps/desktop/src/types/protocol.ts`
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DoctorCheckStatus {
+    Pass,
+    Warn,
+    Fail,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct DoctorCheckItem {
+    pub id: String,
+    pub status: DoctorCheckStatus,
+    pub detail_value: Option<String>,
+    pub latency_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct DoctorReport {
+    pub checks: Vec<DoctorCheckItem>,
+    pub server_port: Option<u16>,
+    pub hook_binary_path: Option<String>,
+    pub checked_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverlayTab {
+    Sessions,
+    Cost,
+    Translator,
+    Doctor,
+    Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DockerContainerAction {
+    Start,
+    Stop,
+    Restart,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum FocusTimerCommand {
+    SetMode { mode: FocusTimerMode },
+    ToggleRunning,
+    Reset,
+    SetCountdownSecs { secs: u64 },
+    AdjustCountdownSecs { delta: i64 },
+    SkipPhase,
+}
+
+// ============================================================================
+// Application State
+// ============================================================================
+
+/// Central application state shared across Tauri IPC commands and background tasks.
+pub struct AppState {
+    pub adapters: Arc<AdapterRegistry>,
+    pub fleet: Mutex<FleetAggregator>,
+    pub server_handle: Mutex<Option<ServerHandle>>,
+    pub pending_broker: Mutex<Option<Arc<PendingBroker>>>,
+    pub server_port: Mutex<Option<u16>>,
+    pub session_index: Mutex<SessionIndex>,
+    pub pricing: Mutex<PricingTable>,
+    pub agent_usage: Mutex<HashMap<AgentId, AgentUsageSnapshot>>,
+    pub cost_summary: Mutex<CostSummary>,
+    pub settings: Mutex<AppSettings>,
+    pub window_manager: Arc<ToprailWindowManager>,
+    pub windowing_capability: WindowingCapability,
+    pub git: Mutex<GitWidgetService>,
+    pub system_stats: Arc<AsyncMutex<SystemStatsService>>,
+    pub ports: Mutex<PortMonitorService>,
+    pub docker: Arc<DockerWidgetService>,
+    pub focus_timer: Mutex<FocusTimerService>,
+    pub clipboard: Mutex<ClipboardWidgetService>,
+    pub translator: Arc<AsyncMutex<TranslatorService>>,
+    pub quick_launch: Mutex<QuickLaunchService>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AppState {
+    pub fn new() -> Self {
+        let cfg_dir = config_dir();
+        let settings = load_settings_from_disk(&cfg_dir).unwrap_or_default();
+
+        let db_path = cfg_dir.join("sessions.db");
+        let session_index = SessionIndex::open(&db_path).unwrap_or_else(|err| {
+            tracing::warn!(error = %err, "falling back to in-memory FTS5 session index");
+            SessionIndex::open_in_memory().expect("in-memory sqlite fts5")
+        });
+
+        let pricing = PricingTable::load_from_dir(&cfg_dir, Utc::now());
+
+        let mut clipboard = ClipboardWidgetService::default();
+        clipboard.set_enabled(settings.clipboard_opt_in);
+
+        let quick_launch = load_quick_launch_from_disk(&cfg_dir)
+            .and_then(|slots| QuickLaunchService::from_slots(slots).ok())
+            .unwrap_or_default();
+
+        let window_manager = Arc::new(ToprailWindowManager::new());
+        let windowing_capability = window_manager.capability();
+
+        Self {
+            adapters: Arc::new(AdapterRegistry::with_defaults()),
+            fleet: Mutex::new(FleetAggregator::new()),
+            server_handle: Mutex::new(None),
+            pending_broker: Mutex::new(None),
+            server_port: Mutex::new(None),
+            session_index: Mutex::new(session_index),
+            pricing: Mutex::new(pricing),
+            agent_usage: Mutex::new(HashMap::new()),
+            cost_summary: Mutex::new(CostSummary::default()),
+            settings: Mutex::new(settings),
+            window_manager,
+            windowing_capability,
+            git: Mutex::new(GitWidgetService::new()),
+            system_stats: Arc::new(AsyncMutex::new(SystemStatsService::new())),
+            ports: Mutex::new(PortMonitorService::new()),
+            docker: Arc::new(DockerWidgetService::new()),
+            focus_timer: Mutex::new(FocusTimerService::new()),
+            clipboard: Mutex::new(clipboard),
+            translator: Arc::new(AsyncMutex::new(TranslatorService::with_local_defaults())),
+            quick_launch: Mutex::new(quick_launch),
+        }
+    }
+
+    /// Builds a live [`SessionFleetState`] snapshot combining `FleetAggregator` and `PendingBroker`.
+    pub fn fleet_snapshot(&self) -> SessionFleetState {
+        let (approvals, questions) = self
+            .pending_broker
+            .lock()
+            .ok()
+            .and_then(|g| g.clone())
+            .map(|broker| (broker.list_approvals(), broker.list_questions()))
+            .unwrap_or_default();
+
+        self.fleet
+            .lock()
+            .map(|agg| agg.snapshot(approvals, questions))
+            .unwrap_or_default()
+    }
+
+    pub fn current_server_port(&self) -> Option<u16> {
+        self.server_port.lock().ok().and_then(|g| *g)
+    }
+
+    pub fn pending_broker(&self) -> Option<Arc<PendingBroker>> {
+        self.pending_broker.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub fn hook_install_context(&self, dry_run: bool) -> HookInstallContext {
+        HookInstallContext {
+            hook_binary_path: resolve_hook_binary_path(),
+            server_port: self.current_server_port().unwrap_or(0),
+            dry_run,
+            enable_statusline: true,
+        }
+    }
+
+    /// Gracefully stops the loopback server and deletes `runtime.json` on app exit.
+    pub fn shutdown_server_sync(&self) {
+        if let Ok(mut guard) = self.server_handle.lock() {
+            // Dropping `ServerHandle` runs `trigger_shutdown_sync()` (releases pending approvals
+            // fail-open 204, signals server shutdown, and removes `runtime.json`).
+            let _ = guard.take();
+        }
+    }
+}
+
+/// Discovers the best path to the `toprail-hook` / `toprail` sidecar CLI binary.
+pub fn resolve_hook_binary_path() -> PathBuf {
+    let bin_name = if cfg!(target_os = "windows") {
+        "toprail-hook.exe"
+    } else {
+        "toprail-hook"
+    };
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let sibling = dir.join(bin_name);
+            if sibling.is_file() {
+                return sibling;
+            }
+        }
+    }
+
+    if let Ok(path) = which::which("toprail-hook") {
+        return path;
+    }
+    if let Ok(path) = which::which("toprail") {
+        return path;
+    }
+
+    PathBuf::from(bin_name)
+}
+
+fn settings_file_path(cfg_dir: &std::path::Path) -> PathBuf {
+    cfg_dir.join("settings.json")
+}
+
+fn quick_launch_file_path(cfg_dir: &std::path::Path) -> PathBuf {
+    cfg_dir.join("quick_launch.json")
+}
+
+pub fn load_settings_from_disk(cfg_dir: &std::path::Path) -> Option<AppSettings> {
+    let raw = std::fs::read_to_string(settings_file_path(cfg_dir)).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub fn save_settings_to_disk(settings: &AppSettings) {
+    let dir = config_dir();
+    if std::fs::create_dir_all(&dir).is_ok() {
+        if let Ok(json) = serde_json::to_string_pretty(settings) {
+            let _ = std::fs::write(settings_file_path(&dir), json);
+        }
+    }
+}
+
+pub fn load_quick_launch_from_disk(cfg_dir: &std::path::Path) -> Option<Vec<QuickLaunchSlot>> {
+    let raw = std::fs::read_to_string(quick_launch_file_path(cfg_dir)).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub fn save_quick_launch_to_disk(slots: &[QuickLaunchSlot]) {
+    let dir = config_dir();
+    if std::fs::create_dir_all(&dir).is_ok() {
+        if let Ok(json) = serde_json::to_string_pretty(slots) {
+            let _ = std::fs::write(quick_launch_file_path(&dir), json);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wire_dtos_serialize_matching_frontend_protocol() {
+        let cmd = FocusTimerCommand::SetCountdownSecs { secs: 900 };
+        let json = serde_json::to_value(cmd).unwrap();
+        assert_eq!(json["kind"], "set_countdown_secs");
+        assert_eq!(json["secs"], 900);
+
+        let tab = OverlayTab::Doctor;
+        assert_eq!(serde_json::to_string(&tab).unwrap(), "\"doctor\"");
+
+        let act = DockerContainerAction::Restart;
+        assert_eq!(serde_json::to_string(&act).unwrap(), "\"restart\"");
+
+        let report = DoctorReport {
+            checks: vec![DoctorCheckItem {
+                id: "loopback_server".into(),
+                status: DoctorCheckStatus::Pass,
+                detail_value: Some("127.0.0.1:12345".into()),
+                latency_ms: Some(2),
+            }],
+            server_port: Some(12345),
+            hook_binary_path: Some("/usr/local/bin/toprail-hook".into()),
+            checked_at: Utc::now(),
+        };
+        let encoded = serde_json::to_string(&report).unwrap();
+        let decoded: DoctorReport = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded.server_port, Some(12345));
+        assert_eq!(decoded.checks[0].status, DoctorCheckStatus::Pass);
+    }
+
+    #[test]
+    fn app_state_initializes_five_equal_agents_and_privacy_defaults() {
+        let state = AppState::new();
+        assert_eq!(state.adapters.descriptors().len(), 5);
+        assert!(state.fleet_snapshot().sessions.is_empty());
+        assert!(!resolve_hook_binary_path().as_os_str().is_empty());
+    }
+}

@@ -242,11 +242,23 @@ pub enum BuiltinAppRole {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum QuickLaunchTarget {
-    BuiltinRole { role: BuiltinAppRole },
-    App { path_or_id: String, args: Vec<String> },
-    Url { url: String },
-    ProjectDir { path: String, open_with: Option<BuiltinAppRole> },
-    ActiveAgentCwd { open_with: BuiltinAppRole },
+    BuiltinRole {
+        role: BuiltinAppRole,
+    },
+    App {
+        path_or_id: String,
+        args: Vec<String>,
+    },
+    Url {
+        url: String,
+    },
+    ProjectDir {
+        path: String,
+        open_with: Option<BuiltinAppRole>,
+    },
+    ActiveAgentCwd {
+        open_with: BuiltinAppRole,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

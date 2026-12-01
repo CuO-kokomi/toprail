@@ -1,99 +1,148 @@
-import { useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
-import { motion } from 'motion/react';
-import { Activity, Layers, Terminal } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { DemoPreviewDock } from '@/components/DemoPreviewDock';
+import { HudShell } from '@/components/HudShell';
+import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
+import type { OverlayTab } from '@/types/protocol';
+import { OverlayShell } from '@/views/OverlayShell';
 
-function HudShell() {
-  const { t } = useTranslation();
-  const { expanded, setExpanded, fleet, agents, hydrate } = useHudStore();
+const OVERLAY_TABS: readonly OverlayTab[] = [
+  'sessions',
+  'cost',
+  'translator',
+  'doctor',
+  'settings',
+];
 
-  useEffect(() => {
-    void hydrate();
-  }, [hydrate]);
-
-  const activeCount = fleet.sessions.length;
-  const approvalCount = fleet.pending_approvals.length;
-
-  return (
-    <div className="flex w-full h-full items-start justify-center pt-0 pointer-events-none">
-      <motion.div
-        layout
-        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-        onMouseEnter={() => setExpanded(true)}
-        onMouseLeave={() => setExpanded(false)}
-        className="pointer-events-auto border border-white/12 bg-[var(--toprail-surface)] backdrop-blur-xl shadow-2xl overflow-hidden"
-        style={{
-          borderBottomLeftRadius: 20,
-          borderBottomRightRadius: 20,
-          borderTopLeftRadius: 0,
-          borderTopRightRadius: 0,
-          width: expanded ? 760 : 280,
-          minHeight: expanded ? 188 : 38,
-        }}
-      >
-        <div className="flex items-center justify-between px-4 h-[38px] text-xs font-medium text-white/85">
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2 w-2 rounded-full bg-[var(--toprail-accent)]" />
-            <span className="font-semibold tracking-tight">{t('app.name')}</span>
-          </div>
-          <div className="flex items-center gap-2 text-white/60">
-            {approvalCount > 0 ? (
-              <span className="text-amber-400">
-                {t('hud.pending_approvals', { count: approvalCount })}
-              </span>
-            ) : activeCount > 0 ? (
-              <span>{t('hud.active_sessions', { count: activeCount })}</span>
-            ) : (
-              <span>{t('hud.idle')}</span>
-            )}
-          </div>
-        </div>
-
-        {expanded && (
-          <div className="grid grid-cols-3 gap-2.5 px-3.5 pb-3.5 pt-1">
-            <div className="rounded-xl bg-white/[0.05] border border-white/8 p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/65 mb-2">
-                <Terminal className="w-3.5 h-3.5 text-[var(--toprail-accent)]" />
-                <span>{t('widgets.agent_status')}</span>
-              </div>
-              <div className="text-xs text-white/50">
-                {agents.length > 0 ? `${agents.length} adapters` : t('hud.idle')}
-              </div>
-            </div>
-            <div className="rounded-xl bg-white/[0.05] border border-white/8 p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/65 mb-2">
-                <Activity className="w-3.5 h-3.5 text-sky-400" />
-                <span>{t('widgets.usage_cost')}</span>
-              </div>
-              <div className="text-xs text-white/50">$0.00</div>
-            </div>
-            <div className="rounded-xl bg-white/[0.05] border border-white/8 p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/65 mb-2">
-                <Layers className="w-3.5 h-3.5 text-violet-400" />
-                <span>{t('widgets.session_history')}</span>
-              </div>
-              <div className="text-xs text-white/50">FTS5 ready</div>
-            </div>
-          </div>
-        )}
-      </motion.div>
-    </div>
-  );
-}
-
-function OverlayShell() {
-  const { t } = useTranslation();
-  return (
-    <div className="flex w-full h-full items-center justify-center p-4">
-      <div className="w-full h-full rounded-2xl border border-white/12 bg-[var(--toprail-surface)] backdrop-blur-2xl p-5 text-white shadow-2xl">
-        <h1 className="text-sm font-semibold text-white/90">{t('overlay.title')}</h1>
-      </div>
-    </div>
-  );
+function parseHashRoute(hash: string): { shell: 'hud' | 'overlay'; tab?: OverlayTab } {
+  const cleaned = hash.replace(/^#\/?/, '').toLowerCase();
+  if (cleaned.startsWith('overlay')) {
+    const [, maybeTab] = cleaned.split('/');
+    const validTab = OVERLAY_TABS.find((t) => t === maybeTab);
+    return { shell: 'overlay', tab: validTab };
+  }
+  return { shell: 'hud' };
 }
 
 export default function App() {
-  const isOverlay = typeof window !== 'undefined' && window.location.hash === '#overlay';
-  return isOverlay ? <OverlayShell /> : <HudShell />;
+  const {
+    settings,
+    hydrate,
+    tickNow,
+    refreshSystemStats,
+    applyFleetUpdate,
+    applyHudEvent,
+    applyCostUpdate,
+    setExpanded,
+    setHovered,
+    setOverlayTab,
+    applySettingsUpdate,
+  } = useHudStore();
+
+  const [route, setRoute] = useState<{ shell: 'hud' | 'overlay'; tab?: OverlayTab }>(() =>
+    typeof window !== 'undefined' ? parseHashRoute(window.location.hash) : { shell: 'hud' },
+  );
+
+  // Sync window hash changes (#hud, #/hud, #overlay, #/overlay, #/overlay/cost).
+  useEffect(() => {
+    const onHashChange = () => {
+      setRoute(parseHashRoute(window.location.hash));
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Hydrate state + subscribe to Tauri push events.
+  useEffect(() => {
+    void hydrate();
+    let unlisten: (() => void) | null = null;
+    void tauriBridge
+      .subscribe({
+        onFleetUpdated: applyFleetUpdate,
+        onHudEvent: applyHudEvent,
+        onCostUpdated: applyCostUpdate,
+        onHoverChanged: (inside) => {
+          setHovered(inside);
+          if (inside) {
+            setExpanded(true);
+          }
+        },
+        onOpenOverlay: (tab) => {
+          setOverlayTab(tab);
+        },
+        onSettingsUpdated: (next) => {
+          void applySettingsUpdate(next);
+        },
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [
+    applyCostUpdate,
+    applyFleetUpdate,
+    applyHudEvent,
+    applySettingsUpdate,
+    hydrate,
+    setExpanded,
+    setHovered,
+    setOverlayTab,
+  ]);
+
+  // 1-second clock tick for elapsed tools, prompt-cache TTL bar, relative times, and focus timer.
+  useEffect(() => {
+    const id = setInterval(() => tickNow(), 1000);
+    return () => clearInterval(id);
+  }, [tickNow]);
+
+  // 3-second periodic system telemetry refresh.
+  useEffect(() => {
+    const id = setInterval(() => void refreshSystemStats(), 3000);
+    return () => clearInterval(id);
+  }, [refreshSystemStats]);
+
+  // Reflect active glass theme on document root for CSS variable tokens.
+  useEffect(() => {
+    document.documentElement.dataset.glassTheme = settings.glass_theme;
+  }, [settings.glass_theme]);
+
+  const inTauri = isTauriRuntime();
+
+  const switchDemoShell = (shell: 'hud' | 'overlay', tab?: OverlayTab) => {
+    if (tab) {
+      setOverlayTab(tab);
+    }
+    setRoute({ shell, tab });
+    if (typeof window !== 'undefined') {
+      window.location.hash = shell === 'overlay' ? `#/overlay${tab ? `/${tab}` : ''}` : '#/hud';
+    }
+  };
+
+  return (
+    <div
+      data-glass-theme={settings.glass_theme}
+      className={`w-full h-full ${inTauri ? 'bg-transparent' : 'toprail-demo-backdrop'}`}
+    >
+      {route.shell === 'overlay' ? (
+        <OverlayShell
+          initialTab={route.tab}
+          onClosePreview={!inTauri ? () => switchDemoShell('hud') : undefined}
+        />
+      ) : (
+        <HudShell
+          onOpenOverlayPreview={!inTauri ? (tab) => switchDemoShell('overlay', tab) : undefined}
+        />
+      )}
+
+      {!inTauri && (
+        <DemoPreviewDock
+          previewShell={route.shell}
+          onSwitchShell={(shell) => switchDemoShell(shell)}
+        />
+      )}
+    </div>
+  );
 }

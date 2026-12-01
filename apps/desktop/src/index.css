@@ -2,17 +2,42 @@
 
 :root {
   color-scheme: dark;
-  --toprail-surface: rgba(10, 12, 18, 0.88);
-  --toprail-surface-elevated: rgba(255, 255, 255, 0.06);
-  --toprail-border: rgba(255, 255, 255, 0.12);
+
+  /* Core glass & surface tokens (Obsidian default = deep high-contrast glass) */
+  --toprail-glass-bg: rgba(11, 13, 19, 0.88);
+  --toprail-glass-pill: rgba(9, 11, 16, 0.92);
+  --toprail-glass-blur: 28px;
+  --toprail-card-bg: rgba(255, 255, 255, 0.085);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.125);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.065);
+  --toprail-border: rgba(255, 255, 255, 0.13);
+  --toprail-border-strong: rgba(255, 255, 255, 0.24);
   --toprail-accent: #2dd4bf;
 
-  /* Agent semantic brand tokens */
+  /* Equal 5-agent semantic brand tokens */
   --agent-claude: #d97757;
   --agent-codex: #c7d2fe;
   --agent-opencode: #34d399;
   --agent-gemini: #60a5fa;
   --agent-antigravity: #818cf8;
+
+  /* Extended ecosystem agent tokens */
+  --agent-cursor: #a78bfa;
+  --agent-copilot: #38bdf8;
+  --agent-cline: #f472b6;
+  --agent-roo: #fb923c;
+  --agent-aider: #4ade80;
+}
+
+[data-glass-theme="frosted"] {
+  --toprail-glass-bg: rgba(22, 26, 38, 0.72);
+  --toprail-glass-pill: rgba(16, 19, 28, 0.84);
+  --toprail-glass-blur: 36px;
+  --toprail-card-bg: rgba(255, 255, 255, 0.135);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.18);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.095);
+  --toprail-border: rgba(255, 255, 255, 0.20);
+  --toprail-border-strong: rgba(255, 255, 255, 0.32);
 }
 
 html,
@@ -26,5 +51,121 @@ body,
   overflow: hidden;
   font-family:
     -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable",
-    "Inter", system-ui, sans-serif;
+    "Inter", "Noto Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature frosted glass shell with subtle top-lit 1px highlight rim */
+.toprail-glass {
+  background: var(--toprail-glass-bg);
+  backdrop-filter: blur(var(--toprail-glass-blur)) saturate(1.45);
+  -webkit-backdrop-filter: blur(var(--toprail-glass-blur)) saturate(1.45);
+  box-shadow:
+    0 24px 56px -12px rgba(0, 0, 0, 0.62),
+    0 8px 20px -6px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px var(--toprail-border);
+}
+
+.toprail-pill-glass {
+  background: var(--toprail-glass-pill);
+  backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  box-shadow:
+    0 12px 32px -6px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+}
+
+/* Floating modular widget card plate (single glass layer, no double blur) */
+.toprail-card {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--toprail-card-bg) 115%, transparent),
+    var(--toprail-card-bg)
+  );
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.toprail-card:hover {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.toprail-tile {
+  background: var(--toprail-tile-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Completion emerald breathing glow */
+@keyframes toprail-completion-pulse {
+  0% {
+    box-shadow:
+      0 0 0 1.5px rgba(52, 211, 153, 0.95),
+      0 0 24px 4px rgba(52, 211, 153, 0.62);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(52, 211, 153, 0.45),
+      0 0 14px 1px rgba(52, 211, 153, 0.24);
+  }
+  100% {
+    box-shadow:
+      0 0 0 1.5px rgba(52, 211, 153, 0.95),
+      0 0 26px 5px rgba(52, 211, 153, 0.68);
+  }
+}
+
+.toprail-completion-glow {
+  animation: toprail-completion-pulse 1.1s ease-in-out 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toprail-completion-glow {
+    animation: none;
+    box-shadow:
+      0 0 0 2px rgba(52, 211, 153, 0.85),
+      0 0 16px 2px rgba(52, 211, 153, 0.35);
+  }
+}
+
+/* Subtle dark custom scrollbars */
+.toprail-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.toprail-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.toprail-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.toprail-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+
+.toprail-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* Browser-only preview desktop wallpaper backdrop (never used inside Tauri) */
+.toprail-demo-backdrop {
+  background:
+    radial-gradient(ellipse 80% 55% at 20% 10%, rgba(99, 102, 241, 0.28), transparent 60%),
+    radial-gradient(ellipse 65% 50% at 80% 15%, rgba(45, 212, 191, 0.22), transparent 55%),
+    radial-gradient(ellipse 70% 60% at 50% 95%, rgba(217, 119, 87, 0.2), transparent 60%),
+    linear-gradient(160deg, #0b0f19 0%, #111827 52%, #090d16 100%);
 }

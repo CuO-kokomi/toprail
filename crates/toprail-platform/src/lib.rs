@@ -25,6 +25,12 @@ pub enum PlatformError {
     #[error("unsupported on this operating system or desktop environment")]
     Unsupported,
 
+    #[error("invalid argument: {detail}")]
+    InvalidArgument { detail: String },
+
+    #[error("main thread required for native window operation")]
+    MainThreadRequired,
+
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 

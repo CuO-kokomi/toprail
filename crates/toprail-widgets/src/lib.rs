@@ -11,3 +11,18 @@ pub mod quick_launch;
 pub mod sysinfo;
 pub mod timer;
 pub mod translator;
+
+pub use clipboard::{ClipboardIngestOutcome, ClipboardMetadata, ClipboardWidgetService};
+pub use docker::DockerWidgetService;
+pub use git::{GitDiffStats, GitInspectionResult, GitWidgetService};
+pub use ports::PortMonitorService;
+pub use quick_launch::{
+    QuickLaunchService, QuickLaunchValidationError, ResolvedLaunchAction, ALLOWED_URL_SCHEMES,
+    MAX_QUICK_LAUNCH_SLOTS,
+};
+pub use sysinfo::SystemStatsService;
+pub use timer::{CountdownPreset, FocusTimerService, PomodoroPreset, TimerAlert};
+pub use translator::{
+    builtin_provider_presets, detect_language, ChunkCallback, HttpTranslateEngine,
+    LocalAgentCliEngine, LocalCliKind, ProviderPreset, TranslateEngine, TranslatorService,
+};

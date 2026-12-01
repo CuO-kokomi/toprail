@@ -1,0 +1,298 @@
+import { useState } from 'react';
+import { ArrowUpRight, DollarSign, Gauge, RefreshCw } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { AgentBrandIcon, getAgentAccentColor } from '@/components/AgentIcons';
+import { getContextPercentColor, QuotaRing } from '@/components/StatusVisuals';
+import { WidgetCard } from '@/components/WidgetCard';
+import { formatCurrencyUsd, formatRelativeTime } from '@/lib/format';
+import { PRIMARY_AGENT_IDS } from '@/lib/mockData';
+import { useHudStore } from '@/stores/hudStore';
+import type { AgentId, CostBasis, QuotaWindow } from '@/types/protocol';
+import type { WidgetChromeProps } from '@/widgets/AgentStatusWidget';
+
+export function UsageCostWidget(chrome: WidgetChromeProps) {
+  const { t, i18n } = useTranslation();
+  const {
+    costSummary,
+    fleet,
+    nowMs,
+    selectedUsageAgent,
+    setSelectedUsageAgent,
+    refreshUsage,
+    openFeatureView,
+  } = useHudStore();
+
+  const [viewMode, setViewMode] = useState<'quota' | 'cost'>('quota');
+  const [agyPool, setAgyPool] = useState<'gemini' | 'claude'>('gemini');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const snapshot = costSummary?.by_agent[selectedUsageAgent] ?? null;
+  const accent = getAgentAccentColor(selectedUsageAgent);
+  const agentName = (id: AgentId) => {
+    const key = `agents.${id}`;
+    const res = t(key);
+    return res === key ? id : res;
+  };
+
+  const formatWindowLabel = (w: QuotaWindow): string => {
+    switch (w.kind.kind) {
+      case 'rolling_hours':
+        return t('usage_cost.window_hours', { hours: w.kind.hours });
+      case 'rolling_days':
+        return t('usage_cost.window_days', { days: w.kind.days });
+      case 'daily':
+        return t('usage_cost.window_daily');
+      case 'monthly':
+        return t('usage_cost.window_monthly');
+      case 'model_pool':
+        return w.kind.pool_key.endsWith('5h')
+          ? t('usage_cost.window_hours', { hours: 5 })
+          : t('usage_cost.window_days', { days: 7 });
+      case 'custom':
+      default:
+        return t('usage_cost.window_custom');
+    }
+  };
+
+  const formatReset = (resetsAt: string | null): string => {
+    if (!resetsAt) return t('common.no_data');
+    const diff = Date.parse(resetsAt) - nowMs;
+    if (Number.isNaN(diff) || diff <= 30_000) return t('usage_cost.reset_soon');
+    return formatRelativeTime(resetsAt, i18n.language, nowMs);
+  };
+
+  const costBasisBadge = (basis: CostBasis): { label: string; cls: string } => {
+    switch (basis) {
+      case 'subscription_quota':
+        return {
+          label: t('usage_cost.badge_subscription'),
+          cls: 'bg-sky-400/18 text-sky-300 border-sky-400/35',
+        };
+      case 'reported_by_agent':
+        return {
+          label: t('usage_cost.badge_reported'),
+          cls: 'bg-emerald-400/18 text-emerald-300 border-emerald-400/35',
+        };
+      case 'api_equivalent':
+      default:
+        return {
+          label: t('usage_cost.badge_api_equiv'),
+          cls: 'bg-amber-400/18 text-amber-300 border-amber-400/35',
+        };
+    }
+  };
+
+  // Support Antigravity dual Gemini + Claude quota pools cleanly.
+  const allWindows = snapshot?.windows ?? [];
+  const hasDualAgyPools =
+    selectedUsageAgent === 'antigravity' &&
+    allWindows.some((w) => w.id.startsWith('gemini_')) &&
+    allWindows.some((w) => w.id.startsWith('claude_'));
+
+  const visibleWindows = hasDualAgyPools
+    ? allWindows.filter((w) => w.id.startsWith(`${agyPool}_`)).slice(0, 2)
+    : allWindows.slice(0, 2);
+
+  const ringTint =
+    hasDualAgyPools && agyPool === 'claude' ? getAgentAccentColor('claude_code') : accent;
+
+  const liveSession = fleet.sessions.find((s) => s.agent_id === selectedUsageAgent);
+  const ctxPct = liveSession?.context ? Math.round(liveSession.context.used_percent) : null;
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await refreshUsage(selectedUsageAgent);
+    setRefreshing(false);
+  };
+
+  const basis = costBasisBadge(snapshot?.cost_basis ?? 'api_equivalent');
+
+  return (
+    <WidgetCard
+      title={
+        viewMode === 'cost'
+          ? t('widgets.usage_cost')
+          : snapshot?.plan_tier
+            ? `${agentName(selectedUsageAgent)} · ${snapshot.plan_tier}`
+            : agentName(selectedUsageAgent)
+      }
+      icon={<AgentBrandIcon agentId={selectedUsageAgent} size={13} />}
+      headerRight={
+        <button
+          type="button"
+          onClick={() => setViewMode((m) => (m === 'quota' ? 'cost' : 'quota'))}
+          title={viewMode === 'quota' ? t('usage_cost.switch_to_cost') : t('usage_cost.switch_to_quota')}
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-white/10 hover:bg-white/18 text-white/85 transition-colors"
+        >
+          {viewMode === 'quota' ? (
+            <>
+              <DollarSign className="w-2.5 h-2.5 text-emerald-300" />
+              <span>{t('usage_cost.mode_cost')}</span>
+            </>
+          ) : (
+            <>
+              <Gauge className="w-2.5 h-2.5 text-sky-300" />
+              <span>{t('usage_cost.mode_quota')}</span>
+            </>
+          )}
+        </button>
+      }
+      {...chrome}
+    >
+      <div className="flex flex-col justify-between h-full gap-1.5 min-h-0">
+        {viewMode === 'quota' ? (
+          <div className="flex flex-col justify-between flex-1 min-h-0">
+            {visibleWindows.length > 0 ? (
+              <div className="flex items-center justify-around gap-1.5 pt-0.5">
+                {visibleWindows.map((w) => {
+                  const remaining = Math.max(0, Math.min(100, 100 - w.used_percent));
+                  const label = formatWindowLabel(w);
+                  return (
+                    <QuotaRing
+                      key={w.id}
+                      label={label}
+                      remainingPercent={remaining}
+                      sublabel={formatReset(w.resets_at)}
+                      tint={ringTint}
+                      tooltip={t('usage_cost.remaining_tooltip', {
+                        label,
+                        remaining: Math.round(remaining),
+                        used: Math.round(w.used_percent),
+                      })}
+                      size={44}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
+                <span className="text-[11px] font-semibold text-white/75">
+                  {snapshot?.cost_today_usd != null
+                    ? formatCurrencyUsd(snapshot.cost_today_usd, i18n.language)
+                    : t('usage_cost.no_quota_data')}
+                </span>
+                <span className="text-[9.5px] text-white/50 line-clamp-2">
+                  {t('usage_cost.no_quota_hint')}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-1 text-[10px] pt-0.5">
+              <div className="flex items-center gap-1 min-w-0">
+                <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border truncate ${basis.cls}`}>
+                  {basis.label}
+                </span>
+                {ctxPct !== null && (
+                  <span
+                    className="text-[10px] font-semibold tabular-nums shrink-0"
+                    style={{ color: getContextPercentColor(ctxPct) }}
+                  >
+                    {t('agent_status.context_inline', { percent: ctxPct })}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {hasDualAgyPools && (
+                  <button
+                    type="button"
+                    onClick={() => setAgyPool((p) => (p === 'gemini' ? 'claude' : 'gemini'))}
+                    title={t('usage_cost.switch_pool')}
+                    className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/12 hover:bg-white/20 text-white/90"
+                  >
+                    {agyPool === 'gemini' ? t('usage_cost.pool_gemini') : t('usage_cost.pool_claude')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleRefresh()}
+                  aria-label={t('usage_cost.refresh_agent', { agent: agentName(selectedUsageAgent) })}
+                  className="p-0.5 rounded text-white/60 hover:text-white transition-colors"
+                >
+                  <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col justify-between flex-1 min-h-0 text-start">
+            <div className="grid grid-cols-3 gap-1.5">
+              <div className="rounded-xl toprail-tile px-2 py-1.5">
+                <div className="text-[9.5px] text-white/55">{t('usage_cost.today_label')}</div>
+                <div className="text-[12.5px] font-bold tabular-nums text-emerald-300 truncate">
+                  {formatCurrencyUsd(costSummary?.today_usd ?? 0, i18n.language)}
+                </div>
+              </div>
+              <div className="rounded-xl toprail-tile px-2 py-1.5">
+                <div className="text-[9.5px] text-white/55">{t('usage_cost.last_7d_label')}</div>
+                <div className="text-[12.5px] font-bold tabular-nums text-white truncate">
+                  {formatCurrencyUsd(costSummary?.last_7d_usd ?? 0, i18n.language)}
+                </div>
+              </div>
+              <div className="rounded-xl toprail-tile px-2 py-1.5">
+                <div className="text-[9.5px] text-white/55">{t('usage_cost.last_30d_label')}</div>
+                <div className="text-[12.5px] font-bold tabular-nums text-white/85 truncate">
+                  {formatCurrencyUsd(costSummary?.last_30d_usd ?? 0, i18n.language)}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-1 text-[10.5px]">
+              <span className="text-white/60 tabular-nums">
+                {t('usage_cost.burn_rate_label')}:{' '}
+                <strong className="text-amber-300 font-semibold">
+                  {t('usage_cost.burn_rate', {
+                    rate: formatCurrencyUsd(costSummary?.hourly_burn_rate_usd ?? 0, i18n.language),
+                  })}
+                </strong>
+              </span>
+              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-amber-400/18 text-amber-300 border-amber-400/35 shrink-0">
+                {t('usage_cost.badge_api_equiv')}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void openFeatureView('cost')}
+              className="flex items-center justify-center gap-1 py-1 rounded-xl bg-white/10 hover:bg-white/16 text-[10.5px] font-semibold text-white/90 transition-colors"
+            >
+              <span>{t('usage_cost.open_dashboard')}</span>
+              <ArrowUpRight className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
+        {/* Equal 5-agent switcher bar with live telemetry dots */}
+        <div className="grid grid-cols-5 gap-1 shrink-0 pt-0.5">
+          {PRIMARY_AGENT_IDS.map((agentId) => {
+            const selected = selectedUsageAgent === agentId;
+            const hasData = Boolean(costSummary?.by_agent[agentId]);
+            const tint = getAgentAccentColor(agentId);
+            return (
+              <button
+                key={agentId}
+                type="button"
+                onClick={() => setSelectedUsageAgent(agentId)}
+                aria-label={agentName(agentId)}
+                title={agentName(agentId)}
+                className="relative h-[22px] rounded-full flex items-center justify-center transition-all border"
+                style={{
+                  backgroundColor: selected ? `${tint}36` : 'rgba(255,255,255,0.06)',
+                  borderColor: selected ? `${tint}95` : 'transparent',
+                }}
+              >
+                <AgentBrandIcon agentId={agentId} size={12} dimmed={!selected && !hasData} />
+                {hasData && (
+                  <span
+                    className="absolute top-0.5 end-1 w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: selected ? '#ffffff' : tint }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </WidgetCard>
+  );
+}

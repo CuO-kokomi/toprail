@@ -28,7 +28,9 @@ pub struct ApprovalRequest {
 pub enum ApprovalDecision {
     Allow,
     AlwaysAllow,
-    Deny { reason: Option<String> },
+    Deny {
+        reason: Option<String>,
+    },
     /// Fail-open: release the hook connection (HTTP 204) so the terminal prompt takes over.
     DismissToTerminal,
 }

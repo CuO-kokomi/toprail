@@ -1,9 +1,25 @@
 use std::collections::HashMap;
+use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::usage::TokenTotals;
+use crate::agent::AgentId;
+use crate::error::CoreError;
+use crate::history::SessionHistoryEntry;
+use crate::usage::{
+    AgentUsageSnapshot, CostBasis, CostSummary, ModelBreakdown, ProjectBreakdown, TelemetrySource,
+    TokenTotals,
+};
+
+/// Default disk cache freshness TTL for fetched LiteLLM pricing snapshots (24 hours).
+pub const DEFAULT_PRICING_CACHE_TTL_SECS: u64 = 24 * 60 * 60;
+
+/// Filename for the cached LiteLLM `model_prices_and_context_window.json` table.
+pub const LITELLM_CACHE_FILENAME: &str = "litellm-pricing-cache.json";
+
+/// Filename for user-maintained local pricing overrides.
+pub const CUSTOM_PRICING_FILENAME: &str = "custom-pricing.json";
 
 /// Per-million-token pricing entry compatible with LiteLLM's `model_prices_and_context_window.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -19,9 +35,69 @@ pub struct ModelPrice {
     pub max_context_tokens: Option<u64>,
 }
 
+/// Detailed per-token-class USD breakdown produced by [`PricingTable::calculate_cost_breakdown`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct CostBreakdown {
+    pub input_usd: f64,
+    pub output_usd: f64,
+    pub cache_read_usd: f64,
+    pub cache_write_usd: f64,
+    pub reasoning_usd: f64,
+    pub total_usd: f64,
+    pub long_context_applied: bool,
+}
+
+/// Normalized usage sample consumed by [`PricingTable::aggregate_cost_summary`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct UsageRecord {
+    pub agent_id: AgentId,
+    pub session_id: String,
+    pub cwd: String,
+    pub project_name: String,
+    pub model: Option<String>,
+    pub tokens: TokenTotals,
+    /// Optional USD figure explicitly reported by the agent (e.g. Claude statusLine or OpenCode DB).
+    pub reported_cost_usd: Option<f64>,
+    pub cost_basis: CostBasis,
+    pub timestamp: DateTime<Utc>,
+}
+
+/// Minimal deserialization schema for entries inside LiteLLM's `model_prices_and_context_window.json`.
+#[derive(Debug, Deserialize)]
+struct LiteLlmRawEntry {
+    #[serde(default)]
+    input_cost_per_token: Option<f64>,
+    #[serde(default)]
+    output_cost_per_token: Option<f64>,
+    #[serde(default)]
+    cache_read_input_token_cost: Option<f64>,
+    #[serde(default)]
+    cache_creation_input_token_cost: Option<f64>,
+    #[serde(default)]
+    input_cost_per_token_above_200k_tokens: Option<f64>,
+    #[serde(default)]
+    max_input_tokens: Option<u64>,
+    #[serde(default)]
+    max_tokens: Option<u64>,
+}
+
+/// On-disk envelope for cached pricing tables.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+struct CachedPricingFile {
+    updated_at: DateTime<Utc>,
+    models: HashMap<String, ModelPrice>,
+}
+
 /// Offline-capable pricing catalog that maps model IDs to API-equivalent USD costs.
 ///
-/// Stage 2B can layer live LiteLLM JSON fetching + user `custom-pricing.json` overrides on top.
+/// Supports:
+/// - Rich bundled offline snapshot (Anthropic Claude 4/3.7/3.5, OpenAI GPT-5/4.1/o3/o4-mini,
+///   Google Gemini 4/3/2.5, DeepSeek, Qwen, Kimi, GLM)
+/// - LiteLLM `model_prices_and_context_window.json` ingestion & 24h disk cache
+/// - User `custom-pricing.json` overrides (highest precedence)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct PricingTable {
@@ -36,63 +112,203 @@ impl Default for PricingTable {
 }
 
 impl PricingTable {
-    /// Bundled offline baseline snapshot covering major Claude, OpenAI/Codex, and Gemini models.
+    /// Bundled offline baseline snapshot covering major Claude, OpenAI/Codex, Gemini,
+    /// and open-weight models used across all supported coding agents.
     pub fn with_builtin_defaults() -> Self {
         let mut models = HashMap::new();
 
-        // Anthropic Claude
-        models.insert(
-            "claude-opus-4-6".into(),
+        let mut insert = |name: &str, price: ModelPrice| {
+            models.insert(name.to_string(), price);
+        };
+
+        // ------------------------------------------------------------------
+        // Anthropic Claude (4.x / 3.7 / 3.5 / 3)
+        // ------------------------------------------------------------------
+        let claude_opus_4 = ModelPrice {
+            input_per_million: 15.0,
+            output_per_million: 75.0,
+            cache_read_per_million: 1.5,
+            cache_write_per_million: 18.75,
+            long_context_threshold: Some(200_000),
+            long_context_multiplier: Some(2.0),
+            max_context_tokens: Some(1_000_000),
+        };
+        for key in [
+            "claude-opus-4-6",
+            "claude-opus-4-5",
+            "claude-opus-4-1",
+            "claude-opus-4",
+            "claude-4-opus",
+            "claude-3-opus",
+        ] {
+            insert(key, claude_opus_4.clone());
+        }
+
+        let claude_sonnet_4 = ModelPrice {
+            input_per_million: 3.0,
+            output_per_million: 15.0,
+            cache_read_per_million: 0.3,
+            cache_write_per_million: 3.75,
+            long_context_threshold: Some(200_000),
+            long_context_multiplier: Some(2.0),
+            max_context_tokens: Some(1_000_000),
+        };
+        for key in [
+            "claude-sonnet-4-6",
+            "claude-sonnet-4-5",
+            "claude-sonnet-4",
+            "claude-4-sonnet",
+        ] {
+            insert(key, claude_sonnet_4.clone());
+        }
+
+        let claude_37_35_sonnet = ModelPrice {
+            input_per_million: 3.0,
+            output_per_million: 15.0,
+            cache_read_per_million: 0.3,
+            cache_write_per_million: 3.75,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(200_000),
+        };
+        for key in ["claude-3-7-sonnet", "claude-3-5-sonnet"] {
+            insert(key, claude_37_35_sonnet.clone());
+        }
+
+        let claude_haiku_45 = ModelPrice {
+            input_per_million: 0.8,
+            output_per_million: 4.0,
+            cache_read_per_million: 0.08,
+            cache_write_per_million: 1.0,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(200_000),
+        };
+        for key in ["claude-haiku-4-5", "claude-3-5-haiku"] {
+            insert(key, claude_haiku_45.clone());
+        }
+
+        insert(
+            "claude-3-haiku",
             ModelPrice {
-                input_per_million: 15.0,
-                output_per_million: 75.0,
-                cache_read_per_million: 1.5,
-                cache_write_per_million: 18.75,
-                long_context_threshold: Some(200_000),
-                long_context_multiplier: Some(2.0),
-                max_context_tokens: Some(1_000_000),
-            },
-        );
-        models.insert(
-            "claude-sonnet-4-6".into(),
-            ModelPrice {
-                input_per_million: 3.0,
-                output_per_million: 15.0,
-                cache_read_per_million: 0.3,
-                cache_write_per_million: 3.75,
-                long_context_threshold: Some(200_000),
-                long_context_multiplier: Some(2.0),
-                max_context_tokens: Some(1_000_000),
-            },
-        );
-        models.insert(
-            "claude-haiku-4-5".into(),
-            ModelPrice {
-                input_per_million: 0.8,
-                output_per_million: 4.0,
-                cache_read_per_million: 0.08,
-                cache_write_per_million: 1.0,
+                input_per_million: 0.25,
+                output_per_million: 1.25,
+                cache_read_per_million: 0.03,
+                cache_write_per_million: 0.3,
                 long_context_threshold: None,
                 long_context_multiplier: None,
                 max_context_tokens: Some(200_000),
             },
         );
 
-        // OpenAI / Codex
-        models.insert(
-            "gpt-5".into(),
+        // ------------------------------------------------------------------
+        // OpenAI / Codex (GPT-5 / 4.1 / 4o / o3 / o4-mini)
+        // ------------------------------------------------------------------
+        let gpt5 = ModelPrice {
+            input_per_million: 1.25,
+            output_per_million: 10.0,
+            cache_read_per_million: 0.125,
+            cache_write_per_million: 1.25,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(400_000),
+        };
+        for key in [
+            "gpt-5-4",
+            "gpt-5-3-codex",
+            "gpt-5-2-codex",
+            "gpt-5-1-codex",
+            "gpt-5-codex",
+            "gpt-5",
+        ] {
+            insert(key, gpt5.clone());
+        }
+        insert(
+            "gpt-5-mini",
             ModelPrice {
-                input_per_million: 1.25,
-                output_per_million: 10.0,
-                cache_read_per_million: 0.125,
-                cache_write_per_million: 1.25,
+                input_per_million: 0.25,
+                output_per_million: 2.0,
+                cache_read_per_million: 0.025,
+                cache_write_per_million: 0.25,
                 long_context_threshold: None,
                 long_context_multiplier: None,
                 max_context_tokens: Some(400_000),
             },
         );
-        models.insert(
-            "o3".into(),
+        insert(
+            "gpt-5-nano",
+            ModelPrice {
+                input_per_million: 0.05,
+                output_per_million: 0.4,
+                cache_read_per_million: 0.005,
+                cache_write_per_million: 0.05,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(400_000),
+            },
+        );
+        insert(
+            "gpt-4-1",
+            ModelPrice {
+                input_per_million: 2.0,
+                output_per_million: 8.0,
+                cache_read_per_million: 0.5,
+                cache_write_per_million: 2.0,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(1_047_576),
+            },
+        );
+        insert(
+            "gpt-4-1-mini",
+            ModelPrice {
+                input_per_million: 0.4,
+                output_per_million: 1.6,
+                cache_read_per_million: 0.1,
+                cache_write_per_million: 0.4,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(1_047_576),
+            },
+        );
+        insert(
+            "gpt-4-1-nano",
+            ModelPrice {
+                input_per_million: 0.1,
+                output_per_million: 0.4,
+                cache_read_per_million: 0.025,
+                cache_write_per_million: 0.1,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(1_047_576),
+            },
+        );
+        insert(
+            "gpt-4o",
+            ModelPrice {
+                input_per_million: 2.5,
+                output_per_million: 10.0,
+                cache_read_per_million: 1.25,
+                cache_write_per_million: 2.5,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(128_000),
+            },
+        );
+        insert(
+            "gpt-4o-mini",
+            ModelPrice {
+                input_per_million: 0.15,
+                output_per_million: 0.6,
+                cache_read_per_million: 0.075,
+                cache_write_per_million: 0.15,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(128_000),
+            },
+        );
+        insert(
+            "o3",
             ModelPrice {
                 input_per_million: 2.0,
                 output_per_million: 8.0,
@@ -103,30 +319,155 @@ impl PricingTable {
                 max_context_tokens: Some(200_000),
             },
         );
-
-        // Google Gemini
-        models.insert(
-            "gemini-2.5-pro".into(),
+        insert(
+            "o3-pro",
             ModelPrice {
-                input_per_million: 1.25,
-                output_per_million: 10.0,
-                cache_read_per_million: 0.31,
-                cache_write_per_million: 1.25,
-                long_context_threshold: Some(200_000),
-                long_context_multiplier: Some(2.0),
-                max_context_tokens: Some(1_000_000),
-            },
-        );
-        models.insert(
-            "gemini-2.5-flash".into(),
-            ModelPrice {
-                input_per_million: 0.15,
-                output_per_million: 0.60,
-                cache_read_per_million: 0.0375,
-                cache_write_per_million: 0.15,
+                input_per_million: 20.0,
+                output_per_million: 80.0,
+                cache_read_per_million: 5.0,
+                cache_write_per_million: 20.0,
                 long_context_threshold: None,
                 long_context_multiplier: None,
-                max_context_tokens: Some(1_000_000),
+                max_context_tokens: Some(200_000),
+            },
+        );
+        let o4_mini = ModelPrice {
+            input_per_million: 1.1,
+            output_per_million: 4.4,
+            cache_read_per_million: 0.275,
+            cache_write_per_million: 1.1,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(200_000),
+        };
+        insert("o4-mini", o4_mini.clone());
+        insert("o3-mini", o4_mini);
+        insert(
+            "codex-mini-latest",
+            ModelPrice {
+                input_per_million: 1.5,
+                output_per_million: 6.0,
+                cache_read_per_million: 0.375,
+                cache_write_per_million: 1.5,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(200_000),
+            },
+        );
+
+        // ------------------------------------------------------------------
+        // Google Gemini (4 / 3 / 2.5 / 2.0 / 1.5)
+        // ------------------------------------------------------------------
+        let gemini_pro = ModelPrice {
+            input_per_million: 1.25,
+            output_per_million: 10.0,
+            cache_read_per_million: 0.31,
+            cache_write_per_million: 1.25,
+            long_context_threshold: Some(200_000),
+            long_context_multiplier: Some(2.0),
+            max_context_tokens: Some(1_048_576),
+        };
+        for key in ["gemini-4-pro", "gemini-3-pro", "gemini-2-5-pro"] {
+            insert(key, gemini_pro.clone());
+        }
+        insert(
+            "gemini-1-5-pro",
+            ModelPrice {
+                input_per_million: 1.25,
+                output_per_million: 5.0,
+                cache_read_per_million: 0.3125,
+                cache_write_per_million: 1.25,
+                long_context_threshold: Some(128_000),
+                long_context_multiplier: Some(2.0),
+                max_context_tokens: Some(2_000_000),
+            },
+        );
+        let gemini_flash = ModelPrice {
+            input_per_million: 0.15,
+            output_per_million: 0.60,
+            cache_read_per_million: 0.0375,
+            cache_write_per_million: 0.15,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(1_048_576),
+        };
+        for key in ["gemini-4-flash", "gemini-3-flash", "gemini-2-5-flash"] {
+            insert(key, gemini_flash.clone());
+        }
+        insert(
+            "gemini-2-5-flash-lite",
+            ModelPrice {
+                input_per_million: 0.10,
+                output_per_million: 0.40,
+                cache_read_per_million: 0.025,
+                cache_write_per_million: 0.10,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(1_048_576),
+            },
+        );
+        insert(
+            "gemini-2-0-flash",
+            ModelPrice {
+                input_per_million: 0.10,
+                output_per_million: 0.40,
+                cache_read_per_million: 0.025,
+                cache_write_per_million: 0.10,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(1_048_576),
+            },
+        );
+
+        // ------------------------------------------------------------------
+        // DeepSeek & popular open-weight / OpenCode coding models
+        // ------------------------------------------------------------------
+        let deepseek_r1 = ModelPrice {
+            input_per_million: 0.55,
+            output_per_million: 2.19,
+            cache_read_per_million: 0.14,
+            cache_write_per_million: 0.55,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(128_000),
+        };
+        insert("deepseek-reasoner", deepseek_r1.clone());
+        insert("deepseek-r1", deepseek_r1);
+
+        let deepseek_chat = ModelPrice {
+            input_per_million: 0.27,
+            output_per_million: 1.10,
+            cache_read_per_million: 0.07,
+            cache_write_per_million: 0.27,
+            long_context_threshold: None,
+            long_context_multiplier: None,
+            max_context_tokens: Some(128_000),
+        };
+        insert("deepseek-chat", deepseek_chat.clone());
+        insert("deepseek-v3", deepseek_chat);
+
+        insert(
+            "qwen3-coder",
+            ModelPrice {
+                input_per_million: 0.30,
+                output_per_million: 1.20,
+                cache_read_per_million: 0.06,
+                cache_write_per_million: 0.30,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(262_144),
+            },
+        );
+        insert(
+            "kimi-k2",
+            ModelPrice {
+                input_per_million: 0.60,
+                output_per_million: 2.50,
+                cache_read_per_million: 0.15,
+                cache_write_per_million: 0.60,
+                long_context_threshold: None,
+                long_context_multiplier: None,
+                max_context_tokens: Some(256_000),
             },
         );
 
@@ -136,44 +477,717 @@ impl PricingTable {
         }
     }
 
-    /// Resolves exact or prefix-matched model pricing (strips provider prefixes like `anthropic/`).
-    pub fn lookup(&self, model: &str) -> Option<&ModelPrice> {
-        let normalized = model
-            .trim()
-            .to_ascii_lowercase();
-        let stripped = normalized
-            .rsplit('/')
-            .next()
-            .unwrap_or(&normalized);
+    /// Loads bundled defaults, overlays a fresh disk cache (24h TTL) if present,
+    /// and finally applies any user `custom-pricing.json` overrides.
+    pub fn load_from_dir(dir: &Path, now: DateTime<Utc>) -> Self {
+        Self::load_from_dir_with_ttl(dir, now, DEFAULT_PRICING_CACHE_TTL_SECS)
+    }
 
-        if let Some(price) = self.models.get(stripped) {
+    /// Loads defaults + cache (with explicit TTL) + `custom-pricing.json` overrides.
+    pub fn load_from_dir_with_ttl(dir: &Path, now: DateTime<Utc>, ttl_secs: u64) -> Self {
+        let mut table = Self::with_builtin_defaults();
+
+        let cache_path = dir.join(LITELLM_CACHE_FILENAME);
+        if cache_path.is_file() {
+            if let Ok(raw) = std::fs::read_to_string(&cache_path) {
+                if let Ok(cached) = serde_json::from_str::<CachedPricingFile>(&raw) {
+                    let age = (now - cached.updated_at).num_seconds();
+                    if age >= 0 && (age as u64) <= ttl_secs {
+                        for (k, v) in cached.models {
+                            table.models.insert(normalize_model_key(&k), v);
+                        }
+                        table.updated_at = Some(cached.updated_at);
+                    }
+                } else if Self::is_file_fresh(&cache_path, now, ttl_secs) {
+                    // Also allow raw LiteLLM JSON saved directly to the cache file.
+                    if table.merge_litellm_json(&raw).is_ok() {
+                        table.updated_at = file_mtime_utc(&cache_path);
+                    }
+                }
+            }
+        }
+
+        let custom_path = dir.join(CUSTOM_PRICING_FILENAME);
+        if custom_path.is_file() {
+            let _ = table.apply_custom_overrides_file(&custom_path);
+        }
+
+        table
+    }
+
+    /// Returns `true` if `path` exists and its modification time is within `ttl_secs` of `now`.
+    pub fn is_file_fresh(path: &Path, now: DateTime<Utc>, ttl_secs: u64) -> bool {
+        let Some(mtime) = file_mtime_utc(path) else {
+            return false;
+        };
+        let age = (now - mtime).num_seconds();
+        age >= 0 && (age as u64) <= ttl_secs
+    }
+
+    /// Persists the current pricing catalog to disk with a timestamp for 24h TTL caching.
+    pub fn save_cache(&self, path: &Path, now: DateTime<Utc>) -> Result<(), CoreError> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let payload = CachedPricingFile {
+            updated_at: now,
+            models: self.models.clone(),
+        };
+        let content = serde_json::to_string_pretty(&payload)?;
+        std::fs::write(path, content)?;
+        Ok(())
+    }
+
+    /// Merges a LiteLLM `model_prices_and_context_window.json` payload into this table.
+    ///
+    /// Returns the number of valid pricing entries imported.
+    pub fn merge_litellm_json(&mut self, json: &str) -> Result<usize, CoreError> {
+        let root: HashMap<String, serde_json::Value> = serde_json::from_str(json)?;
+        let mut imported = 0usize;
+
+        for (raw_key, val) in root {
+            if raw_key == "sample_spec" || !val.is_object() {
+                continue;
+            }
+            let Ok(entry) = serde_json::from_value::<LiteLlmRawEntry>(val) else {
+                continue;
+            };
+            let (Some(in_tok), Some(out_tok)) =
+                (entry.input_cost_per_token, entry.output_cost_per_token)
+            else {
+                continue;
+            };
+            if in_tok < 0.0 || out_tok < 0.0 {
+                continue;
+            }
+
+            let input_per_million = in_tok * 1_000_000.0;
+            let output_per_million = out_tok * 1_000_000.0;
+            let cache_read_per_million = entry
+                .cache_read_input_token_cost
+                .map(|v| (v * 1_000_000.0).max(0.0))
+                .unwrap_or(input_per_million * 0.1);
+            let cache_write_per_million = entry
+                .cache_creation_input_token_cost
+                .map(|v| (v * 1_000_000.0).max(0.0))
+                .unwrap_or(input_per_million);
+
+            let (long_context_threshold, long_context_multiplier) =
+                match entry.input_cost_per_token_above_200k_tokens {
+                    Some(above) if in_tok > 0.0 && above > in_tok => {
+                        (Some(200_000), Some(above / in_tok))
+                    }
+                    _ => (None, None),
+                };
+
+            let key = normalize_model_key(&raw_key);
+            if key.is_empty() {
+                continue;
+            }
+
+            self.models.insert(
+                key,
+                ModelPrice {
+                    input_per_million,
+                    output_per_million,
+                    cache_read_per_million,
+                    cache_write_per_million,
+                    long_context_threshold,
+                    long_context_multiplier,
+                    max_context_tokens: entry.max_input_tokens.or(entry.max_tokens),
+                },
+            );
+            imported += 1;
+        }
+
+        if imported > 0 {
+            self.updated_at = Some(Utc::now());
+        }
+        Ok(imported)
+    }
+
+    /// Loads and applies `custom-pricing.json` overrides from disk.
+    pub fn apply_custom_overrides_file(&mut self, path: &Path) -> Result<usize, CoreError> {
+        let raw = std::fs::read_to_string(path)?;
+        self.apply_custom_overrides_json(&raw)
+    }
+
+    /// Applies user pricing overrides JSON. Accepts either native `HashMap<String, ModelPrice>`
+    /// or LiteLLM `model_prices_and_context_window.json` format.
+    pub fn apply_custom_overrides_json(&mut self, json: &str) -> Result<usize, CoreError> {
+        if let Ok(native) = serde_json::from_str::<HashMap<String, ModelPrice>>(json) {
+            let count = native.len();
+            for (k, v) in native {
+                self.models.insert(normalize_model_key(&k), v);
+            }
+            return Ok(count);
+        }
+        self.merge_litellm_json(json)
+    }
+
+    /// Resolves exact or longest-prefix matched model pricing.
+    ///
+    /// Handles provider prefixes (`anthropic/`, `openai/`, `google/`, `vertex_ai/`, `openrouter/`),
+    /// dot vs hyphen version punctuation (`claude-3.5-sonnet` vs `claude-3-5-sonnet`),
+    /// and trailing release date stamps (`-20250514`, `-2025-04-14`).
+    pub fn lookup(&self, model: &str) -> Option<&ModelPrice> {
+        let normalized = normalize_model_key(model);
+        if normalized.is_empty() {
+            return None;
+        }
+
+        if let Some(price) = self.models.get(&normalized) {
             return Some(price);
         }
+
+        let trimmed_date = strip_date_suffix(&normalized);
+        if let Some(price) = self.models.get(trimmed_date) {
+            return Some(price);
+        }
+
+        // Longest matching prefix wins (so `gpt-5-mini` beats `gpt-5`).
         self.models
             .iter()
-            .find(|(key, _)| stripped.starts_with(key.as_str()))
+            .filter(|(key, _)| {
+                let k = key.as_str();
+                trimmed_date.starts_with(k)
+                    && (trimmed_date.len() == k.len()
+                        || trimmed_date.as_bytes().get(k.len()) == Some(&b'-'))
+            })
+            .max_by_key(|(key, _)| key.len())
             .map(|(_, price)| price)
+    }
+
+    /// Computes detailed per-token-class API-equivalent USD cost.
+    pub fn calculate_cost_breakdown(
+        &self,
+        model: &str,
+        tokens: &TokenTotals,
+    ) -> Option<CostBreakdown> {
+        let price = self.lookup(model)?;
+        let context_size = tokens
+            .input_tokens
+            .saturating_add(tokens.cache_read_tokens)
+            .saturating_add(tokens.cache_write_tokens);
+        let (mult, long_context_applied) =
+            match (price.long_context_threshold, price.long_context_multiplier) {
+                (Some(threshold), Some(m)) if context_size > threshold => (m, true),
+                _ => (1.0, false),
+            };
+
+        let input_usd = (tokens.input_tokens as f64 / 1_000_000.0) * price.input_per_million * mult;
+        let output_usd =
+            (tokens.output_tokens as f64 / 1_000_000.0) * price.output_per_million * mult;
+        let reasoning_usd =
+            (tokens.reasoning_tokens as f64 / 1_000_000.0) * price.output_per_million * mult;
+        let cache_read_usd =
+            (tokens.cache_read_tokens as f64 / 1_000_000.0) * price.cache_read_per_million * mult;
+        let cache_write_usd =
+            (tokens.cache_write_tokens as f64 / 1_000_000.0) * price.cache_write_per_million * mult;
+        let total_usd = input_usd + output_usd + reasoning_usd + cache_read_usd + cache_write_usd;
+
+        Some(CostBreakdown {
+            input_usd,
+            output_usd,
+            cache_read_usd,
+            cache_write_usd,
+            reasoning_usd,
+            total_usd,
+            long_context_applied,
+        })
     }
 
     /// Computes API-equivalent USD cost for the given model and token breakdown.
     pub fn calculate_cost_usd(&self, model: &str, tokens: &TokenTotals) -> Option<f64> {
-        let price = self.lookup(model)?;
-        let context_size = tokens.input_tokens.saturating_add(tokens.cache_read_tokens);
-        let mult = match (price.long_context_threshold, price.long_context_multiplier) {
-            (Some(threshold), Some(m)) if context_size > threshold => m,
-            _ => 1.0,
+        self.calculate_cost_breakdown(model, tokens)
+            .map(|b| b.total_usd)
+    }
+
+    /// Aggregates usage records and per-agent quota snapshots into a unified [`CostSummary`].
+    ///
+    /// Preserves explicit [`CostBasis::SubscriptionQuota`] snapshots supplied by agents (e.g.
+    /// Claude `statusLine` or Codex rollout `rate_limits`) while clearly tagging estimated
+    /// token-derived entries as [`CostBasis::ApiEquivalent`].
+    pub fn aggregate_cost_summary(
+        &self,
+        records: &[UsageRecord],
+        mut agent_snapshots: HashMap<AgentId, AgentUsageSnapshot>,
+        now: DateTime<Utc>,
+    ) -> CostSummary {
+        let start_of_today = now
+            .date_naive()
+            .and_hms_opt(0, 0, 0)
+            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
+            .unwrap_or(now - Duration::hours(24));
+        let cutoff_1h = now - Duration::hours(1);
+        let cutoff_7d = now - Duration::days(7);
+        let cutoff_30d = now - Duration::days(30);
+
+        let mut today_usd = 0.0;
+        let mut last_1h_usd = 0.0;
+        let mut last_7d_usd = 0.0;
+        let mut last_30d_usd = 0.0;
+        let mut today_tokens = TokenTotals::default();
+        let mut last_7d_tokens = TokenTotals::default();
+
+        let mut model_map: HashMap<(AgentId, String), ModelBreakdown> = HashMap::new();
+        let mut project_map: HashMap<String, ProjectBreakdown> = HashMap::new();
+        let mut agent_today_tokens: HashMap<AgentId, TokenTotals> = HashMap::new();
+        let mut agent_today_usd: HashMap<AgentId, f64> = HashMap::new();
+        let mut agent_last_model: HashMap<AgentId, (DateTime<Utc>, String)> = HashMap::new();
+        let mut agent_basis: HashMap<AgentId, CostBasis> = HashMap::new();
+
+        for rec in records {
+            let cost_usd = rec
+                .reported_cost_usd
+                .or_else(|| {
+                    rec.model
+                        .as_deref()
+                        .and_then(|m| self.calculate_cost_usd(m, &rec.tokens))
+                })
+                .unwrap_or(0.0);
+
+            if rec.timestamp >= cutoff_30d {
+                last_30d_usd += cost_usd;
+
+                let model_name = rec.model.clone().unwrap_or_else(|| "unknown".to_string());
+                let m_entry = model_map
+                    .entry((rec.agent_id.clone(), model_name.clone()))
+                    .or_insert_with(|| ModelBreakdown {
+                        model: model_name.clone(),
+                        agent_id: rec.agent_id.clone(),
+                        tokens: TokenTotals::default(),
+                        cost_usd: 0.0,
+                        session_count: 0,
+                    });
+                m_entry.tokens += rec.tokens;
+                m_entry.cost_usd += cost_usd;
+                m_entry.session_count = m_entry.session_count.saturating_add(1);
+
+                let project_key = if rec.cwd.is_empty() {
+                    rec.project_name.clone()
+                } else {
+                    rec.cwd.clone()
+                };
+                let p_entry = project_map
+                    .entry(project_key)
+                    .or_insert_with(|| ProjectBreakdown {
+                        project_name: rec.project_name.clone(),
+                        cwd: rec.cwd.clone(),
+                        tokens: TokenTotals::default(),
+                        cost_usd: 0.0,
+                        session_count: 0,
+                    });
+                p_entry.tokens += rec.tokens;
+                p_entry.cost_usd += cost_usd;
+                p_entry.session_count = p_entry.session_count.saturating_add(1);
+            }
+
+            if rec.timestamp >= cutoff_7d {
+                last_7d_usd += cost_usd;
+                last_7d_tokens += rec.tokens;
+            }
+
+            if rec.timestamp >= start_of_today {
+                today_usd += cost_usd;
+                today_tokens += rec.tokens;
+                *agent_today_tokens.entry(rec.agent_id.clone()).or_default() += rec.tokens;
+                *agent_today_usd.entry(rec.agent_id.clone()).or_insert(0.0) += cost_usd;
+                agent_basis
+                    .entry(rec.agent_id.clone())
+                    .or_insert(rec.cost_basis);
+                if let Some(m) = &rec.model {
+                    let replace = agent_last_model
+                        .get(&rec.agent_id)
+                        .map(|(ts, _)| rec.timestamp >= *ts)
+                        .unwrap_or(true);
+                    if replace {
+                        agent_last_model.insert(rec.agent_id.clone(), (rec.timestamp, m.clone()));
+                    }
+                }
+            }
+
+            if rec.timestamp >= cutoff_1h {
+                last_1h_usd += cost_usd;
+            }
+        }
+
+        // Enrich or synthesize per-agent snapshots without clobbering SubscriptionQuota windows.
+        for (agent_id, tokens) in agent_today_tokens {
+            let computed_usd = agent_today_usd.get(&agent_id).copied().unwrap_or(0.0);
+            let latest_model = agent_last_model.get(&agent_id).map(|(_, m)| m.clone());
+            let record_basis = agent_basis
+                .get(&agent_id)
+                .copied()
+                .unwrap_or(CostBasis::ApiEquivalent);
+
+            agent_snapshots
+                .entry(agent_id.clone())
+                .and_modify(|snap| {
+                    if snap.tokens_today.total_tokens() == 0 {
+                        snap.tokens_today = tokens;
+                    }
+                    if snap.cost_today_usd.is_none() && computed_usd > 0.0 {
+                        snap.cost_today_usd = Some(computed_usd);
+                    }
+                    if snap.active_model.is_none() {
+                        snap.active_model = latest_model.clone();
+                    }
+                    // Preserve SubscriptionQuota whenever real quota windows are present.
+                    if !snap.windows.is_empty() {
+                        snap.cost_basis = CostBasis::SubscriptionQuota;
+                    }
+                })
+                .or_insert_with(|| AgentUsageSnapshot {
+                    agent_id,
+                    windows: Vec::new(),
+                    tokens_today: tokens,
+                    cost_today_usd: Some(computed_usd),
+                    cost_basis: record_basis,
+                    plan_tier: None,
+                    active_model: latest_model,
+                    source: TelemetrySource::LocalLogs,
+                    updated_at: now,
+                });
+        }
+
+        let hourly_burn_rate_usd = if last_1h_usd > 0.0 {
+            last_1h_usd
+        } else if today_usd > 0.0 {
+            let elapsed_hours = ((now - start_of_today).num_seconds().max(900) as f64) / 3600.0;
+            today_usd / elapsed_hours
+        } else {
+            0.0
         };
 
-        let input = (tokens.input_tokens as f64 / 1_000_000.0) * price.input_per_million * mult;
-        let output = ((tokens.output_tokens.saturating_add(tokens.reasoning_tokens)) as f64
-            / 1_000_000.0)
-            * price.output_per_million
-            * mult;
-        let cache_read =
-            (tokens.cache_read_tokens as f64 / 1_000_000.0) * price.cache_read_per_million * mult;
-        let cache_write =
-            (tokens.cache_write_tokens as f64 / 1_000_000.0) * price.cache_write_per_million * mult;
+        let mut by_model: Vec<ModelBreakdown> = model_map.into_values().collect();
+        by_model.sort_by(|a, b| {
+            b.cost_usd
+                .total_cmp(&a.cost_usd)
+                .then_with(|| a.model.cmp(&b.model))
+        });
 
-        Some(input + output + cache_read + cache_write)
+        let mut by_project: Vec<ProjectBreakdown> = project_map.into_values().collect();
+        by_project.sort_by(|a, b| {
+            b.cost_usd
+                .total_cmp(&a.cost_usd)
+                .then_with(|| a.project_name.cmp(&b.project_name))
+        });
+
+        CostSummary {
+            today_usd,
+            last_7d_usd,
+            last_30d_usd,
+            hourly_burn_rate_usd,
+            today_tokens,
+            last_7d_tokens,
+            by_model,
+            by_project,
+            by_agent: agent_snapshots,
+            pricing_updated_at: self.updated_at,
+            updated_at: now,
+        }
+    }
+
+    /// Convenience helper converting [`SessionHistoryEntry`] rows directly into a [`CostSummary`].
+    pub fn aggregate_from_history(
+        &self,
+        entries: &[SessionHistoryEntry],
+        agent_snapshots: HashMap<AgentId, AgentUsageSnapshot>,
+        now: DateTime<Utc>,
+    ) -> CostSummary {
+        let records: Vec<UsageRecord> = entries
+            .iter()
+            .map(|e| UsageRecord {
+                agent_id: e.agent_id.clone(),
+                session_id: e.id.clone(),
+                cwd: e.cwd.clone(),
+                project_name: e.project_name.clone(),
+                model: e.model.clone(),
+                tokens: e.tokens,
+                reported_cost_usd: e.cost_usd,
+                cost_basis: if e.cost_usd.is_some() {
+                    CostBasis::ReportedByAgent
+                } else {
+                    CostBasis::ApiEquivalent
+                },
+                timestamp: e.updated_at,
+            })
+            .collect();
+        self.aggregate_cost_summary(&records, agent_snapshots, now)
+    }
+}
+
+fn normalize_model_key(raw: &str) -> String {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    // Strip provider path prefixes (`openrouter/anthropic/claude-sonnet-4` -> `claude-sonnet-4`).
+    let after_slash = trimmed.rsplit('/').next().unwrap_or(&trimmed);
+    // Strip Bedrock region prefixes (`us.anthropic.claude-...` -> `claude-...`).
+    let after_provider_dot = after_slash
+        .strip_prefix("us.anthropic.")
+        .or_else(|| after_slash.strip_prefix("eu.anthropic."))
+        .or_else(|| after_slash.strip_prefix("anthropic."))
+        .or_else(|| after_slash.strip_prefix("openai."))
+        .or_else(|| after_slash.strip_prefix("google."))
+        .unwrap_or(after_slash);
+    // Strip `@version` suffixes (Vertex AI style).
+    let without_at = after_provider_dot
+        .split('@')
+        .next()
+        .unwrap_or(after_provider_dot);
+    // Strip `:v1` / `:0` Bedrock suffixes.
+    let without_colon = without_at.split(':').next().unwrap_or(without_at);
+    // Normalize dots & underscores to hyphens (`gpt-4.1` -> `gpt-4-1`, `claude-3.5-sonnet` -> `claude-3-5-sonnet`).
+    without_colon.replace(['.', '_'], "-")
+}
+
+fn strip_date_suffix(key: &str) -> &str {
+    // Strip `-YYYYMMDD` (9 chars) or `-YYYY-MM-DD` (11 chars) release tags.
+    let bytes = key.as_bytes();
+    if bytes.len() > 11
+        && bytes[bytes.len() - 11] == b'-'
+        && bytes[bytes.len() - 6] == b'-'
+        && bytes[bytes.len() - 3] == b'-'
+        && bytes[bytes.len() - 10..bytes.len() - 6]
+            .iter()
+            .all(|b| b.is_ascii_digit())
+        && bytes[bytes.len() - 5..bytes.len() - 3]
+            .iter()
+            .all(|b| b.is_ascii_digit())
+        && bytes[bytes.len() - 2..].iter().all(|b| b.is_ascii_digit())
+    {
+        return &key[..bytes.len() - 11];
+    }
+    if bytes.len() > 9
+        && bytes[bytes.len() - 9] == b'-'
+        && bytes[bytes.len() - 8..].iter().all(|b| b.is_ascii_digit())
+    {
+        return &key[..bytes.len() - 9];
+    }
+    key
+}
+
+fn file_mtime_utc(path: &Path) -> Option<DateTime<Utc>> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta.modified().ok()?;
+    Some(DateTime::<Utc>::from(modified))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::usage::{QuotaWindow, QuotaWindowKind};
+
+    #[test]
+    fn resolves_provider_prefixes_dots_dates_and_longest_prefix() {
+        let table = PricingTable::with_builtin_defaults();
+
+        assert!(table
+            .lookup("anthropic/claude-sonnet-4-6-20260201")
+            .is_some());
+        assert!(table.lookup("claude-3.7-sonnet-20250219").is_some());
+        assert!(table.lookup("openai/gpt-4.1-mini-2025-04-14").is_some());
+        assert!(table.lookup("google/gemini-2.5-pro").is_some());
+        assert!(table.lookup("gemini-4-pro").is_some());
+        assert!(table.lookup("deepseek/deepseek-reasoner").is_some());
+
+        // Longest prefix must distinguish gpt-5-mini from gpt-5.
+        let mini = table.lookup("gpt-5-mini-2025-08-07").unwrap();
+        let full = table.lookup("gpt-5").unwrap();
+        assert!(mini.input_per_million < full.input_per_million);
+    }
+
+    #[test]
+    fn calculates_token_classes_and_tiered_long_context() {
+        let table = PricingTable::with_builtin_defaults();
+        let normal = TokenTotals {
+            input_tokens: 100_000,
+            output_tokens: 10_000,
+            cache_read_tokens: 50_000,
+            cache_write_tokens: 20_000,
+            reasoning_tokens: 5_000,
+        };
+        let b_norm = table
+            .calculate_cost_breakdown("claude-sonnet-4-6", &normal)
+            .unwrap();
+        assert!(!b_norm.long_context_applied);
+        // input: 0.1 * 3 = 0.30; output: 0.01 * 15 = 0.15; reasoning: 0.005 * 15 = 0.075
+        // cache_read: 0.05 * 0.3 = 0.015; cache_write: 0.02 * 3.75 = 0.075 -> total = 0.615
+        assert!((b_norm.total_usd - 0.615).abs() < 1e-6);
+
+        // Exceeds 200k prompt context -> 2x long-context multiplier applies.
+        let long = TokenTotals {
+            input_tokens: 150_000,
+            output_tokens: 10_000,
+            cache_read_tokens: 100_000,
+            cache_write_tokens: 0,
+            reasoning_tokens: 0,
+        };
+        let b_long = table
+            .calculate_cost_breakdown("claude-sonnet-4-6", &long)
+            .unwrap();
+        assert!(b_long.long_context_applied);
+        // (0.15*3 + 0.01*15 + 0.10*0.3) * 2 = (0.45 + 0.15 + 0.03) * 2 = 1.26
+        assert!((b_long.total_usd - 1.26).abs() < 1e-6);
+    }
+
+    #[test]
+    fn merges_litellm_json_and_custom_overrides_with_cache_ttl() {
+        let mut table = PricingTable::with_builtin_defaults();
+        let litellm = r#"{
+            "sample_spec": { "input_cost_per_token": 0.0 },
+            "acme/nova-coder-v9": {
+                "input_cost_per_token": 0.000004,
+                "output_cost_per_token": 0.000016,
+                "cache_read_input_token_cost": 0.000001,
+                "input_cost_per_token_above_200k_tokens": 0.000008,
+                "max_input_tokens": 500000
+            }
+        }"#;
+        let imported = table.merge_litellm_json(litellm).unwrap();
+        assert_eq!(imported, 1);
+        let p = table.lookup("nova-coder-v9").unwrap();
+        assert!((p.input_per_million - 4.0).abs() < 1e-6);
+        assert_eq!(p.long_context_threshold, Some(200_000));
+        assert_eq!(p.long_context_multiplier, Some(2.0));
+
+        // Save cache and verify 24h TTL + custom-pricing.json override precedence.
+        let tmp = std::env::temp_dir().join(format!("toprail-pricing-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let now = Utc::now();
+        table
+            .save_cache(&tmp.join(LITELLM_CACHE_FILENAME), now)
+            .unwrap();
+
+        let custom = r#"{
+            "nova-coder-v9": {
+                "input_per_million": 9.0,
+                "output_per_million": 36.0,
+                "cache_read_per_million": 0.9,
+                "cache_write_per_million": 9.0,
+                "long_context_threshold": null,
+                "long_context_multiplier": null,
+                "max_context_tokens": 500000
+            }
+        }"#;
+        std::fs::write(tmp.join(CUSTOM_PRICING_FILENAME), custom).unwrap();
+
+        // Fresh cache (1h later) + custom override
+        let loaded = PricingTable::load_from_dir(&tmp, now + Duration::hours(1));
+        assert!((loaded.lookup("nova-coder-v9").unwrap().input_per_million - 9.0).abs() < 1e-6);
+
+        // Fresh cache without custom override loads cached LiteLLM price (4.0)
+        std::fs::remove_file(tmp.join(CUSTOM_PRICING_FILENAME)).unwrap();
+        let fresh_cached = PricingTable::load_from_dir(&tmp, now + Duration::hours(1));
+        assert!(
+            (fresh_cached
+                .lookup("nova-coder-v9")
+                .unwrap()
+                .input_per_million
+                - 4.0)
+                .abs()
+                < 1e-6
+        );
+
+        // Expired cache (25h later) ignores stale cached entry
+        let expired = PricingTable::load_from_dir(&tmp, now + Duration::hours(25));
+        assert!(expired.lookup("nova-coder-v9").is_none());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn aggregates_cost_summary_preserving_subscription_vs_api_equiv() {
+        let table = PricingTable::with_builtin_defaults();
+        let now = Utc::now();
+
+        let records = vec![
+            UsageRecord {
+                agent_id: AgentId::ClaudeCode,
+                session_id: "s1".into(),
+                cwd: "/repo/toprail".into(),
+                project_name: "toprail".into(),
+                model: Some("claude-sonnet-4-6".into()),
+                tokens: TokenTotals {
+                    input_tokens: 100_000,
+                    output_tokens: 20_000,
+                    ..Default::default()
+                },
+                reported_cost_usd: None,
+                cost_basis: CostBasis::ApiEquivalent,
+                timestamp: now - Duration::minutes(15),
+            },
+            UsageRecord {
+                agent_id: AgentId::GeminiCli,
+                session_id: "s2".into(),
+                cwd: "/repo/toprail".into(),
+                project_name: "toprail".into(),
+                model: Some("gemini-2.5-pro".into()),
+                tokens: TokenTotals {
+                    input_tokens: 200_000,
+                    output_tokens: 50_000,
+                    ..Default::default()
+                },
+                reported_cost_usd: None,
+                cost_basis: CostBasis::ApiEquivalent,
+                timestamp: now - Duration::days(3),
+            },
+            UsageRecord {
+                agent_id: AgentId::OpenCode,
+                session_id: "s3".into(),
+                cwd: "/repo/other".into(),
+                project_name: "other".into(),
+                model: Some("gpt-5".into()),
+                tokens: TokenTotals {
+                    input_tokens: 50_000,
+                    output_tokens: 10_000,
+                    ..Default::default()
+                },
+                reported_cost_usd: Some(1.50),
+                cost_basis: CostBasis::ReportedByAgent,
+                timestamp: now - Duration::days(15),
+            },
+        ];
+
+        let mut snapshots = HashMap::new();
+        snapshots.insert(
+            AgentId::ClaudeCode,
+            AgentUsageSnapshot {
+                agent_id: AgentId::ClaudeCode,
+                windows: vec![QuotaWindow {
+                    id: "five_hour".into(),
+                    kind: QuotaWindowKind::RollingHours { hours: 5 },
+                    used_percent: 42.0,
+                    resets_at: Some(now + Duration::hours(2)),
+                }],
+                tokens_today: TokenTotals::default(),
+                cost_today_usd: None,
+                cost_basis: CostBasis::SubscriptionQuota,
+                plan_tier: Some("max".into()),
+                active_model: None,
+                source: TelemetrySource::Statusline,
+                updated_at: now,
+            },
+        );
+
+        let summary = table.aggregate_cost_summary(&records, snapshots, now);
+        // s1: 0.1*3 + 0.02*15 = 0.60
+        // s2: 0.2*1.25 + 0.05*10 = 0.75
+        // s3: reported 1.50
+        assert!((summary.today_usd - 0.60).abs() < 1e-6);
+        assert!((summary.hourly_burn_rate_usd - 0.60).abs() < 1e-6);
+        assert!((summary.last_7d_usd - 1.35).abs() < 1e-6);
+        assert!((summary.last_30d_usd - 2.85).abs() < 1e-6);
+        assert_eq!(summary.by_model.len(), 3);
+        assert_eq!(summary.by_project.len(), 2);
+        assert_eq!(summary.by_project[0].project_name, "other");
+        assert_eq!(
+            summary
+                .by_agent
+                .get(&AgentId::ClaudeCode)
+                .unwrap()
+                .cost_basis,
+            CostBasis::SubscriptionQuota
+        );
     }
 }
