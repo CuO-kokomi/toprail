@@ -211,8 +211,7 @@ pub fn extract_tool_target(tool_name: &str, args: &Value) -> Option<String> {
         trimmed.to_string()
     };
 
-    let scrubber = SecretScrubber::new();
-    let redacted = scrubber.redact(&display);
+    let redacted = SecretScrubber::global().redact(&display);
     let collapsed: String = redacted.split_whitespace().collect::<Vec<_>>().join(" ");
     Some(clamp_chars(&collapsed, 96))
 }

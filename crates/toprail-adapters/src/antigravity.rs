@@ -1,3 +1,5 @@
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
@@ -293,10 +295,28 @@ impl AntigravityAdapter {
         conversation_id: &str,
         mtime: DateTime<Utc>,
     ) -> Option<AntigravityTranscriptInfo> {
-        if lines.is_empty() {
-            return None;
-        }
+        Self::parse_transcript_iter(lines.iter().map(String::as_str), conversation_id, mtime)
+    }
 
+    fn parse_transcript_stream(
+        path: &Path,
+        conversation_id: &str,
+        mtime: DateTime<Utc>,
+    ) -> Option<AntigravityTranscriptInfo> {
+        let file = File::open(path).ok()?;
+        let reader = BufReader::new(file);
+        Self::parse_transcript_iter(reader.lines().map_while(Result::ok), conversation_id, mtime)
+    }
+
+    fn parse_transcript_iter<I, S>(
+        lines: I,
+        conversation_id: &str,
+        mtime: DateTime<Utc>,
+    ) -> Option<AntigravityTranscriptInfo>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
         let mut cwd: Option<String> = None;
         let mut latest_model: Option<String> = None;
         let mut total_tokens = TokenTotals::default();
@@ -311,7 +331,7 @@ impl AntigravityAdapter {
         let mut saw_any = false;
 
         for raw in lines {
-            let trimmed = raw.trim();
+            let trimmed = raw.as_ref().trim();
             if trimmed.is_empty() {
                 continue;
             }
@@ -879,12 +899,8 @@ impl AgentAdapter for AntigravityAdapter {
                     }
                 }
             }
-            let Ok(raw) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let lines: Vec<String> = raw.lines().map(str::to_string).collect();
             let mtime = file_mtime_utc(&path).unwrap_or_else(Utc::now);
-            let Some(info) = Self::parse_transcript_lines(&lines, &conv_id, mtime) else {
+            let Some(info) = Self::parse_transcript_stream(&path, &conv_id, mtime) else {
                 continue;
             };
             if since.is_some_and(|cutoff| info.updated_at < cutoff) {

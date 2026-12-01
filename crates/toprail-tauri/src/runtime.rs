@@ -321,15 +321,46 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
     });
 
     // 4. Cross-agent FTS5 session history & LiteLLM cost summary refresher (startup + every 60s).
-    let app_hist = app;
-    let state_hist = state;
+    let app_hist = app.clone();
+    let state_hist = Arc::clone(&state);
     tauri::async_runtime::spawn(async move {
+        // Let windowing and loopback server finish initializing before scanning disk logs.
+        tokio::time::sleep(Duration::from_millis(500)).await;
         let mut interval = tokio::time::interval(Duration::from_secs(60));
         loop {
             interval.tick().await;
             let _ = refresh_history_and_cost(Some(&app_hist), &state_hist).await;
         }
     });
+
+    // 5. Graceful Unix SIGINT/SIGTERM cleanup so `runtime.json` is always deleted on exit.
+    #[cfg(unix)]
+    {
+        let app_sig = app;
+        let state_sig = state;
+        tauri::async_runtime::spawn(async move {
+            use tokio::signal::unix::{signal, SignalKind};
+
+            let mut sigterm = signal(SignalKind::terminate()).ok();
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {
+                    tracing::info!("received SIGINT, shutting down Toprail cleanly");
+                }
+                _ = async {
+                    if let Some(ref mut s) = sigterm {
+                        let _ = s.recv().await;
+                    } else {
+                        std::future::pending::<()>().await;
+                    }
+                } => {
+                    tracing::info!("received SIGTERM, shutting down Toprail cleanly");
+                }
+            }
+            state_sig.window_manager.stop_hover_tracking();
+            state_sig.shutdown_server_sync();
+            app_sig.exit(0);
+        });
+    }
 }
 
 fn apply_normalized_event(
@@ -379,14 +410,69 @@ pub async fn refresh_history_and_cost(
     app: Option<&AppHandle>,
     state: &AppState,
 ) -> toprail_core::CostSummary {
-    let entries = state.adapters.scan_all_session_history(None).await;
-    if !entries.is_empty() {
-        if let Ok(mut index) = state.session_index.lock() {
-            let _ = index.upsert_entries(&entries);
+    let now = Utc::now();
+
+    // Use incremental mtime cutoffs whenever we already have indexed sessions so large
+    // multi-GB local history archives are never re-parsed from scratch every 60 seconds.
+    let since = {
+        let last = state.last_history_scan.lock().ok().and_then(|g| *g);
+        if let Some(ts) = last {
+            Some(ts - chrono::Duration::minutes(2))
+        } else {
+            state
+                .session_index
+                .lock()
+                .ok()
+                .and_then(|idx| {
+                    idx.search(&toprail_core::SessionSearchQuery {
+                        text: None,
+                        agent_id: None,
+                        project_name: None,
+                        limit: 1,
+                        offset: 0,
+                    })
+                    .ok()
+                })
+                .and_then(|rows| rows.into_iter().next())
+                .map(|latest| latest.updated_at - chrono::Duration::minutes(5))
         }
+    };
+
+    // Offload synchronous filesystem parsing from Tokio's async worker pool so loopback HTTP
+    // and Tauri IPC stay responsive.
+    let adapters = Arc::clone(&state.adapters);
+    let rt_handle = tokio::runtime::Handle::current();
+    let (entries, fetched_usage) = tokio::task::spawn_blocking(move || {
+        rt_handle.block_on(async move {
+            let entries = adapters.scan_all_session_history(since).await;
+            let usage = adapters.fetch_all_usage_telemetry().await;
+            (entries, usage)
+        })
+    })
+    .await
+    .unwrap_or_default();
+
+    if let Ok(mut guard) = state.last_history_scan.lock() {
+        *guard = Some(now);
     }
 
-    let fetched_usage = state.adapters.fetch_all_usage_telemetry().await;
+    let indexed_entries = if let Ok(mut index) = state.session_index.lock() {
+        if !entries.is_empty() {
+            let _ = index.upsert_entries(&entries);
+        }
+        index
+            .search(&toprail_core::SessionSearchQuery {
+                text: None,
+                agent_id: None,
+                project_name: None,
+                limit: 5000,
+                offset: 0,
+            })
+            .unwrap_or(entries)
+    } else {
+        entries
+    };
+
     let merged_usage = {
         let mut map = state.agent_usage.lock().unwrap_or_else(|e| e.into_inner());
         for (id, snap) in fetched_usage {
@@ -395,10 +481,9 @@ pub async fn refresh_history_and_cost(
         map.clone()
     };
 
-    let now = Utc::now();
     let summary = {
         let pricing = state.pricing.lock().unwrap_or_else(|e| e.into_inner());
-        pricing.aggregate_from_history(&entries, merged_usage, now)
+        pricing.aggregate_from_history(&indexed_entries, merged_usage, now)
     };
 
     if let Ok(mut guard) = state.cost_summary.lock() {

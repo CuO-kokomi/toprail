@@ -699,6 +699,11 @@ mod tests {
     fn registers_toprail_hud_panel_subclass() {
         let cls = hud_panel_class();
         assert_eq!(cls.name().to_str().unwrap(), "ToprailHudPanel");
+        // Verify NSPanel adds no instance bytes beyond NSWindow so `object_setClass` is memory-safe.
+        assert!(
+            NSPanel::class().instance_size() <= NSWindow::class().instance_size(),
+            "NSPanel instance size must not exceed NSWindow instance size"
+        );
     }
 
     #[test]

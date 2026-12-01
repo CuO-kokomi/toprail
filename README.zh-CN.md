@@ -160,12 +160,15 @@ brew install --cask toprail-dev/tap/toprail
 git clone https://github.com/toprail-dev/toprail.git
 cd toprail
 
-# 1. 安装前端依赖并构建 UI
-cd apps/desktop && npm ci && npm run build && cd ../..
+# 1. 安装前端依赖
+cd apps/desktop && npm ci
 
-# 2. 编译独立 Hook CLI 与 Tauri 桌面安装包
-cargo build --release --package toprail-hook-cli
-cd crates/toprail-tauri && ../../apps/desktop/node_modules/.bin/tauri build
+# 2. 启动桌面灵动岛开发模式
+npm run tauri dev
+
+# 3. 或构建发布版桌面安装包与独立 Hook CLI
+npm run tauri build
+cd ../.. && cargo build --release --package toprail-hook-cli
 ```
 
 ### 一键接入 AI Agent 与健康检查

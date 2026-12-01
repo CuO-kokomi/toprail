@@ -42,11 +42,9 @@ cd toprail
 # Install frontend dependencies
 cd apps/desktop
 npm ci
-cd ../..
 
 # Run the desktop HUD in development mode
-cd crates/toprail-tauri
-../../apps/desktop/node_modules/.bin/tauri dev
+npm run tauri dev
 ```
 
 ### Verification Suite (Run Before Opening a PR)

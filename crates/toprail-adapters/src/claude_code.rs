@@ -1,4 +1,6 @@
 use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
@@ -486,7 +488,8 @@ impl ClaudeCodeAdapter {
             return None;
         }
 
-        let raw = std::fs::read_to_string(path).ok()?;
+        let file = File::open(path).ok()?;
+        let reader = BufReader::new(file);
         let mtime = file_mtime_utc(path).unwrap_or_else(Utc::now);
 
         let mut session_id = file_name.to_string();
@@ -500,7 +503,7 @@ impl ClaudeCodeAdapter {
         let mut updated_at: Option<DateTime<Utc>> = None;
         let mut seen_msg_ids: HashSet<String> = HashSet::new();
 
-        for line in raw.lines() {
+        for line in reader.lines().map_while(Result::ok) {
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 continue;

@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -57,6 +59,13 @@ impl Default for SecretScrubber {
 }
 
 impl SecretScrubber {
+    /// Returns a process-wide cached [`SecretScrubber`] instance so hot paths
+    /// never recompile regex rules repeatedly.
+    pub fn global() -> &'static Self {
+        static GLOBAL: OnceLock<SecretScrubber> = OnceLock::new();
+        GLOBAL.get_or_init(Self::new)
+    }
+
     pub fn new() -> Self {
         let patterns: &[(SecretRuleKind, DetailedSecretKind, &str)] = &[
             (

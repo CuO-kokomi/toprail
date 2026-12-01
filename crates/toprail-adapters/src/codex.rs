@@ -1,5 +1,7 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -127,10 +129,28 @@ impl CodexAdapter {
         fallback_id: &str,
         mtime: DateTime<Utc>,
     ) -> Option<CodexRolloutParsed> {
-        if lines.is_empty() {
-            return None;
-        }
+        Self::parse_rollout_iter(lines.iter().map(String::as_str), fallback_id, mtime)
+    }
 
+    fn parse_rollout_file(
+        path: &Path,
+        fallback_id: &str,
+        mtime: DateTime<Utc>,
+    ) -> Option<CodexRolloutParsed> {
+        let file = File::open(path).ok()?;
+        let reader = BufReader::new(file);
+        Self::parse_rollout_iter(reader.lines().map_while(Result::ok), fallback_id, mtime)
+    }
+
+    fn parse_rollout_iter<I, S>(
+        lines: I,
+        fallback_id: &str,
+        mtime: DateTime<Utc>,
+    ) -> Option<CodexRolloutParsed>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
         let mut session_id =
             extract_uuid_from_str(fallback_id).unwrap_or_else(|| fallback_id.to_string());
         let mut cwd: Option<String> = None;
@@ -151,7 +171,7 @@ impl CodexAdapter {
         let mut saw_relevant = false;
 
         for raw_line in lines {
-            let trimmed = raw_line.trim();
+            let trimmed = raw_line.as_ref().trim();
             if trimmed.is_empty() {
                 continue;
             }
@@ -786,15 +806,11 @@ impl AgentAdapter for CodexAdapter {
                     continue;
                 }
             }
-            let Ok(raw) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let lines: Vec<String> = raw.lines().map(str::to_string).collect();
             let fallback_id = path
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or("default");
-            let Some(parsed) = Self::parse_rollout_lines(&lines, fallback_id, mtime) else {
+            let Some(parsed) = Self::parse_rollout_file(&path, fallback_id, mtime) else {
                 continue;
             };
             if since.is_some_and(|cutoff| parsed.updated_at < cutoff) {

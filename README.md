@@ -160,12 +160,15 @@ Requires **Rust `>= 1.80`**, **Node.js `>= 22.6` (23 recommended)**, and platfor
 git clone https://github.com/toprail-dev/toprail.git
 cd toprail
 
-# 1. Install frontend dependencies & build UI
-cd apps/desktop && npm ci && npm run build && cd ../..
+# 1. Install frontend dependencies
+cd apps/desktop && npm ci
 
-# 2. Build the Tauri desktop app & standalone hook CLI
-cargo build --release --package toprail-hook-cli
-cd crates/toprail-tauri && ../../apps/desktop/node_modules/.bin/tauri build
+# 2. Run the desktop HUD in development mode
+npm run tauri dev
+
+# 3. Or build release desktop installers & standalone hook CLI
+npm run tauri build
+cd ../.. && cargo build --release --package toprail-hook-cli
 ```
 
 ### Connect Your AI Agents & Verify Health

@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "dev.toprail.app",
   "build": {
-    "beforeDevCommand": "npm --prefix ../../apps/desktop run dev",
+    "beforeDevCommand": "npm --prefix ../apps/desktop run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm --prefix ../../apps/desktop run build",
+    "beforeBuildCommand": "npm --prefix ../apps/desktop run build",
     "frontendDist": "../../apps/desktop/dist"
   },
   "app": {

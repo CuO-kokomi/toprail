@@ -59,7 +59,13 @@ pub fn update_app_settings(
         clip.set_enabled(settings.clipboard_opt_in);
     }
 
-    let _ = state.window_manager.set_placement(settings.placement);
+    let wm = Arc::clone(&state.window_manager);
+    let placement = settings.placement;
+    let _ = app.run_on_main_thread(move || {
+        if let Err(err) = wm.set_placement(placement) {
+            tracing::warn!(error = %err, ?placement, "failed to update HUD placement");
+        }
+    });
     save_settings_to_disk(&settings);
     let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
     Ok(settings)
@@ -71,11 +77,18 @@ pub fn get_windowing_capability(state: State<'_, Arc<AppState>>) -> WindowingCap
 }
 
 #[tauri::command]
-pub fn update_active_rect(state: State<'_, Arc<AppState>>, rect: ActiveRect) -> Result<(), String> {
-    state
-        .window_manager
-        .update_active_rect(rect)
-        .map_err(|e| e.to_string())
+pub fn update_active_rect(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    rect: ActiveRect,
+) -> Result<(), String> {
+    let wm = Arc::clone(&state.window_manager);
+    app.run_on_main_thread(move || {
+        if let Err(err) = wm.update_active_rect(rect) {
+            tracing::debug!(error = %err, "failed to update HUD active rect on main thread");
+        }
+    })
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
