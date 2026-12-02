@@ -26,7 +26,7 @@ use toprail_widgets::{HttpTranslateEngine, LocalAgentCliEngine, LocalCliKind, Po
 
 use crate::runtime::{
     emit_fleet_snapshot, open_or_toggle_overlay, quit_app_cleanly, refresh_history_and_cost,
-    trigger_claude_cli_usage_if_needed, EVENT_SETTINGS_UPDATED,
+    trigger_agy_cli_usage_if_needed, trigger_claude_cli_usage_if_needed, EVENT_SETTINGS_UPDATED,
 };
 use crate::state::{
     resolve_hook_binary_path, save_quick_launch_to_disk, save_settings_to_disk, AppState,
@@ -102,6 +102,7 @@ pub fn update_active_rect(
     let was_expanded = state.hud_was_expanded.swap(rect.expanded, Ordering::SeqCst);
     if rect.expanded && !was_expanded {
         trigger_claude_cli_usage_if_needed(&app, state.inner(), false);
+        trigger_agy_cli_usage_if_needed(&app, state.inner(), false);
     }
     let wm = Arc::clone(&state.window_manager);
     app.run_on_main_thread(move || {
@@ -306,6 +307,9 @@ pub async fn refresh_usage_telemetry(
 ) -> Result<CostSummary, String> {
     if agent_id.is_none() || agent_id == Some(AgentId::ClaudeCode) {
         trigger_claude_cli_usage_if_needed(&app, state.inner(), true);
+    }
+    if agent_id.is_none() || agent_id == Some(AgentId::Antigravity) {
+        trigger_agy_cli_usage_if_needed(&app, state.inner(), true);
     }
     Ok(refresh_history_and_cost(Some(&app), &state, true).await)
 }

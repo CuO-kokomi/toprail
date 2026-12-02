@@ -9,7 +9,7 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
-use toprail_adapters::ClaudeCodeAdapter;
+use toprail_adapters::{AntigravityAdapter, ClaudeCodeAdapter};
 use toprail_core::{
     AgentId, GlassTheme, NormalizedAgentEvent, OverlayMode, PlacementMode, RawHookEvent,
     SessionState,
@@ -502,6 +502,19 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
         }
     });
 
+    // 4b. Safe official `agy usage --json` quota refresher (startup + every 5m; zero Keychain/vscdb).
+    let app_agy = app.clone();
+    let state_agy = Arc::clone(&state);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut interval =
+            tokio::time::interval(Duration::from_secs(AGY_CLI_USAGE_COOLDOWN_SECS as u64));
+        loop {
+            interval.tick().await;
+            trigger_agy_cli_usage_if_needed(&app_agy, &state_agy, false);
+        }
+    });
+
     // 5. Graceful Unix SIGINT/SIGTERM cleanup so `runtime.json` is always deleted on exit.
     #[cfg(unix)]
     {
@@ -609,7 +622,11 @@ fn merge_usage_snapshot(
             if incoming.plan_tier.is_none() {
                 incoming.plan_tier = prev.plan_tier.clone();
             }
-            if prev.source == toprail_core::TelemetrySource::Statusline {
+            if matches!(
+                prev.source,
+                toprail_core::TelemetrySource::Statusline
+                    | toprail_core::TelemetrySource::OfficialCli
+            ) {
                 incoming.source = prev.source;
             }
         }
@@ -619,9 +636,8 @@ fn merge_usage_snapshot(
             incoming.tokens_today = prev.tokens_today;
         }
         if let Some(prev_cost) = prev.cost_today_usd {
-            if prev_cost > 0.0
-                && prev.updated_at.date_naive() == incoming.updated_at.date_naive()
-                && incoming.cost_today_usd.unwrap_or(0.0) <= 0.0
+            if prev.updated_at.date_naive() == incoming.updated_at.date_naive()
+                && prev_cost > incoming.cost_today_usd.unwrap_or(0.0)
             {
                 incoming.cost_today_usd = Some(prev_cost);
             }
@@ -709,6 +725,89 @@ pub fn trigger_claude_cli_usage_if_needed(app: &AppHandle, state: &Arc<AppState>
             };
             if let Ok(mut summary) = state_clone.cost_summary.lock() {
                 summary.by_agent.insert(AgentId::ClaudeCode, updated_snap);
+                summary.updated_at = Utc::now();
+                let _ = app_clone.emit(EVENT_COST_UPDATED, &*summary);
+            }
+        }
+    });
+}
+
+/// Minimum cooldown between automatic `agy usage --json` CLI refreshes (5 minutes).
+const AGY_CLI_USAGE_COOLDOWN_SECS: i64 = 300;
+
+/// Triggers the safe official `agy usage --json` CLI refresh in a background blocking task
+/// on startup, periodically (every 5 minutes), on HUD expand, or immediately on manual refresh
+/// (`force = true`). Zero Keychain reads, zero `state.vscdb` / OAuth credential scraping.
+pub fn trigger_agy_cli_usage_if_needed(app: &AppHandle, state: &Arc<AppState>, force: bool) {
+    let now = Utc::now();
+    if !force {
+        let has_fresh_statusline_windows = state
+            .agent_usage
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&AgentId::Antigravity).cloned())
+            .is_some_and(|snap| {
+                snap.source == toprail_core::TelemetrySource::Statusline
+                    && snap
+                        .windows
+                        .iter()
+                        .any(|w| w.is_fresh_at(snap.updated_at, now))
+                    && (now - snap.updated_at).num_seconds() < AGY_CLI_USAGE_COOLDOWN_SECS
+            });
+        if has_fresh_statusline_windows {
+            return;
+        }
+        let recently_attempted = state
+            .agy_cli_last_attempt
+            .lock()
+            .ok()
+            .and_then(|g| *g)
+            .is_some_and(|ts| (now - ts).num_seconds() < AGY_CLI_USAGE_COOLDOWN_SECS);
+        if recently_attempted {
+            return;
+        }
+    }
+
+    if state
+        .agy_cli_in_flight
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+
+    if let Ok(mut guard) = state.agy_cli_last_attempt.lock() {
+        *guard = Some(now);
+    }
+
+    let app_clone = app.clone();
+    let state_clone = Arc::clone(state);
+    tauri::async_runtime::spawn(async move {
+        let fetched = tokio::task::spawn_blocking(move || {
+            AntigravityAdapter::new().fetch_cli_usage_blocking()
+        })
+        .await
+        .ok()
+        .flatten();
+
+        state_clone.agy_cli_in_flight.store(false, Ordering::SeqCst);
+
+        if let Some(snap) = fetched {
+            tracing::info!(
+                windows = snap.windows.len(),
+                "populated Antigravity 5h/7d quota windows via official agy usage --json"
+            );
+            let updated_snap = {
+                let mut map = state_clone
+                    .agent_usage
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let merged = merge_usage_snapshot(map.get(&AgentId::Antigravity), snap, Utc::now());
+                map.insert(AgentId::Antigravity, merged.clone());
+                merged
+            };
+            if let Ok(mut summary) = state_clone.cost_summary.lock() {
+                summary.by_agent.insert(AgentId::Antigravity, updated_snap);
                 summary.updated_at = Utc::now();
                 let _ = app_clone.emit(EVENT_COST_UPDATED, &*summary);
             }

@@ -1,6 +1,8 @@
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
@@ -124,10 +126,202 @@ impl AntigravityAdapter {
             .join("antigravity.json")
     }
 
+    fn cli_usage_cache_file(&self) -> PathBuf {
+        self.toprail_config_dir
+            .join("statusline_cache")
+            .join("antigravity_cli_usage.json")
+    }
+
     fn statusline_backup_path(&self) -> PathBuf {
         self.toprail_config_dir
             .join("backups")
             .join("antigravity-statusline-original.json")
+    }
+
+    /// Resolves the official `agy` binary path without touching credentials or Keychain.
+    pub fn resolve_agy_binary(&self) -> Option<PathBuf> {
+        if let Some(over) = &self.binary_override {
+            return Some(over.clone());
+        }
+        if let Ok(found) = which::which("agy") {
+            return Some(found);
+        }
+        let mut candidates = vec![
+            self.gemini_dir.join("antigravity/bin/agy"),
+            PathBuf::from("/opt/homebrew/bin/agy"),
+            PathBuf::from("/usr/local/bin/agy"),
+        ];
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".gemini/antigravity/bin/agy"));
+            candidates.push(home.join(".local/bin/agy"));
+        }
+        candidates.into_iter().find(|p| p.is_file())
+    }
+
+    /// Parses official `agy usage --json` stdout into a subscription quota snapshot.
+    ///
+    /// Supports the `command.data.groups[].buckets[]` schema (as well as flat `quota` maps),
+    /// normalizes `gemini-5h`/`gemini-weekly`/`3p-5h`/`3p-weekly` into canonical pool IDs
+    /// (`gemini_5h`, `gemini_7d`, `claude_5h`, `claude_7d`), and treats epoch-0 reset timestamps
+    /// (`1970-01-01T00:00:00Z`) as `resets_at: None` so untouched 100%-remaining buckets are
+    /// never mistaken for expired past windows.
+    pub fn parse_agy_usage_cli_json(
+        &self,
+        raw: &str,
+        now: DateTime<Utc>,
+    ) -> Option<AgentUsageSnapshot> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let val = serde_json::from_str::<Value>(trimmed)
+            .or_else(|_| {
+                let start = trimmed.find('{').ok_or(())?;
+                let end = trimmed.rfind('}').ok_or(())?;
+                if end <= start {
+                    return Err(());
+                }
+                serde_json::from_str::<Value>(&trimmed[start..=end]).map_err(|_| ())
+            })
+            .ok()?;
+
+        let root = val.as_object()?;
+        if let Some(status) = root.get("status").and_then(Value::as_str) {
+            if !status.eq_ignore_ascii_case("SUCCESS") && !status.eq_ignore_ascii_case("OK") {
+                return None;
+            }
+        }
+
+        let data_obj = root
+            .get("command")
+            .and_then(|c| c.get("data"))
+            .or_else(|| root.get("data"))
+            .and_then(Value::as_object)
+            .unwrap_or(root);
+
+        let mut windows = Vec::new();
+        let mut seen_ids = HashSet::new();
+
+        if let Some(groups) = data_obj.get("groups").and_then(Value::as_array) {
+            for group in groups {
+                let Some(group_obj) = group.as_object() else {
+                    continue;
+                };
+                let group_name = first_str(group_obj, &["name", "label", "id"])
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let Some(buckets) = group_obj.get("buckets").and_then(Value::as_array) else {
+                    continue;
+                };
+                for bucket_val in buckets {
+                    let Some(bucket) = bucket_val.as_object() else {
+                        continue;
+                    };
+                    let derived_key;
+                    let pool_key = if let Some(id) = first_str(bucket, &["id", "pool_key", "key"]) {
+                        id
+                    } else if let Some(win) = first_str(bucket, &["window", "period"]) {
+                        let prefix = if group_name.contains("gemini") {
+                            "gemini"
+                        } else if group_name.contains("claude")
+                            || group_name.contains("gpt")
+                            || group_name.contains("3p")
+                        {
+                            "3p"
+                        } else {
+                            "quota"
+                        };
+                        derived_key = format!("{prefix}-{win}");
+                        derived_key.as_str()
+                    } else {
+                        continue;
+                    };
+                    if let Some(w) = parse_agy_quota_bucket(pool_key, bucket, now) {
+                        if seen_ids.insert(w.id.clone()) {
+                            windows.push(w);
+                        }
+                    }
+                }
+            }
+        }
+
+        if windows.is_empty() {
+            if let Some(quota) = data_obj.get("quota").and_then(Value::as_object) {
+                for (pool_key, bucket_val) in quota {
+                    let Some(bucket) = bucket_val.as_object() else {
+                        continue;
+                    };
+                    if let Some(w) = parse_agy_quota_bucket(pool_key, bucket, now) {
+                        if seen_ids.insert(w.id.clone()) {
+                            windows.push(w);
+                        }
+                    }
+                }
+            }
+        }
+
+        if windows.is_empty() {
+            return None;
+        }
+
+        windows.sort_by(|a, b| agy_window_sort_key(&a.id).cmp(&agy_window_sort_key(&b.id)));
+
+        let plan_tier = first_str(data_obj, &["plan_tier", "planTier", "tier"])
+            .or_else(|| first_str(root, &["plan_tier", "planTier", "tier"]))
+            .map(str::to_string);
+
+        let mut snap = AgentUsageSnapshot {
+            agent_id: AgentId::Antigravity,
+            windows,
+            tokens_today: TokenTotals::default(),
+            cost_today_usd: None,
+            cost_basis: CostBasis::SubscriptionQuota,
+            plan_tier,
+            active_model: None,
+            source: TelemetrySource::OfficialCli,
+            updated_at: now,
+        };
+        snap.prune_stale_windows(now);
+        (!snap.windows.is_empty()).then_some(snap)
+    }
+
+    fn save_cached_cli_usage(&self, snap: &AgentUsageSnapshot) {
+        let path = self.cli_usage_cache_file();
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(serialized) = serde_json::to_string_pretty(snap) {
+            let _ = std::fs::write(&path, serialized);
+        }
+    }
+
+    fn load_cached_cli_usage(&self, now: DateTime<Utc>) -> Option<AgentUsageSnapshot> {
+        let path = self.cli_usage_cache_file();
+        let raw = std::fs::read_to_string(&path).ok()?;
+        let mut snap = serde_json::from_str::<AgentUsageSnapshot>(&raw).ok()?;
+        snap.prune_stale_windows(now);
+        (!snap.windows.is_empty()).then_some(snap)
+    }
+
+    /// Invokes the official `agy usage --json` CLI subcommand in a blocking worker and caches
+    /// the last successful quota snapshot to `<config_dir>/statusline_cache/antigravity_cli_usage.json`.
+    ///
+    /// Security invariant: delegates strictly to the official `agy` executable; zero Keychain
+    /// reads, zero `state.vscdb` scraping, and zero OAuth credential extraction. Drains cleanly
+    /// without SIGKILLing mid-auth.
+    pub fn fetch_cli_usage_blocking(&self) -> Option<AgentUsageSnapshot> {
+        let exe = self.resolve_agy_binary()?;
+        let output = Command::new(&exe)
+            .args(["usage", "--json"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .ok()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let snap = self.parse_agy_usage_cli_json(&stdout, Utc::now())?;
+        self.save_cached_cli_usage(&snap);
+        Some(snap)
     }
 
     fn is_integration_installed(&self) -> bool {
@@ -564,9 +758,7 @@ impl AgentAdapter for AntigravityAdapter {
 
     fn descriptor(&self) -> AgentDescriptor {
         let binary_path = self
-            .binary_override
-            .clone()
-            .or_else(|| which::which("agy").ok())
+            .resolve_agy_binary()
             .map(|p| p.to_string_lossy().into_owned());
         let brain_exists = self.brain_dir().is_dir();
         let hooks_dir_exists = self.gemini_dir.join("config").is_dir();
@@ -906,10 +1098,29 @@ impl AgentAdapter for AntigravityAdapter {
                 }
             }
         }
-        let statusline_snap = statusline_with_windows.or(statusline_fallback);
+        let cli_usage_snap = self.load_cached_cli_usage(now);
+        let best_window_snap = match (statusline_with_windows, cli_usage_snap) {
+            (Some(sl), Some(cli)) => {
+                if cli.updated_at >= sl.updated_at {
+                    Some(cli)
+                } else {
+                    Some(sl)
+                }
+            }
+            (Some(sl), None) => Some(sl),
+            (None, Some(cli)) => Some(cli),
+            (None, None) => None,
+        };
+        let fallback_plan_tier = statusline_fallback
+            .as_ref()
+            .and_then(|s| s.plan_tier.clone());
+        let fallback_model = statusline_fallback
+            .as_ref()
+            .and_then(|s| s.active_model.clone());
+        let chosen_snap = best_window_snap.or(statusline_fallback);
 
         // 2. Always aggregate today's local brain `transcript.jsonl` files so daily tokens & cost
-        //    are accurate both as a fallback AND alongside statusLine quota rings.
+        //    are accurate both as a fallback AND alongside statusLine / `agy usage --json` quota rings.
         let entries = self.scan_session_history(Some(start_of_today)).await;
         let mut tokens_today = TokenTotals::default();
         let mut cost_today_usd = 0.0;
@@ -922,15 +1133,21 @@ impl AgentAdapter for AntigravityAdapter {
             }
         }
 
-        if let Some(mut snap) = statusline_snap {
+        if let Some(mut snap) = chosen_snap {
             if tokens_today.total_tokens() > snap.tokens_today.total_tokens() {
                 snap.tokens_today = tokens_today;
             }
-            if cost_today_usd > 0.0 && snap.cost_today_usd.unwrap_or(0.0) <= 0.0 {
+            if cost_today_usd > snap.cost_today_usd.unwrap_or(0.0) {
                 snap.cost_today_usd = Some(cost_today_usd);
+                if snap.windows.is_empty() {
+                    snap.cost_basis = CostBasis::ApiEquivalent;
+                }
+            }
+            if snap.plan_tier.is_none() {
+                snap.plan_tier = fallback_plan_tier;
             }
             if snap.active_model.is_none() {
-                snap.active_model = active_model;
+                snap.active_model = active_model.or(fallback_model);
             }
             return Some(snap);
         }
@@ -1737,5 +1954,229 @@ mod tests {
         assert!(usage.cost_today_usd.unwrap() > 0.0);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_official_agy_usage_cli_json_with_epoch_zero_and_ordering() {
+        let root = temp_root("agy-cli-json");
+        let adapter = AntigravityAdapter::with_paths(root.join(".gemini"), root.join("cfg"));
+        let now = DateTime::parse_from_rfc3339("2026-12-02T14:15:10Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        let real_json = r#"{
+            "status": "SUCCESS",
+            "command": {
+                "name": "usage",
+                "data": {
+                    "groups": [
+                        {
+                            "name": "Gemini Models",
+                            "buckets": [
+                                {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.08637259900569916, "reset_time": "2026-12-08T11:04:31Z"},
+                                {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.3555249273777008, "reset_time": "2026-12-02T16:28:46Z"}
+                            ]
+                        },
+                        {
+                            "name": "Claude and GPT models",
+                            "buckets": [
+                                {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"},
+                                {"id": "3p-5h", "window": "5h", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"}
+                            ]
+                        }
+                    ]
+                }
+            }
+        }"#;
+
+        let mut snap = adapter
+            .parse_agy_usage_cli_json(real_json, now)
+            .expect("must parse official agy usage --json");
+
+        assert_eq!(snap.agent_id, AgentId::Antigravity);
+        assert_eq!(snap.source, TelemetrySource::OfficialCli);
+        assert_eq!(snap.cost_basis, CostBasis::SubscriptionQuota);
+        assert_eq!(snap.windows.len(), 4);
+
+        // Deterministic pool order: gemini_5h, gemini_7d, claude_5h, claude_7d
+        assert_eq!(snap.windows[0].id, "gemini_5h");
+        assert!((snap.windows[0].remaining_percent(now) - 35.5525).abs() < 0.01);
+        assert_eq!(
+            snap.windows[0].resets_at.unwrap().to_rfc3339(),
+            "2026-12-02T16:28:46+00:00"
+        );
+
+        assert_eq!(snap.windows[1].id, "gemini_7d");
+        assert!((snap.windows[1].remaining_percent(now) - 8.6373).abs() < 0.01);
+        assert_eq!(
+            snap.windows[1].resets_at.unwrap().to_rfc3339(),
+            "2026-12-08T11:04:31+00:00"
+        );
+
+        // Epoch-0 (`1970-01-01T00:00:00Z`) MUST become `resets_at: None` and survive pruning!
+        assert_eq!(snap.windows[2].id, "claude_5h");
+        assert!((snap.windows[2].remaining_percent(now) - 100.0).abs() < 0.01);
+        assert!(snap.windows[2].resets_at.is_none());
+
+        assert_eq!(snap.windows[3].id, "claude_7d");
+        assert!((snap.windows[3].remaining_percent(now) - 100.0).abs() < 0.01);
+        assert!(snap.windows[3].resets_at.is_none());
+
+        // Pruning 5 minutes later keeps all 4 windows (fresh gemini-* + untouched 3p-*).
+        snap.prune_stale_windows(now + Duration::minutes(5));
+        assert_eq!(snap.windows.len(), 4);
+
+        // Non-success status returns None cleanly.
+        assert!(adapter
+            .parse_agy_usage_cli_json(r#"{"status":"ERROR","error":"not signed in"}"#, now)
+            .is_none());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_cached_agy_cli_usage_and_upgrades_tiny_statusline_cost() {
+        let root = temp_root("agy-cli-cache-cost");
+        let gemini_dir = root.join(".gemini");
+        let cfg_dir = root.join("cfg");
+        let logs_dir = gemini_dir.join("antigravity/brain/conv-big/.system_generated/logs");
+        let cache_dir = cfg_dir.join("statusline_cache");
+        std::fs::create_dir_all(&logs_dir).unwrap();
+        std::fs::create_dir_all(&cache_dir).unwrap();
+
+        let now = Utc::now();
+        let ts = now.to_rfc3339();
+        let reset_5h = (now + Duration::hours(2)).to_rfc3339();
+        let reset_7d = (now + Duration::days(5)).to_rfc3339();
+
+        // API-mode statusLine file with `"quota": null` and a tiny single-session cost (~$0.02).
+        std::fs::write(
+            cache_dir.join("antigravity.json"),
+            serde_json::to_string(&json!({
+                "conversation_id": "conv-tiny",
+                "model": { "id": "Gemini 4 Neon (Medium)" },
+                "quota": null,
+                "context_window": {
+                    "current_usage": {
+                        "input_tokens": 10_000,
+                        "output_tokens": 500
+                    }
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        // Large today brain transcript (~100M tokens, ~$70+ API-equiv).
+        std::fs::write(
+            logs_dir.join("transcript.jsonl"),
+            format!(
+                "{}\n{}\n",
+                json!({ "created_at": ts, "type": "USER_INPUT", "text": "Huge refactor" }),
+                json!({
+                    "created_at": ts,
+                    "type": "PLANNER_RESPONSE",
+                    "model": "gemini-4-neon-high",
+                    "input_tokens": 10_000_000,
+                    "cache_read_tokens": 90_000_000,
+                    "output_tokens": 1_000_000
+                })
+            ),
+        )
+        .unwrap();
+
+        let adapter = AntigravityAdapter::with_paths(gemini_dir, cfg_dir);
+
+        // First without cached CLI usage: cost MUST NOT stay stuck at ~$0.02!
+        let before = adapter.fetch_usage_telemetry().await.unwrap();
+        assert!(before.windows.is_empty());
+        assert_eq!(before.tokens_today.total_tokens(), 101_000_000);
+        assert!(
+            before.cost_today_usd.unwrap() > 50.0,
+            "expected full daily cost > $50, got {:?}",
+            before.cost_today_usd
+        );
+
+        // Now save a cached `agy usage --json` snapshot and verify telemetry merges both!
+        let cli_json = json!({
+            "status": "SUCCESS",
+            "command": {
+                "name": "usage",
+                "data": {
+                    "groups": [
+                        {
+                            "name": "Gemini Models",
+                            "buckets": [
+                                {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.09, "reset_time": reset_7d},
+                                {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.36, "reset_time": reset_5h}
+                            ]
+                        },
+                        {
+                            "name": "Claude and GPT models",
+                            "buckets": [
+                                {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 1.0, "reset_time": "1970-01-01T00:00:00Z"},
+                                {"id": "3p-5h", "window": "5h", "remaining_fraction": 1.0, "reset_time": "1970-01-01T00:00:00Z"}
+                            ]
+                        }
+                    ]
+                }
+            }
+        })
+        .to_string();
+        let parsed = adapter.parse_agy_usage_cli_json(&cli_json, now).unwrap();
+        adapter.save_cached_cli_usage(&parsed);
+
+        let after = adapter.fetch_usage_telemetry().await.unwrap();
+        assert_eq!(after.source, TelemetrySource::OfficialCli);
+        assert_eq!(after.cost_basis, CostBasis::SubscriptionQuota);
+        assert_eq!(after.windows.len(), 4);
+        assert_eq!(after.windows[0].id, "gemini_5h");
+        assert_eq!(after.windows[1].id, "gemini_7d");
+        assert_eq!(after.windows[2].id, "claude_5h");
+        assert!(after.windows[2].resets_at.is_none());
+        assert_eq!(after.windows[3].id, "claude_7d");
+        assert!(after.windows[3].resets_at.is_none());
+        assert_eq!(after.tokens_today.total_tokens(), 101_000_000);
+        assert!(after.cost_today_usd.unwrap() > 50.0);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    #[ignore = "live check invoking real agy usage --json on developer machine"]
+    async fn live_agy_cli_usage_smoke() {
+        let adapter = AntigravityAdapter::new();
+        let cli_snap = adapter
+            .fetch_cli_usage_blocking()
+            .expect("agy usage --json should return live windows");
+        let now = Utc::now();
+        println!(
+            "CLI SNAP: source={:?} basis={:?} windows={}",
+            cli_snap.source,
+            cli_snap.cost_basis,
+            cli_snap.windows.len()
+        );
+        for w in &cli_snap.windows {
+            println!(
+                "  win id={} rem={:.1}% resets_at={:?}",
+                w.id,
+                w.remaining_percent(now),
+                w.resets_at
+            );
+        }
+        let merged = adapter
+            .fetch_usage_telemetry()
+            .await
+            .expect("fetch_usage_telemetry should merge cached CLI windows with today cost");
+        println!(
+            "MERGED: source={:?} basis={:?} windows={} tokens_today={} cost_today_usd={:?}",
+            merged.source,
+            merged.cost_basis,
+            merged.windows.len(),
+            merged.tokens_today.total_tokens(),
+            merged.cost_today_usd
+        );
+        assert_eq!(merged.windows.len(), 4);
+        assert!(merged.cost_today_usd.unwrap_or(0.0) > 1.0);
     }
 }

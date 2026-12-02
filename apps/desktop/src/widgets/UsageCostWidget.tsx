@@ -86,7 +86,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
   };
 
   const formatReset = (resetsAt: string | null): string => {
-    if (!resetsAt) return t('common.no_data');
+    if (!resetsAt) return '—';
     const diff = Date.parse(resetsAt) - nowMs;
     if (Number.isNaN(diff) || diff <= 30_000) return t('usage_cost.reset_soon');
     return formatRelativeTime(resetsAt, i18n.language, nowMs);

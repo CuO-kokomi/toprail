@@ -1489,7 +1489,7 @@ impl AgentAdapter for ClaudeCodeAdapter {
             if tokens_today.total_tokens() > snap.tokens_today.total_tokens() {
                 snap.tokens_today = tokens_today;
             }
-            if total_usd > 0.0 && snap.cost_today_usd.unwrap_or(0.0) <= 0.0 {
+            if total_usd > snap.cost_today_usd.unwrap_or(0.0) {
                 snap.cost_today_usd = Some(total_usd);
             }
             if snap.active_model.is_none() {

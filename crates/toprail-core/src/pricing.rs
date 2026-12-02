@@ -965,11 +965,7 @@ impl PricingTable {
                 if tokens.total_tokens() > snap.tokens_today.total_tokens() {
                     snap.tokens_today = tokens;
                 }
-                if computed_usd > 0.0
-                    && (snap.cost_today_usd.unwrap_or(0.0) <= 0.0
-                        || (snap.source == TelemetrySource::LocalLogs
-                            && computed_usd > snap.cost_today_usd.unwrap_or(0.0)))
-                {
+                if computed_usd > snap.cost_today_usd.unwrap_or(0.0) {
                     snap.cost_today_usd = Some(computed_usd);
                 } else if snap.cost_today_usd == Some(0.0) && snap.tokens_today.total_tokens() > 0 {
                     snap.cost_today_usd = None;
@@ -1281,6 +1277,31 @@ mod tests {
         assert_eq!(agy.tokens_today.total_tokens(), 3_100_000);
         // Zero-token errored Codex session must not synthesize a misleading $0.00 snapshot.
         assert!(!summary.by_agent.contains_key(&AgentId::Codex));
+
+        // Single-session statusline $0.02 snapshot must also upgrade to full daily computed cost.
+        let mut tiny_sl = HashMap::new();
+        tiny_sl.insert(
+            AgentId::Antigravity,
+            AgentUsageSnapshot {
+                agent_id: AgentId::Antigravity,
+                windows: Vec::new(),
+                tokens_today: TokenTotals {
+                    input_tokens: 10_000,
+                    output_tokens: 500,
+                    ..Default::default()
+                },
+                cost_today_usd: Some(0.02),
+                cost_basis: CostBasis::ApiEquivalent,
+                plan_tier: None,
+                active_model: Some("Gemini 4 Neon (Medium)".into()),
+                source: TelemetrySource::Statusline,
+                updated_at: now,
+            },
+        );
+        let upgraded = table.aggregate_cost_summary(&records, tiny_sl, now);
+        let agy_up = upgraded.by_agent.get(&AgentId::Antigravity).unwrap();
+        assert!(agy_up.cost_today_usd.unwrap() > 1.0);
+        assert_eq!(agy_up.tokens_today.total_tokens(), 3_100_000);
     }
 
     #[test]
