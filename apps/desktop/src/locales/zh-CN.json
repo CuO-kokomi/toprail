@@ -207,7 +207,8 @@
     "badge_reported_short": "实报 $",
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
-    "tokens_today": "今日 {{value}} tokens"
+    "tokens_today": "今日 {{value}} tokens",
+    "agy_cli_quota_hint": "5h/7d 配额环需运行 agy CLI 状态行"
   },
   "session_history": {
     "resume": "恢复",

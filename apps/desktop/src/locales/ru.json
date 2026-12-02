@@ -207,7 +207,8 @@
     "badge_reported_short": "Факт $",
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
-    "tokens_today": "{{value}} токенов сегодня"
+    "tokens_today": "{{value}} токенов сегодня",
+    "agy_cli_quota_hint": "Кольца 5ч/7д через agy CLI statusLine"
   },
   "session_history": {
     "resume": "Продолжить",

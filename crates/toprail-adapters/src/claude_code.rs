@@ -1329,8 +1329,15 @@ impl AgentAdapter for ClaudeCodeAdapter {
         }
         candidate_files.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-        // Prefer the newest file carrying `rate_limits` windows so a newer session without
-        // quota fields never hides an earlier session's valid 5h/7d windows.
+        let start_of_today = now
+            .date_naive()
+            .and_hms_opt(0, 0, 0)
+            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
+            .unwrap_or(now - Duration::hours(24));
+
+        // Prefer the newest file carrying fresh (non-expired) `rate_limits` windows so a newer
+        // session without quota fields never hides an earlier session's valid 5h/7d windows,
+        // while expired past-reset files never show fake `100% / resetting soon`.
         let mut statusline_with_windows: Option<AgentUsageSnapshot> = None;
         let mut statusline_fallback: Option<AgentUsageSnapshot> = None;
         for (mtime, path) in candidate_files {
@@ -1340,12 +1347,17 @@ impl AgentAdapter for ClaudeCodeAdapter {
             let Ok(val) = serde_json::from_str::<Value>(&raw) else {
                 continue;
             };
-            if let (Some(snap), _) = self.parse_statusline_json(&val, mtime) {
+            if let (Some(mut snap), _) = self.parse_statusline_json(&val, mtime) {
+                snap.prune_stale_windows(now);
                 if !snap.windows.is_empty() {
+                    if mtime < start_of_today {
+                        snap.tokens_today = TokenTotals::default();
+                        snap.cost_today_usd = None;
+                    }
                     statusline_with_windows = Some(snap);
                     break;
                 }
-                if statusline_fallback.is_none() {
+                if mtime >= start_of_today && statusline_fallback.is_none() {
                     statusline_fallback = Some(snap);
                 }
             }
@@ -1353,11 +1365,6 @@ impl AgentAdapter for ClaudeCodeAdapter {
         let statusline_snap = statusline_with_windows.or(statusline_fallback);
 
         // 2. Always aggregate today's local JSONL transcripts (zero credential scraping).
-        let start_of_today = now
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
-            .unwrap_or(now - Duration::hours(24));
         let entries = self.scan_session_history(Some(start_of_today)).await;
         let mut tokens_today = TokenTotals::default();
         let mut total_usd = 0.0;

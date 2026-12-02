@@ -116,8 +116,14 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
     }
   };
 
+  // Filter out stale expired windows (>60s past reset) so we never fabricate fake 100% / resetting soon.
+  const allWindows = (snapshot?.windows ?? []).filter((w) => {
+    if (!w.resets_at) return true;
+    const resetMs = Date.parse(w.resets_at);
+    if (Number.isNaN(resetMs)) return true;
+    return resetMs > nowMs - 60_000;
+  });
   // Support Antigravity dual Gemini + Claude quota pools cleanly.
-  const allWindows = snapshot?.windows ?? [];
   const hasDualAgyPools =
     selectedUsageAgent === 'antigravity' &&
     allWindows.some((w) => w.id.startsWith('gemini_')) &&
@@ -146,11 +152,15 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
   };
 
   const basis = costBasisBadge(snapshot?.cost_basis ?? 'api_equivalent');
+  const fallbackHint =
+    selectedUsageAgent === 'antigravity'
+      ? t('usage_cost.agy_cli_quota_hint')
+      : t('usage_cost.no_quota_hint');
 
   return (
     <WidgetCard
       title={viewMode === 'cost' ? t('usage_cost.mode_cost') : shortAgentName}
-      icon={<AgentBrandIcon agentId={selectedUsageAgent} size={12} />}
+      icon={<AgentBrandIcon agentId={selectedUsageAgent} size={14} />}
       headerRight={
         <button
           type="button"
@@ -173,17 +183,13 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
       }
       {...chrome}
     >
-      <div className="flex flex-col justify-between h-full gap-1 min-h-0">
+      <div className="flex flex-col justify-between h-full gap-0.5 min-h-0">
         {viewMode === 'quota' ? (
           <div className="flex flex-col justify-between flex-1 min-h-0">
             {visibleWindows.length > 0 ? (
               <div className="flex items-center justify-around gap-1">
                 {visibleWindows.map((w) => {
-                  const isResetElapsed =
-                    w.resets_at !== null &&
-                    !Number.isNaN(Date.parse(w.resets_at)) &&
-                    Date.parse(w.resets_at) <= nowMs;
-                  const effectiveUsed = isResetElapsed ? 0 : w.used_percent;
+                  const effectiveUsed = Math.max(0, Math.min(100, w.used_percent));
                   const remaining = Math.max(0, Math.min(100, 100 - effectiveUsed));
                   const label = formatWindowLabel(w);
                   return (
@@ -198,7 +204,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                         remaining: Math.round(remaining),
                         used: Math.round(effectiveUsed),
                       })}
-                      size={40}
+                      size={58}
                     />
                   );
                 })}
@@ -207,17 +213,22 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
               <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5 min-w-0">
                 <span
                   title={formatCurrencyUsd(todayCost, i18n.language)}
-                  className="text-[15px] font-bold tabular-nums text-emerald-300 leading-tight whitespace-nowrap truncate max-w-full"
+                  className="text-[16px] font-bold tabular-nums text-emerald-300 leading-tight whitespace-nowrap truncate max-w-full"
                 >
                   {formatUsdCompact(todayCost)}
                 </span>
-                <span className="text-[9.5px] font-medium tabular-nums text-white/60 truncate max-w-full">
+                <span className="text-[9.5px] font-medium tabular-nums text-white/70 truncate max-w-full">
                   {todayTokens > 0
                     ? t('usage_cost.tokens_today', {
                         value: formatCompactNumber(todayTokens, i18n.language),
                       })
-                    : t('usage_cost.no_quota_hint')}
+                    : fallbackHint}
                 </span>
+                {todayTokens > 0 && selectedUsageAgent === 'antigravity' && (
+                  <span className="text-[8.5px] text-white/45 truncate max-w-full">
+                    {fallbackHint}
+                  </span>
+                )}
               </div>
             ) : todayTokens > 0 ? (
               <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
@@ -226,36 +237,45 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                     value: formatCompactNumber(todayTokens, i18n.language),
                   })}
                 </span>
-                <span className="text-[9.5px] text-white/50 line-clamp-2">
-                  {t('usage_cost.no_quota_hint')}
-                </span>
+                <span className="text-[9px] text-white/50 line-clamp-2">{fallbackHint}</span>
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
                 <span className="text-[11px] font-semibold text-white/75">
                   {t('usage_cost.no_quota_data')}
                 </span>
-                <span className="text-[9.5px] text-white/50 line-clamp-2">
-                  {t('usage_cost.no_quota_hint')}
-                </span>
+                <span className="text-[9px] text-white/50 line-clamp-2">{fallbackHint}</span>
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-1 text-[9.5px]">
-              <div className="flex items-center gap-1 min-w-0">
-                <span
-                  title={basis.full}
-                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border whitespace-nowrap shrink-0 ${basis.cls}`}
-                >
-                  {basis.label}
-                </span>
-                {ctxPct !== null && (
+            <div
+              data-usage-meta-row="true"
+              className="flex items-center justify-between gap-1.5 text-[9.5px] w-full min-w-0"
+            >
+              <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">
+                {visibleWindows.length === 0 && (
                   <span
-                    className="text-[9.5px] font-semibold tabular-nums whitespace-nowrap shrink-0"
+                    title={basis.full}
+                    className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-bold border whitespace-nowrap shrink-0 leading-none ${basis.cls}`}
+                  >
+                    {basis.label}
+                  </span>
+                )}
+                {ctxPct !== null ? (
+                  <span
+                    data-usage-context="true"
+                    className="text-[9.5px] font-semibold tabular-nums truncate min-w-0 leading-tight"
                     style={{ color: getContextPercentColor(ctxPct) }}
                   >
                     {t('agent_status.context_inline', { percent: ctxPct })}
                   </span>
+                ) : (
+                  visibleWindows.length > 0 &&
+                  snapshot?.plan_tier && (
+                    <span className="text-[9px] font-medium text-white/50 truncate min-w-0 leading-tight">
+                      {snapshot.plan_tier}
+                    </span>
+                  )
                 )}
               </div>
 
@@ -263,20 +283,23 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                 {hasDualAgyPools && (
                   <button
                     type="button"
+                    data-usage-pool-btn="true"
                     onClick={() => setAgyPool((p) => (p === 'gemini' ? 'claude' : 'gemini'))}
                     title={t('usage_cost.switch_pool')}
-                    className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/12 hover:bg-white/20 text-white/90 whitespace-nowrap"
+                    className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/12 hover:bg-white/20 text-white/90 whitespace-nowrap shrink-0 leading-none"
                   >
                     {agyPool === 'gemini'
                       ? t('usage_cost.pool_gemini_short')
-                      : t('usage_cost.pool_claude_short')}
+                      : t('usage_cost.pool_claude_short')}{' '}
+                    ▸
                   </button>
                 )}
                 <button
                   type="button"
+                  data-usage-refresh-btn="true"
                   onClick={() => void handleRefresh()}
                   aria-label={t('usage_cost.refresh_agent', { agent: fullAgentName(selectedUsageAgent) })}
-                  className="p-0.5 rounded text-white/60 hover:text-white transition-colors"
+                  className="p-0.5 rounded text-white/60 hover:text-white transition-colors shrink-0"
                 >
                   <RefreshCw className={`w-2.5 h-2.5 ${refreshing ? 'animate-spin' : ''}`} />
                 </button>
@@ -364,7 +387,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                   borderColor: selected ? `${tint}90` : 'transparent',
                 }}
               >
-                <AgentBrandIcon agentId={agentId} size={11} dimmed={!selected && !hasData} />
+                <AgentBrandIcon agentId={agentId} size={13} dimmed={!selected && !hasData} />
                 {hasData && (
                   <span
                     className="absolute top-0.5 end-1 w-1 h-1 rounded-full"

@@ -48,7 +48,7 @@ export function StatusOrb({
   compact?: boolean;
   completionCheck?: boolean;
 }) {
-  const sizeClass = compact ? 'w-6 h-6' : 'w-9 h-9';
+  const sizeClass = compact ? 'w-[22px] h-[22px]' : 'w-9 h-9';
   const iconSize = compact ? 'w-3 h-3' : 'w-4 h-4';
 
   if (completionCheck) {
@@ -111,7 +111,7 @@ export function QuotaRing({
   sublabel,
   tint,
   tooltip,
-  size = 48,
+  size = 58,
 }: {
   label: string;
   remainingPercent: number | null;
@@ -120,7 +120,7 @@ export function QuotaRing({
   tooltip: string;
   size?: number;
 }) {
-  const strokeWidth = 4.2;
+  const strokeWidth = 4.5;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = remainingPercent === null ? 0 : Math.max(0, Math.min(100, remainingPercent));
@@ -138,9 +138,14 @@ export function QuotaRing({
   return (
     <div
       title={tooltip}
-      className="flex flex-col items-center gap-0.5 flex-1 min-w-0"
+      data-quota-ring="true"
+      className="flex flex-col items-center gap-[1px] flex-1 min-w-0"
     >
-      <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+      <div
+        data-quota-ring-circle="true"
+        className="relative flex items-center justify-center shrink-0"
+        style={{ width: size, height: size }}
+      >
         <svg width={size} height={size} className="-rotate-90">
           <circle
             cx={size / 2}
@@ -163,12 +168,17 @@ export function QuotaRing({
             className="transition-[stroke-dashoffset,stroke] duration-500 ease-out"
           />
         </svg>
-        <span className="absolute text-[11px] font-bold tabular-nums text-white">
+        <span
+          data-quota-ring-text="true"
+          className="absolute text-[13px] font-bold tabular-nums tracking-tight text-white leading-none"
+        >
           {remainingPercent === null ? '—' : `${Math.round(clamped)}%`}
         </span>
       </div>
-      <span className="text-[10px] font-semibold text-white/88 whitespace-nowrap">{label}</span>
-      <span className="text-[9px] font-medium text-white/55 tabular-nums whitespace-nowrap">
+      <span className="text-[10px] font-semibold text-white/88 whitespace-nowrap leading-[1.15]">
+        {label}
+      </span>
+      <span className="text-[8.5px] font-medium text-white/55 tabular-nums whitespace-nowrap leading-[1.15]">
         {sublabel}
       </span>
     </div>

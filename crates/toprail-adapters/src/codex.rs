@@ -756,9 +756,17 @@ impl AgentAdapter for CodexAdapter {
             };
 
             if latest_windows.is_empty() && !parsed.windows.is_empty() {
-                latest_windows = parsed.windows.clone();
-                plan_tier = parsed.plan_tier.clone();
-                latest_ts = Some(parsed.updated_at);
+                let fresh_windows: Vec<QuotaWindow> = parsed
+                    .windows
+                    .iter()
+                    .filter(|w| w.is_fresh_at(parsed.updated_at, now))
+                    .cloned()
+                    .collect();
+                if !fresh_windows.is_empty() {
+                    latest_windows = fresh_windows;
+                    plan_tier = parsed.plan_tier.clone();
+                    latest_ts = Some(parsed.updated_at);
+                }
             }
             if active_model.is_none() {
                 active_model = parsed.model.clone();

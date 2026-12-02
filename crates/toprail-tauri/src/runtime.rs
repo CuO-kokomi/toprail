@@ -532,7 +532,7 @@ fn apply_normalized_event(
     // and push the updated CostSummary immediately so quota rings update without waiting 60s.
     if let NormalizedAgentEvent::UsageReported { ref snapshot } = normalized {
         let merged = if let Ok(mut map) = state.agent_usage.lock() {
-            let next = merge_usage_snapshot(map.get(&snapshot.agent_id), snapshot.clone());
+            let next = merge_usage_snapshot(map.get(&snapshot.agent_id), snapshot.clone(), now);
             map.insert(snapshot.agent_id.clone(), next.clone());
             Some(next)
         } else {
@@ -580,10 +580,18 @@ fn apply_normalized_event(
 fn merge_usage_snapshot(
     existing: Option<&toprail_core::AgentUsageSnapshot>,
     mut incoming: toprail_core::AgentUsageSnapshot,
+    now: chrono::DateTime<Utc>,
 ) -> toprail_core::AgentUsageSnapshot {
+    incoming.prune_stale_windows(now);
     if let Some(prev) = existing {
-        if incoming.windows.is_empty() && !prev.windows.is_empty() {
-            incoming.windows = prev.windows.clone();
+        let prev_fresh_windows: Vec<_> = prev
+            .windows
+            .iter()
+            .filter(|w| w.is_fresh_at(prev.updated_at, now))
+            .cloned()
+            .collect();
+        if incoming.windows.is_empty() && !prev_fresh_windows.is_empty() {
+            incoming.windows = prev_fresh_windows;
             incoming.cost_basis = toprail_core::CostBasis::SubscriptionQuota;
             if incoming.plan_tier.is_none() {
                 incoming.plan_tier = prev.plan_tier.clone();
@@ -627,7 +635,9 @@ pub fn trigger_claude_cli_usage_if_needed(app: &AppHandle, state: &Arc<AppState>
             .ok()
             .and_then(|map| map.get(&AgentId::ClaudeCode).cloned())
             .is_some_and(|snap| {
-                !snap.windows.is_empty()
+                snap.windows
+                    .iter()
+                    .any(|w| w.is_fresh_at(snap.updated_at, now))
                     && (now - snap.updated_at).num_seconds() < CLAUDE_CLI_USAGE_COOLDOWN_SECS
             });
         if has_fresh_windows {
@@ -680,7 +690,7 @@ pub fn trigger_claude_cli_usage_if_needed(app: &AppHandle, state: &Arc<AppState>
                     .agent_usage
                     .lock()
                     .unwrap_or_else(|e| e.into_inner());
-                let merged = merge_usage_snapshot(map.get(&AgentId::ClaudeCode), snap);
+                let merged = merge_usage_snapshot(map.get(&AgentId::ClaudeCode), snap, Utc::now());
                 map.insert(AgentId::ClaudeCode, merged.clone());
                 merged
             };
@@ -779,8 +789,12 @@ pub async fn refresh_history_and_cost(
     let merged_usage = {
         let mut map = state.agent_usage.lock().unwrap_or_else(|e| e.into_inner());
         for (id, snap) in fetched_usage {
-            let merged = merge_usage_snapshot(map.get(&id), snap);
+            let merged = merge_usage_snapshot(map.get(&id), snap, now);
             map.insert(id, merged);
+        }
+        // Also prune any cached snapshots whose windows expired since the last refresh.
+        for snap in map.values_mut() {
+            snap.prune_stale_windows(now);
         }
         map.clone()
     };

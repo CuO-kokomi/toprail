@@ -207,7 +207,8 @@
     "badge_reported_short": "実測 $",
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
-    "tokens_today": "本日 {{value}} トークン"
+    "tokens_today": "本日 {{value}} トークン",
+    "agy_cli_quota_hint": "5h/7d 枠は agy CLI statusLine で取得"
   },
   "session_history": {
     "resume": "再開",

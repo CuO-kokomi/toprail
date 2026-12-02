@@ -1,5 +1,8 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import agentAntigravityPng from '@/assets/agents/agent-antigravity.png';
+import agentClaudePng from '@/assets/agents/agent-claude.png';
+import agentCodexPng from '@/assets/agents/agent-codex.png';
 import type { AgentId } from '@/types/protocol';
 
 export const AGENT_ACCENT_HEX: Record<string, string> = {
@@ -62,51 +65,30 @@ export function AgentBrandIcon({
   switch (agentId) {
     case 'claude_code':
       return (
-        <svg
+        <img
+          src={agentClaudePng}
+          alt=""
+          aria-hidden="true"
           width={size}
           height={size}
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          className={`shrink-0 ${opacityClass} ${className}`}
-        >
-          {/* Coral starburst emblem */}
-          <path
-            d="M12 2.2v6.1M12 15.7v6.1M2.2 12h6.1M15.7 12h6.1M5.1 5.1l4.3 4.3M14.6 14.6l4.3 4.3M18.9 5.1l-4.3 4.3M9.4 14.6l-4.3 4.3"
-            stroke="#d97757"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-          />
-          <circle cx="12" cy="12" r="2.2" fill="#f09a7d" />
-        </svg>
+          draggable={false}
+          style={{ width: size, height: size }}
+          className={`shrink-0 object-contain select-none pointer-events-none ${opacityClass} ${className}`}
+        />
       );
 
     case 'codex':
       return (
-        <svg
+        <img
+          src={agentCodexPng}
+          alt=""
+          aria-hidden="true"
           width={size}
           height={size}
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          className={`shrink-0 ${opacityClass} ${className}`}
-        >
-          {/* Silver interlocking hexagonal knot */}
-          <path
-            d="M12 3.2L19.2 7.3v9.4L12 20.8 4.8 16.7V7.3L12 3.2z"
-            stroke="#c7d2fe"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M12 3.2l3.8 6.6H8.2L12 20.8M4.8 7.3l7.2 4.7 7.2-4.7M4.8 16.7l7.2-4.7 7.2 4.7"
-            stroke="#e0e7ff"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity="0.9"
-          />
-        </svg>
+          draggable={false}
+          style={{ width: size, height: size }}
+          className={`shrink-0 object-contain select-none pointer-events-none ${opacityClass} ${className}`}
+        />
       );
 
     case 'opencode':
@@ -119,22 +101,13 @@ export function AgentBrandIcon({
           aria-hidden="true"
           className={`shrink-0 ${opacityClass} ${className}`}
         >
-          {/* Emerald geometric open-frame badge */}
-          <rect
-            x="3.2"
-            y="3.2"
-            width="17.6"
-            height="17.6"
-            rx="4.5"
-            stroke="#34d399"
-            strokeWidth="2"
-          />
+          {/* Official OpenCode (opencode.ai/brand) geometric two-tone block mark */}
+          <rect x="8" y="10" width="8" height="8" fill="#5A5858" />
           <path
-            d="M8.5 8.8L12.2 12l-3.7 3.2M13.2 15.2h3.4"
-            stroke="#6ee7b7"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            fillRule="evenodd"
+            clipRule="evenodd"
+            d="M16 6H8v12h8V6Zm4 16H4V2h16v20Z"
+            fill="#F1ECEC"
           />
         </svg>
       );
@@ -150,15 +123,23 @@ export function AgentBrandIcon({
           className={`shrink-0 ${opacityClass} ${className}`}
         >
           <defs>
-            <linearGradient id={`gem-${uid}`} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#93c5fd" />
-              <stop offset="55%" stopColor="#60a5fa" />
-              <stop offset="100%" stopColor="#3b82f6" />
+            <linearGradient
+              id={`gem-${uid}`}
+              x1="2"
+              y1="2"
+              x2="22"
+              y2="22"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#4285F4" />
+              <stop offset="45%" stopColor="#7C6BF5" />
+              <stop offset="78%" stopColor="#C86AB2" />
+              <stop offset="100%" stopColor="#E66B6F" />
             </linearGradient>
           </defs>
-          {/* Four-point sparkling diamond star */}
+          {/* Official Google Gemini 4-point bezier spark mark */}
           <path
-            d="M12 2.2C13.1 7.6 16.4 10.9 21.8 12 16.4 13.1 13.1 16.4 12 21.8 10.9 16.4 7.6 13.1 2.2 12 7.6 10.9 10.9 7.6 12 2.2Z"
+            d="M12 1C12 7.075 7.075 12 1 12c6.075 0 11 4.925 11 11 0-6.075 4.925-11 11-11-6.075 0-11-4.925-11-11Z"
             fill={`url(#gem-${uid})`}
           />
         </svg>
@@ -166,37 +147,16 @@ export function AgentBrandIcon({
 
     case 'antigravity':
       return (
-        <svg
+        <img
+          src={agentAntigravityPng}
+          alt=""
+          aria-hidden="true"
           width={size}
           height={size}
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          className={`shrink-0 ${opacityClass} ${className}`}
-        >
-          <defs>
-            <linearGradient id={`agy-${uid}`} x1="4" y1="20" x2="20" y2="4" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#4285f4" />
-              <stop offset="35%" stopColor="#ea4335" />
-              <stop offset="68%" stopColor="#fbbc05" />
-              <stop offset="100%" stopColor="#34a853" />
-            </linearGradient>
-          </defs>
-          {/* Four-color floating arch A */}
-          <path
-            d="M4.8 19.6C7.6 10.8 9.9 4.4 12 4.4c2.1 0 4.4 6.4 7.2 15.2"
-            stroke={`url(#agy-${uid})`}
-            strokeWidth="3.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M8.5 14.8c2.2-1.1 4.8-1.1 7 0"
-            stroke={`url(#agy-${uid})`}
-            strokeWidth="2.3"
-            strokeLinecap="round"
-          />
-        </svg>
+          draggable={false}
+          style={{ width: size, height: size }}
+          className={`shrink-0 object-contain select-none pointer-events-none ${opacityClass} ${className}`}
+        />
       );
 
     default:

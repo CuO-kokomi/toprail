@@ -870,7 +870,14 @@ impl AgentAdapter for AntigravityAdapter {
         }
         candidate_files.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-        // Prefer the newest file that actually contains quota windows, falling back to newest metadata.
+        let start_of_today = now
+            .date_naive()
+            .and_hms_opt(0, 0, 0)
+            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
+            .unwrap_or(now - Duration::hours(24));
+
+        // Prefer the newest file that actually contains fresh (non-expired) quota windows,
+        // falling back to today's statusline metadata only if it is from today.
         let mut statusline_with_windows: Option<AgentUsageSnapshot> = None;
         let mut statusline_fallback: Option<AgentUsageSnapshot> = None;
         for (mtime, path) in candidate_files {
@@ -880,12 +887,17 @@ impl AgentAdapter for AntigravityAdapter {
             let Ok(val) = serde_json::from_str::<Value>(&raw) else {
                 continue;
             };
-            if let (Some(snap), _) = self.parse_statusline_json(&val, mtime) {
+            if let (Some(mut snap), _) = self.parse_statusline_json(&val, mtime) {
+                snap.prune_stale_windows(now);
                 if !snap.windows.is_empty() {
+                    if mtime < start_of_today {
+                        snap.tokens_today = TokenTotals::default();
+                        snap.cost_today_usd = None;
+                    }
                     statusline_with_windows = Some(snap);
                     break;
                 }
-                if statusline_fallback.is_none() {
+                if mtime >= start_of_today && statusline_fallback.is_none() {
                     statusline_fallback = Some(snap);
                 }
             }
@@ -894,12 +906,6 @@ impl AgentAdapter for AntigravityAdapter {
 
         // 2. Always aggregate today's local brain `transcript.jsonl` files so daily tokens & cost
         //    are accurate both as a fallback AND alongside statusLine quota rings.
-        let start_of_today = now
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
-            .unwrap_or(now - Duration::hours(24));
-
         let entries = self.scan_session_history(Some(start_of_today)).await;
         let mut tokens_today = TokenTotals::default();
         let mut cost_today_usd = 0.0;
@@ -1659,6 +1665,72 @@ mod tests {
         assert!((usage.windows[0].used_percent - 65.0).abs() < 0.01);
         assert!(usage.windows[0].resets_at.is_some());
         assert!(legacy_file.is_file());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn drops_expired_agy_statusline_windows_and_falls_back_to_today_local_brain() {
+        let root = temp_root("agy-stale-sl");
+        let gemini_dir = root.join(".gemini");
+        let cfg_dir = root.join("toprail");
+        let legacy_dir = root.join("legacy-agy-statusline");
+        let logs_dir = gemini_dir.join("antigravity/brain/conv-today/.system_generated/logs");
+        std::fs::create_dir_all(&logs_dir).unwrap();
+        std::fs::create_dir_all(&cfg_dir).unwrap();
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+
+        let now = Utc::now();
+        let ts = now.to_rfc3339();
+        let expired_5h = (now - Duration::days(6)).to_rfc3339();
+        let expired_7d = (now - Duration::hours(2)).to_rfc3339();
+
+        // Stale legacy statusline file whose reset times have all elapsed.
+        std::fs::write(
+            legacy_dir.join("stale.json"),
+            serde_json::to_string(&json!({
+                "conversation_id": "stale",
+                "plan_tier": "Google AI Pro",
+                "quota": {
+                    "gemini-5h": { "remaining_fraction": 0.28, "reset_time": expired_5h, "reset_in_seconds": 8005 },
+                    "gemini-weekly": { "remaining_fraction": 0.78, "reset_time": expired_7d, "reset_in_seconds": 576805 },
+                    "3p-5h": { "remaining_fraction": 1.0, "reset_time": "1970-01-01T00:00:00Z", "reset_in_seconds": 0 },
+                    "3p-weekly": { "remaining_fraction": 0.80, "reset_time": expired_7d, "reset_in_seconds": 576923 }
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        // Fresh today's Desktop brain transcript.
+        std::fs::write(
+            logs_dir.join("transcript.jsonl"),
+            format!(
+                "{}\n{}\n",
+                json!({ "created_at": ts, "type": "USER_INPUT", "text": "Fix stale AGY quota" }),
+                json!({
+                    "created_at": ts,
+                    "type": "PLANNER_RESPONSE",
+                    "model": "gemini-4-neon-high",
+                    "input_tokens": 200_000,
+                    "cache_read_tokens": 600_000,
+                    "output_tokens": 10_000
+                })
+            ),
+        )
+        .unwrap();
+
+        let adapter = AntigravityAdapter::with_paths(gemini_dir, cfg_dir)
+            .with_legacy_statusline_dir(Some(legacy_dir));
+        let usage = adapter
+            .fetch_usage_telemetry()
+            .await
+            .expect("should fall back to today's local brain telemetry");
+        // Expired windows MUST be dropped — never fake 100% / resetting soon!
+        assert!(usage.windows.is_empty());
+        assert_eq!(usage.cost_basis, CostBasis::ApiEquivalent);
+        assert_eq!(usage.tokens_today.total_tokens(), 810_000);
+        assert!(usage.cost_today_usd.unwrap() > 0.0);
 
         let _ = std::fs::remove_dir_all(&root);
     }

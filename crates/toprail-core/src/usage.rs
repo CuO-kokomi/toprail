@@ -30,6 +30,37 @@ pub struct QuotaWindow {
 }
 
 impl QuotaWindow {
+    /// Grace window after `resets_at` before a past-reset reading is treated as expired/stale.
+    pub const EXPIRED_GRACE_SECS: i64 = 60;
+
+    /// Returns whether a quota window captured at `snapshot_ts` is still fresh at `now`.
+    /// - Windows whose `resets_at` passed more than 60s ago belong to an expired period and
+    ///   must be discarded rather than fabricated into a fake `100% / resetting soon` ring.
+    /// - Windows without `resets_at` (e.g. an untouched 5h bucket) stay fresh only within
+    ///   their nominal rolling duration from `snapshot_ts`.
+    pub fn is_fresh_at(&self, snapshot_ts: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+        if let Some(resets_at) = self.resets_at {
+            return resets_at > now - chrono::Duration::seconds(Self::EXPIRED_GRACE_SECS);
+        }
+        let max_age = match &self.kind {
+            QuotaWindowKind::RollingHours { hours } => chrono::Duration::hours(i64::from(*hours)),
+            QuotaWindowKind::RollingDays { days } => chrono::Duration::days(i64::from(*days)),
+            QuotaWindowKind::Daily => chrono::Duration::hours(24),
+            QuotaWindowKind::Monthly => chrono::Duration::days(30),
+            QuotaWindowKind::ModelPool { pool_key } => {
+                if pool_key.to_ascii_lowercase().ends_with("5h") {
+                    chrono::Duration::hours(5)
+                } else {
+                    chrono::Duration::days(7)
+                }
+            }
+            QuotaWindowKind::Custom { duration_secs } => {
+                chrono::Duration::seconds((*duration_secs).min(i64::MAX as u64) as i64)
+            }
+        };
+        now - snapshot_ts <= max_age
+    }
+
     /// Returns effective used percentage, resetting to `0.0` once `resets_at` has elapsed.
     pub fn effective_used_percent(&self, now: DateTime<Utc>) -> f64 {
         if let Some(resets_at) = self.resets_at {
@@ -113,6 +144,32 @@ pub struct AgentUsageSnapshot {
     pub updated_at: DateTime<Utc>,
 }
 
+impl AgentUsageSnapshot {
+    /// Drops stale/expired quota windows relative to `now` and downgrades `cost_basis`
+    /// from `SubscriptionQuota` when no fresh quota windows remain.
+    ///
+    /// If the snapshot carries timestamped quota windows and every single one of them has
+    /// already passed its reset deadline (`resets_at <= now - 60s`), any sibling untouched
+    /// buckets without `resets_at` (e.g. `3p-5h` with `reset_in_seconds: 0`) are also cleared
+    /// so stale statusline snapshots never masquerade as fresh `100%` quota rings.
+    pub fn prune_stale_windows(&mut self, now: DateTime<Utc>) {
+        let snap_ts = self.updated_at;
+        let has_any_timestamped = self.windows.iter().any(|w| w.resets_at.is_some());
+        let has_fresh_timestamped = self
+            .windows
+            .iter()
+            .any(|w| w.resets_at.is_some() && w.is_fresh_at(snap_ts, now));
+        if has_any_timestamped && !has_fresh_timestamped {
+            self.windows.clear();
+        } else {
+            self.windows.retain(|w| w.is_fresh_at(snap_ts, now));
+        }
+        if self.windows.is_empty() && self.cost_basis == CostBasis::SubscriptionQuota {
+            self.cost_basis = CostBasis::ApiEquivalent;
+        }
+    }
+}
+
 /// Aggregated token & USD spend per model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -167,5 +224,93 @@ impl Default for CostSummary {
             pricing_updated_at: None,
             updated_at: Utc::now(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Duration;
+
+    #[test]
+    fn prune_stale_windows_drops_past_reset_and_sibling_untouched_buckets() {
+        let now = Utc::now();
+        let mut snap = AgentUsageSnapshot {
+            agent_id: AgentId::Antigravity,
+            windows: vec![
+                QuotaWindow {
+                    id: "gemini_5h".into(),
+                    kind: QuotaWindowKind::ModelPool {
+                        pool_key: "gemini_5h".into(),
+                    },
+                    used_percent: 72.0,
+                    resets_at: Some(now - Duration::days(6)),
+                },
+                QuotaWindow {
+                    id: "gemini_7d".into(),
+                    kind: QuotaWindowKind::ModelPool {
+                        pool_key: "gemini_7d".into(),
+                    },
+                    used_percent: 22.0,
+                    resets_at: Some(now - Duration::hours(2)),
+                },
+                QuotaWindow {
+                    id: "claude_5h".into(),
+                    kind: QuotaWindowKind::ModelPool {
+                        pool_key: "claude_5h".into(),
+                    },
+                    used_percent: 0.0,
+                    resets_at: None,
+                },
+            ],
+            tokens_today: TokenTotals::default(),
+            cost_today_usd: None,
+            cost_basis: CostBasis::SubscriptionQuota,
+            plan_tier: Some("Google AI Pro".into()),
+            active_model: None,
+            source: TelemetrySource::Statusline,
+            updated_at: now - Duration::days(6),
+        };
+
+        snap.prune_stale_windows(now);
+        assert!(snap.windows.is_empty());
+        assert_eq!(snap.cost_basis, CostBasis::ApiEquivalent);
+    }
+
+    #[test]
+    fn prune_stale_windows_keeps_active_future_windows_and_fresh_sibling() {
+        let now = Utc::now();
+        let mut snap = AgentUsageSnapshot {
+            agent_id: AgentId::Antigravity,
+            windows: vec![
+                QuotaWindow {
+                    id: "gemini_5h".into(),
+                    kind: QuotaWindowKind::ModelPool {
+                        pool_key: "gemini_5h".into(),
+                    },
+                    used_percent: 45.0,
+                    resets_at: Some(now + Duration::hours(3)),
+                },
+                QuotaWindow {
+                    id: "claude_5h".into(),
+                    kind: QuotaWindowKind::ModelPool {
+                        pool_key: "claude_5h".into(),
+                    },
+                    used_percent: 0.0,
+                    resets_at: None,
+                },
+            ],
+            tokens_today: TokenTotals::default(),
+            cost_today_usd: None,
+            cost_basis: CostBasis::SubscriptionQuota,
+            plan_tier: Some("Google AI Pro".into()),
+            active_model: None,
+            source: TelemetrySource::Statusline,
+            updated_at: now - Duration::minutes(10),
+        };
+
+        snap.prune_stale_windows(now);
+        assert_eq!(snap.windows.len(), 2);
+        assert_eq!(snap.cost_basis, CostBasis::SubscriptionQuota);
     }
 }

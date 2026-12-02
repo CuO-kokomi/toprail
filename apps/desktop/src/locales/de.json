@@ -207,7 +207,8 @@
     "badge_reported_short": "Real $",
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
-    "tokens_today": "{{value}} Token heute"
+    "tokens_today": "{{value}} Token heute",
+    "agy_cli_quota_hint": "5h/7d-Ringe über agy CLI statusLine"
   },
   "session_history": {
     "resume": "Fortsetzen",

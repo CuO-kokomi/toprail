@@ -52,11 +52,14 @@ interface HudShellProps {
 const DRAG_ACTIVATION_PX = 6;
 const DRAG_REMOVE_THRESHOLD_PX = 60;
 const CARD_WIDTH_PX = 170;
-const CARD_HEIGHT_PX = 170;
-const STRIP_PAD_TOP_PX = 10;
-const STRIP_PAD_BOTTOM_PX = 18;
+const CARD_HEIGHT_PX = 160;
+const STRIP_PAD_TOP_PX = 6;
+const STRIP_PAD_BOTTOM_PX = 16;
 const NATURAL_WIDGET_STRIP_HEIGHT_PX =
   CARD_HEIGHT_PX + STRIP_PAD_TOP_PX + STRIP_PAD_BOTTOM_PX;
+const COLLAPSED_FLUSH_HEIGHT_PX = 34;
+const COLLAPSED_FLOATING_HEIGHT_PX = 36;
+const COLLAPSED_PEEK_HEIGHT_PX = 24;
 const MAX_ENVELOPE_INNER_WIDTH_PX = 1720;
 const FLUSH_TOP_TUCK_PX = 4;
 const FALLBACK_MENU_WIDTH_PX = 204;
@@ -233,9 +236,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const cornerRadius = expanded
     ? inlineMode === 'widgets' && fitScale < 1
-      ? Math.round(34 * fitScale)
-      : 34
-    : 21;
+      ? Math.round(30 * fitScale)
+      : 30
+    : isFlush
+      ? 17
+      : 18;
   const squareTopCorners = isFlush;
 
   // Sync exact ActiveRect geometry & native vibrancy mask metadata to Tauri backend
@@ -587,7 +592,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     return scaledWidgetsHeight + flushTopTuck;
   }, [flushTopTuck, inlineMode, scaledWidgetsHeight]);
 
-  const collapsedHeight = (showPeekLine ? 68 : 42) + flushTopTuck;
+  const collapsedBaseHeight = isFlush ? COLLAPSED_FLUSH_HEIGHT_PX : COLLAPSED_FLOATING_HEIGHT_PX;
+  const collapsedHeight =
+    (showPeekLine ? collapsedBaseHeight + COLLAPSED_PEEK_HEIGHT_PX : collapsedBaseHeight) +
+    flushTopTuck;
   const targetWidth = expanded ? expandedWidth : 260;
   const targetHeight = expanded ? expandedHeight : collapsedHeight;
 
@@ -678,8 +686,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               transition={{ duration: prefersReducedMotion ? 0.08 : 0.14 }}
               className="flex flex-col w-full h-full"
             >
-              {/* Primary 42px collapsed notch pill row */}
-              <div className="flex items-center justify-between gap-2 px-2.5 h-[42px] shrink-0">
+              {/* Primary slim 34px flush / 36px floating collapsed notch pill row */}
+              <div
+                style={{ height: collapsedBaseHeight }}
+                className="flex items-center justify-between gap-2 px-2.5 shrink-0"
+              >
                 {pendingApproval ? (
                   <>
                     <button
@@ -690,9 +701,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       }}
                       aria-label={t('approval.allow_aria', { tool: pendingApproval.tool_name })}
                       title={t('approval.allow')}
-                      className="w-[26px] h-[26px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
+                      className="w-[22px] h-[22px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
                     >
-                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      <Check className="w-3 h-3 stroke-[3]" />
                     </button>
 
                     <button
@@ -702,16 +713,16 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     >
                       <div className="flex items-center gap-1 max-w-full">
                         <AgentBrandIcon agentId={pendingApproval.agent_id} size={11} />
-                        <span className="text-[11px] font-bold text-amber-300 truncate">
+                        <span className="text-[10.5px] font-bold text-amber-300 truncate leading-[1.15]">
                           {t('hud.peek_approval', { tool: pendingApproval.tool_name })}
                         </span>
                         {fleet.pending_approvals.length > 1 && (
-                          <span className="text-[9.5px] font-bold text-amber-200/80 shrink-0 tabular-nums">
+                          <span className="text-[9px] font-bold text-amber-200/80 shrink-0 tabular-nums leading-[1.15]">
                             {t('hud.peek_queued', { count: fleet.pending_approvals.length - 1 })}
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] font-mono text-white/75 truncate max-w-full">
+                      <span className="text-[9.5px] font-mono text-white/75 truncate max-w-full leading-[1.15]">
                         {pendingApproval.summary ?? t('approval.awaiting_detail')}
                       </span>
                     </button>
@@ -727,9 +738,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       }}
                       aria-label={t('approval.deny_aria', { tool: pendingApproval.tool_name })}
                       title={t('approval.deny')}
-                      className="w-[26px] h-[26px] rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
+                      className="w-[22px] h-[22px] rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
                     >
-                      <X className="w-3.5 h-3.5 stroke-[3]" />
+                      <X className="w-3 h-3 stroke-[3]" />
                     </button>
                   </>
                 ) : (
@@ -743,7 +754,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       {completionFlash ? (
                         <StatusOrb state={{ kind: 'completed' }} compact completionCheck />
                       ) : dominantSession ? (
-                        <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center">
+                        <div className="w-[22px] h-[22px] rounded-full bg-white/10 flex items-center justify-center">
                           <AgentBrandIcon agentId={dominantSession.agent_id} size={14} />
                         </div>
                       ) : (
@@ -753,7 +764,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
                     <div className="flex flex-col items-center justify-center min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 max-w-full">
-                        <span className="text-[11px] font-semibold text-white/95 truncate leading-tight">
+                        <span className="text-[10.5px] font-semibold text-white/95 truncate leading-[1.15]">
                           {dominantAgentName}
                         </span>
                         {activeAgentIds.length > 1 && (
@@ -769,7 +780,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         )}
                       </div>
                       <span
-                        className="text-[10px] font-medium tabular-nums truncate max-w-full leading-tight"
+                        className="text-[9.5px] font-medium tabular-nums truncate max-w-full leading-[1.15]"
                         style={{ color: collapsedStatusColor }}
                       >
                         {collapsedStatusLine}
@@ -778,9 +789,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       </span>
                     </div>
 
-                    <div className="w-6 h-6 flex items-center justify-center shrink-0">
+                    <div className="w-5 h-5 flex items-center justify-center shrink-0">
                       <span
-                        className="w-2.5 h-2.5 rounded-full"
+                        className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: collapsedStatusColor }}
                       />
                     </div>
@@ -788,9 +799,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                 )}
               </div>
 
-              {/* Optional 26px peek row below collapsed pill */}
+              {/* Optional 24px peek row below collapsed pill */}
               {showPeekLine && (
-                <div className="flex items-center justify-center h-[26px] px-4 shrink-0">
+                <div className="flex items-center justify-center h-[24px] px-4 shrink-0">
                   {pendingApproval && pendingApproval.supports_always_allow ? (
                     <button
                       type="button"
@@ -917,7 +928,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         onClick={() => setLocked(!locked)}
                         aria-label={locked ? t('hud.unlock_open') : t('hud.lock_open')}
                         title={locked ? t('hud.unlock_open') : t('hud.lock_open')}
-                        className={`absolute start-2.5 bottom-1 z-20 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors ${
+                        className={`absolute start-2.5 bottom-0.5 z-20 w-[16px] h-[16px] rounded-full flex items-center justify-center transition-colors ${
                           locked
                             ? 'bg-amber-400/20 text-amber-300'
                             : 'bg-white/[0.06] text-white/40 hover:text-white/85 hover:bg-white/14'
@@ -929,7 +940,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       <div
                         data-hud-menu="true"
                         data-no-drag="true"
-                        className="absolute end-2.5 bottom-1 z-20 flex items-center gap-1"
+                        className="absolute end-2.5 bottom-0.5 z-20 flex items-center gap-1"
                       >
                         <button
                           type="button"
@@ -949,7 +960,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                           }}
                           aria-label={t('hud.open_palette')}
                           title={t('hud.open_palette')}
-                          className={`w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors ${
+                          className={`w-[16px] h-[16px] rounded-full flex items-center justify-center transition-colors ${
                             menuOpen
                               ? 'bg-white/20 text-white'
                               : 'bg-white/[0.06] text-white/45 hover:text-white/90 hover:bg-white/14'
@@ -966,7 +977,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                           }}
                           aria-label={t('hud.add_widgets')}
                           title={t('hud.add_widgets')}
-                          className="w-[18px] h-[18px] rounded-full bg-white/[0.08] hover:bg-white/18 text-white/55 hover:text-white flex items-center justify-center transition-colors"
+                          className="w-[16px] h-[16px] rounded-full bg-white/[0.08] hover:bg-white/18 text-white/55 hover:text-white flex items-center justify-center transition-colors"
                         >
                           <Plus className="w-2.5 h-2.5" />
                         </button>

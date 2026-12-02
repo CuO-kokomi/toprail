@@ -95,6 +95,7 @@ export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
                   <button
                     key={id}
                     type="button"
+                    aria-pressed={active}
                     disabled={disabled}
                     onClick={() => void toggleWidget(id)}
                     className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-start transition-all ${
