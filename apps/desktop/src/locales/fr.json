@@ -60,7 +60,8 @@
     "waiting_user": "Attente",
     "completed": "Terminé",
     "error": "Erreur",
-    "disconnected": "Déconnecté"
+    "disconnected": "Déconnecté",
+    "compacting": "Compression"
   },
   "state_hints": {
     "idle": "En attente du prochain prompt",
@@ -497,9 +498,11 @@
     "simulate_done": "Halo terminé",
     "view_hud": "Barre HUD",
     "view_overlay": "Palette",
-    "toggle_expand": "Déplier / Replier"
+    "toggle_expand": "Déplier / Replier",
+    "simulate_state_change": "Simuler état"
   },
   "context_menu": {
-    "quit": "Quitter Toprail"
+    "quit": "Quitter Toprail",
+    "peek_on_status_change": "Aperçu sur changement d'état"
   }
 }

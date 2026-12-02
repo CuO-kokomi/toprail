@@ -60,7 +60,8 @@
     "waiting_user": "입력 대기",
     "completed": "완료됨",
     "error": "오류",
-    "disconnected": "연결 안 됨"
+    "disconnected": "연결 안 됨",
+    "compacting": "컨텍스트 압축"
   },
   "state_hints": {
     "idle": "다음 프롬프트 대기 중",
@@ -497,9 +498,11 @@
     "simulate_done": "완료 글로우",
     "view_hud": "HUD 레일",
     "view_overlay": "팔레트",
-    "toggle_expand": "펼치기 / 접기"
+    "toggle_expand": "펼치기 / 접기",
+    "simulate_state_change": "상태 전환 시뮬레이션"
   },
   "context_menu": {
-    "quit": "Toprail 종료"
+    "quit": "Toprail 종료",
+    "peek_on_status_change": "상태 변경 시 피크 알림"
   }
 }

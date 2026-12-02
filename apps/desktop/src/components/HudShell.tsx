@@ -9,6 +9,7 @@ import {
 import { createPortal } from 'react-dom';
 import {
   Activity,
+  BellRing,
   Check,
   ChevronRight,
   Globe,
@@ -30,7 +31,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { AgentBrandIcon, getAgentAccentColor } from '@/components/AgentIcons';
 import { QuestionView } from '@/components/QuestionView';
-import { getSessionStateColor, StatusOrb } from '@/components/StatusVisuals';
+import {
+  getSemanticKindColor,
+  isSessionCompacting,
+  resolveRightEarKind,
+  RightEarStatusIndicator,
+  StatusOrb,
+} from '@/components/StatusVisuals';
 import type { TitleAlignment } from '@/components/WidgetCard';
 import { WidgetManagerDrawer } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
@@ -62,9 +69,11 @@ const COLLAPSED_FLOATING_HEIGHT_PX = 36;
 const COLLAPSED_PEEK_HEIGHT_PX = 24;
 const MAX_ENVELOPE_INNER_WIDTH_PX = 1720;
 const FLUSH_TOP_TUCK_PX = 4;
-const FALLBACK_MENU_WIDTH_PX = 204;
-const FALLBACK_MENU_HEIGHT_PX = 344;
+const FALLBACK_MENU_WIDTH_PX = 212;
+const FALLBACK_MENU_HEIGHT_PX = 380;
 const FALLBACK_SUBMENU_WIDTH_PX = 152;
+const STATUS_PEEK_DURATION_MS = 1800;
+const ATTENTION_PEEK_POST_CLEAR_MS = 900;
 
 /**
  * Exact notch-aware symmetrical title alignment replicated from NotchPanelView.swift:
@@ -85,6 +94,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const prefersReducedMotion = useReducedMotion();
 
   const {
+    hydrated,
     expanded,
     locked,
     hovered,
@@ -114,11 +124,15 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const islandRef = useRef<HTMLDivElement | null>(null);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peekRetractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const baselinePeekKeyRef = useRef<string | null>(null);
+  const prevPendingAttentionRef = useRef<boolean>(false);
   const lastReportedRectRef = useRef<ActiveRect | null>(null);
   const prevNativeHoveredRef = useRef<boolean>(false);
 
   const [draggingId, setDraggingId] = useState<WidgetId | null>(null);
   const [removeReady, setRemoveReady] = useState(false);
+  const [statusPeeking, setStatusPeeking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const [langSubmenuOpen, setLangSubmenuOpen] = useState(false);
@@ -185,6 +199,85 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     }
     return fleet.sessions[0] ?? null;
   }, [fleet.dominant_session_id, fleet.sessions]);
+
+  const isCompacting = isSessionCompacting(dominantSession);
+  const hasPendingAttention =
+    fleet.pending_approvals.length > 0 || fleet.pending_questions.length > 0;
+
+  // Deterministic semantic key for status-change peek (NEVER includes elapsed seconds).
+  const dominantStateKey = dominantSession
+    ? dominantSession.state.kind === 'error'
+      ? `error:${dominantSession.state.code}`
+      : isCompacting
+        ? 'compacting'
+        : dominantSession.state.kind
+    : 'idle';
+
+  const peekTriggerKey = dominantSession
+    ? `${dominantSession.agent_id}|${dominantStateKey}|${dominantSession.active_tool?.name ?? ''}|${dominantSession.active_tool?.target ?? ''}|${dominantSession.last_summary ?? ''}`
+    : 'idle||||';
+
+  const clearPeekRetractTimer = useCallback(() => {
+    if (peekRetractTimerRef.current) {
+      clearTimeout(peekRetractTimerRef.current);
+      peekRetractTimerRef.current = null;
+    }
+  }, []);
+
+  // Cleanup retract timer on unmount.
+  useEffect(() => () => clearPeekRetractTimer(), [clearPeekRetractTimer]);
+
+  // Trigger downward spring peek when semantic state changes while collapsed.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (baselinePeekKeyRef.current === null) {
+      baselinePeekKeyRef.current = peekTriggerKey;
+      return;
+    }
+    if (peekTriggerKey === baselinePeekKeyRef.current) return;
+    baselinePeekKeyRef.current = peekTriggerKey;
+
+    if (!expanded && settings.peek_on_status_change) {
+      setStatusPeeking(true);
+      clearPeekRetractTimer();
+      if (!hasPendingAttention) {
+        peekRetractTimerRef.current = setTimeout(() => {
+          setStatusPeeking(false);
+          peekRetractTimerRef.current = null;
+        }, STATUS_PEEK_DURATION_MS);
+      }
+    }
+  }, [
+    clearPeekRetractTimer,
+    expanded,
+    hasPendingAttention,
+    hydrated,
+    peekTriggerKey,
+    settings.peek_on_status_change,
+  ]);
+
+  // Keep peek row extended while approvals or questions are pending; retract ~0.9s after cleared.
+  // Also immediately retract if user disables `peek_on_status_change` or expands the HUD.
+  useEffect(() => {
+    if (!settings.peek_on_status_change || expanded) {
+      clearPeekRetractTimer();
+      setStatusPeeking(false);
+      prevPendingAttentionRef.current = hasPendingAttention;
+      return;
+    }
+
+    if (hasPendingAttention) {
+      clearPeekRetractTimer();
+      setStatusPeeking(true);
+    } else if (prevPendingAttentionRef.current) {
+      clearPeekRetractTimer();
+      peekRetractTimerRef.current = setTimeout(() => {
+        setStatusPeeking(false);
+        peekRetractTimerRef.current = null;
+      }, ATTENTION_PEEK_POST_CLEAR_MS);
+    }
+    prevPendingAttentionRef.current = hasPendingAttention;
+  }, [clearPeekRetractTimer, expanded, hasPendingAttention, settings.peek_on_status_change]);
 
   const activeAgentIds = useMemo(
     () => Array.from(new Set(fleet.sessions.map((s) => s.agent_id))),
@@ -290,7 +383,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     syncActiveRect,
     inlineMode,
     pendingApproval?.request_id,
+    pendingQuestion?.request_id,
     peekVisible,
+    statusPeeking,
+    settings.peek_on_status_change,
     settings.placement,
     activeWidgets.length,
     viewportWidth,
@@ -536,6 +632,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       placement_floating_top: t('settings_view.placement_floating_top'),
       glass_obsidian: t('settings_view.glass_obsidian'),
       glass_frosted: t('settings_view.glass_frosted'),
+      peek_on_status_change: t('context_menu.peek_on_status_change'),
       lock_open: locked ? t('hud.unlock_open') : t('hud.lock_open'),
       language: t('hud.switch_language'),
       quit: t('context_menu.quit'),
@@ -575,8 +672,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const showPeekLine =
     !expanded &&
-    settings.peek_notifications &&
-    (Boolean(pendingApproval) || peekVisible || completionFlash);
+    settings.peek_on_status_change &&
+    (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
 
   const expandedWidth = useMemo(() => {
     if (inlineMode === 'question') return Math.min(740, maxExpandedWidth);
@@ -623,12 +720,23 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     ? t(`agents.${dominantSession.agent_id}`, { defaultValue: dominantSession.agent_id })
     : t('app.name');
 
+  const rightEarKind = useMemo(
+    () =>
+      resolveRightEarKind(dominantSession, {
+        completionFlash,
+        hasPendingApproval: Boolean(pendingApproval),
+        hasPendingQuestion: Boolean(pendingQuestion),
+      }),
+    [completionFlash, dominantSession, pendingApproval, pendingQuestion],
+  );
+
   const collapsedStatusLine = useMemo(() => {
     if (completionFlash) return t('hud.completed_toast');
     if (pendingQuestion) {
       return t('hud.pending_questions', { count: fleet.pending_questions.length });
     }
     if (!dominantSession) return t('hud.idle');
+    if (isCompacting) return t('states.compacting');
     if (dominantSession.state.kind === 'running_tool' && dominantSession.active_tool) {
       const elapsed = formatElapsedCompact(dominantSession.active_tool.started_at, nowMs);
       const target = dominantSession.active_tool.target ?? dominantSession.active_tool.name;
@@ -639,13 +747,90 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       return t(`errors.${dominantSession.state.code}`);
     }
     return t(`states.${dominantSession.state.kind}`);
-  }, [completionFlash, dominantSession, fleet.pending_questions.length, nowMs, pendingQuestion, t]);
+  }, [
+    completionFlash,
+    dominantSession,
+    fleet.pending_questions.length,
+    isCompacting,
+    nowMs,
+    pendingQuestion,
+    t,
+  ]);
 
-  const collapsedStatusColor = completionFlash
-    ? '#34d399'
-    : pendingQuestion
-      ? '#f472b6'
-      : getSessionStateColor(dominantSession?.state ?? null);
+  const collapsedStatusColor = getSemanticKindColor(rightEarKind);
+
+  const hasHardwareNotch = Boolean(monitorMetrics?.has_hardware_notch);
+
+  const peekDetailText = useMemo(() => {
+    if (pendingApproval) {
+      return pendingApproval.summary
+        ? `${pendingApproval.tool_name} · ${pendingApproval.summary}`
+        : `${pendingApproval.tool_name} · ${t('states.waiting_approval')}`;
+    }
+    if (pendingQuestion) {
+      return t('states.waiting_answer');
+    }
+    if (completionFlash || dominantSession?.state.kind === 'completed') {
+      return t('states.completed');
+    }
+    if (!dominantSession) {
+      return t('hud.idle');
+    }
+    if (isCompacting) {
+      return t('states.compacting');
+    }
+    if (dominantSession.state.kind === 'running_tool' && dominantSession.active_tool) {
+      const toolName = dominantSession.active_tool.name;
+      const rawTarget = dominantSession.active_tool.target?.trim() ?? '';
+      return rawTarget && rawTarget.toLowerCase() !== toolName.toLowerCase()
+        ? `${toolName} · ${rawTarget}`
+        : toolName;
+    }
+    if (dominantSession.state.kind === 'error') {
+      return t(`errors.${dominantSession.state.code}`);
+    }
+    return t(`states.${dominantSession.state.kind}`);
+  }, [
+    completionFlash,
+    dominantSession,
+    isCompacting,
+    pendingApproval,
+    pendingQuestion,
+    t,
+  ]);
+
+  // On notched displays, the physical notch covers the top center so the downward peek row
+  // includes the agent name prefix. On non-notched displays, the top row merges into 1 centered
+  // agent line so the peek row carries only the crisp status/tool detail (zero redundancy).
+  const peekSummaryLine = useMemo(() => {
+    if (!hasHardwareNotch) {
+      return peekDetailText;
+    }
+    if (pendingApproval) {
+      const agent = t(`agents.${pendingApproval.agent_id}`, {
+        defaultValue: pendingApproval.agent_id,
+      });
+      return `${agent} · ${peekDetailText}`;
+    }
+    if (pendingQuestion) {
+      const agent = t(`agents.${pendingQuestion.agent_id}`, {
+        defaultValue: pendingQuestion.agent_id,
+      });
+      return `${agent} · ${peekDetailText}`;
+    }
+    if (!dominantSession) {
+      return `${t('app.name')} · ${peekDetailText}`;
+    }
+    return `${dominantAgentName} · ${peekDetailText}`;
+  }, [
+    dominantAgentName,
+    dominantSession,
+    hasHardwareNotch,
+    peekDetailText,
+    pendingApproval,
+    pendingQuestion,
+    t,
+  ]);
 
   return (
     <div
@@ -657,6 +842,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         ref={islandRef}
         data-flush-top={isFlush ? 'true' : 'false'}
         data-hud-expanded={expanded ? 'true' : 'false'}
+        data-peek-active={showPeekLine ? 'true' : 'false'}
         animate={{
           width: targetWidth,
           height: targetHeight,
@@ -664,6 +850,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         }}
         transition={springTransition}
         onUpdate={syncActiveRect}
+        onAnimationComplete={syncActiveRect}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onContextMenu={(e) => {
@@ -709,22 +896,28 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     <button
                       type="button"
                       onClick={() => setExpanded(true)}
-                      className="flex flex-col items-center justify-center min-w-0 flex-1 text-center"
+                      className="flex flex-col items-center justify-center min-w-0 flex-1 text-center h-full"
                     >
-                      <div className="flex items-center gap-1 max-w-full">
-                        <AgentBrandIcon agentId={pendingApproval.agent_id} size={11} />
-                        <span className="text-[10.5px] font-bold text-amber-300 truncate leading-[1.15]">
+                      <div className="flex items-center justify-center gap-1 max-w-full">
+                        <AgentBrandIcon agentId={pendingApproval.agent_id} size={showPeekLine ? 12 : 11} />
+                        <span
+                          className={`font-bold text-amber-300 truncate ${
+                            showPeekLine ? 'text-[11.5px] leading-none' : 'text-[10.5px] leading-[1.15]'
+                          }`}
+                        >
                           {t('hud.peek_approval', { tool: pendingApproval.tool_name })}
                         </span>
                         {fleet.pending_approvals.length > 1 && (
-                          <span className="text-[9px] font-bold text-amber-200/80 shrink-0 tabular-nums leading-[1.15]">
+                          <span className="text-[9px] font-bold text-amber-200/80 shrink-0 tabular-nums leading-none">
                             {t('hud.peek_queued', { count: fleet.pending_approvals.length - 1 })}
                           </span>
                         )}
                       </div>
-                      <span className="text-[9.5px] font-mono text-white/75 truncate max-w-full leading-[1.15]">
-                        {pendingApproval.summary ?? t('approval.awaiting_detail')}
-                      </span>
+                      {!showPeekLine && (
+                        <span className="text-[9.5px] font-mono text-white/75 truncate max-w-full leading-[1.15]">
+                          {pendingApproval.summary ?? t('approval.awaiting_detail')}
+                        </span>
+                      )}
                     </button>
 
                     <button
@@ -751,88 +944,132 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     className="flex items-center justify-between gap-2 w-full h-full text-center"
                   >
                     <div className="shrink-0">
-                      {completionFlash ? (
-                        <StatusOrb state={{ kind: 'completed' }} compact completionCheck />
-                      ) : dominantSession ? (
+                      {dominantSession ? (
                         <div className="w-[22px] h-[22px] rounded-full bg-white/10 flex items-center justify-center">
                           <AgentBrandIcon agentId={dominantSession.agent_id} size={14} />
                         </div>
+                      ) : completionFlash ? (
+                        <StatusOrb state={{ kind: 'completed' }} compact completionCheck />
                       ) : (
                         <StatusOrb state={{ kind: 'idle' }} compact />
                       )}
                     </div>
 
-                    <div className="flex flex-col items-center justify-center min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 max-w-full">
-                        <span className="text-[10.5px] font-semibold text-white/95 truncate leading-[1.15]">
-                          {dominantAgentName}
-                        </span>
-                        {activeAgentIds.length > 1 && (
-                          <span className="flex items-center gap-0.5 shrink-0">
-                            {activeAgentIds.slice(0, 5).map((aid) => (
-                              <span
-                                key={aid}
-                                className="w-1.5 h-1.5 rounded-full"
-                                style={{ backgroundColor: getAgentAccentColor(aid) }}
-                              />
-                            ))}
+                    <div
+                      data-pill-center-mode={showPeekLine && !hasHardwareNotch ? 'merged-single' : 'compact-dual'}
+                      className="flex flex-col items-center justify-center min-w-0 flex-1 h-full"
+                    >
+                      {showPeekLine && !hasHardwareNotch ? (
+                        <div className="flex items-center justify-center gap-1.5 max-w-full">
+                          <span className="text-[12px] font-semibold text-white/95 truncate leading-none tracking-[-0.01em]">
+                            {dominantAgentName}
                           </span>
-                        )}
-                      </div>
-                      <span
-                        className="text-[9.5px] font-medium tabular-nums truncate max-w-full leading-[1.15]"
-                        style={{ color: collapsedStatusColor }}
-                      >
-                        {collapsedStatusLine}
-                        {fleet.sessions.length >= 2 &&
-                          `  ${t('hud.session_multiplier', { count: fleet.sessions.length })}`}
-                      </span>
+                          {activeAgentIds.length > 1 && (
+                            <span className="flex items-center gap-0.5 shrink-0">
+                              {activeAgentIds.slice(0, 5).map((aid) => (
+                                <span
+                                  key={aid}
+                                  className="w-1.5 h-1.5 rounded-full"
+                                  style={{ backgroundColor: getAgentAccentColor(aid) }}
+                                />
+                              ))}
+                            </span>
+                          )}
+                          {fleet.sessions.length >= 2 && (
+                            <span className="text-[10.5px] font-semibold text-white/60 tabular-nums shrink-0 leading-none">
+                              {t('hud.session_multiplier', { count: fleet.sessions.length })}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-1.5 max-w-full">
+                            <span className="text-[10.5px] font-semibold text-white/95 truncate leading-[1.15]">
+                              {dominantAgentName}
+                            </span>
+                            {activeAgentIds.length > 1 && (
+                              <span className="flex items-center gap-0.5 shrink-0">
+                                {activeAgentIds.slice(0, 5).map((aid) => (
+                                  <span
+                                    key={aid}
+                                    className="w-1.5 h-1.5 rounded-full"
+                                    style={{ backgroundColor: getAgentAccentColor(aid) }}
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className="text-[9.5px] font-medium tabular-nums truncate max-w-full leading-[1.15]"
+                            style={{ color: collapsedStatusColor }}
+                          >
+                            {collapsedStatusLine}
+                            {fleet.sessions.length >= 2 &&
+                              `  ${t('hud.session_multiplier', { count: fleet.sessions.length })}`}
+                          </span>
+                        </>
+                      )}
                     </div>
 
-                    <div className="w-5 h-5 flex items-center justify-center shrink-0">
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ backgroundColor: collapsedStatusColor }}
-                      />
+                    <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+                      <RightEarStatusIndicator kind={rightEarKind} />
                     </div>
                   </button>
                 )}
               </div>
 
-              {/* Optional 24px peek row below collapsed pill */}
-              {showPeekLine && (
-                <div className="flex items-center justify-center h-[24px] px-4 shrink-0">
-                  {pendingApproval && pendingApproval.supports_always_allow ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void resolveApproval(pendingApproval.request_id, {
-                          decision: 'always_allow',
-                        });
-                      }}
-                      aria-label={t('approval.always_allow_aria', {
-                        tool: pendingApproval.tool_name,
-                      })}
-                      className="px-3.5 py-0.5 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[10.5px] font-bold transition-colors"
-                    >
-                      {t('approval.always_allow')}
-                    </button>
-                  ) : (
-                    <span
-                      className="text-[10.5px] font-semibold truncate"
-                      style={{ color: pendingApproval ? '#fbbf24' : collapsedStatusColor }}
-                    >
-                      {pendingApproval
-                        ? t('hud.peek_approval_detail', {
-                            tool: pendingApproval.tool_name,
-                            detail: pendingApproval.summary ?? t('approval.awaiting_detail'),
-                          })
-                        : collapsedStatusLine}
-                    </span>
-                  )}
-                </div>
-              )}
+              {/* Optional 24px spring peek row below collapsed pill */}
+              <AnimatePresence initial={false}>
+                {showPeekLine && (
+                  <motion.div
+                    key="peek-row"
+                    data-peek-row="true"
+                    initial={{ opacity: 0, y: prefersReducedMotion ? 0 : -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: prefersReducedMotion ? 0 : -4 }}
+                    transition={{ duration: prefersReducedMotion ? 0.08 : 0.16 }}
+                    className="flex items-center justify-center gap-1.5 h-[24px] px-3 border-t border-white/[0.07] shrink-0"
+                  >
+                    {pendingApproval && pendingApproval.supports_always_allow ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void resolveApproval(pendingApproval.request_id, {
+                            decision: 'always_allow',
+                          });
+                        }}
+                        aria-label={t('approval.always_allow_aria', {
+                          tool: pendingApproval.tool_name,
+                        })}
+                        className="px-3.5 py-0.5 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[10.5px] font-bold transition-colors"
+                      >
+                        {t('approval.always_allow')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setExpanded(true)}
+                        className="flex items-center justify-center gap-1.5 min-w-0 max-w-full"
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: collapsedStatusColor,
+                            boxShadow: `0 0 6px ${collapsedStatusColor}`,
+                          }}
+                        />
+                        <span
+                          className="text-[10.5px] font-semibold truncate leading-none"
+                          style={{ color: collapsedStatusColor }}
+                        >
+                          {peekSummaryLine}
+                        </span>
+                      </button>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.div>
           ) : (
             <motion.div
@@ -1019,7 +1256,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               <div className="relative">
                 <div
                   role="menu"
-                  className="w-[204px] rounded-xl toprail-popover-glass p-1.5 flex flex-col gap-0.5"
+                  className="w-[212px] rounded-xl toprail-popover-glass p-1.5 flex flex-col gap-0.5"
                 >
                   {(
                     [
@@ -1089,6 +1326,34 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         ? t('settings_view.glass_obsidian').split(/[（(]/)[0].trim()
                         : t('settings_view.glass_frosted').split(/[（(]/)[0].trim()}
                     </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={settings.peek_on_status_change}
+                    data-menu-toggle-peek="true"
+                    onClick={() => {
+                      const nextPeek = !settings.peek_on_status_change;
+                      setMenuOpen(false);
+                      void updateSettings({
+                        peek_on_status_change: nextPeek,
+                        peek_notifications: nextPeek,
+                      });
+                    }}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <BellRing
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          settings.peek_on_status_change ? 'text-emerald-300' : 'text-white/50'
+                        }`}
+                      />
+                      <span className="truncate">{t('context_menu.peek_on_status_change')}</span>
+                    </span>
+                    {settings.peek_on_status_change && (
+                      <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                    )}
                   </button>
 
                   <button

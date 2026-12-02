@@ -60,7 +60,8 @@
     "waiting_user": "入力待ち",
     "completed": "完了",
     "error": "エラー",
-    "disconnected": "未接続"
+    "disconnected": "未接続",
+    "compacting": "圧縮中"
   },
   "state_hints": {
     "idle": "次のプロンプトを待機中",
@@ -497,9 +498,11 @@
     "simulate_done": "完了グロー",
     "view_hud": "HUD レール",
     "view_overlay": "パレット",
-    "toggle_expand": "開閉切替"
+    "toggle_expand": "開閉切替",
+    "simulate_state_change": "状態変化を模擬"
   },
   "context_menu": {
-    "quit": "Toprail を終了"
+    "quit": "Toprail を終了",
+    "peek_on_status_change": "状態変化時にピーク表示"
   }
 }

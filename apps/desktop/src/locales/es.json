@@ -60,7 +60,8 @@
     "waiting_user": "Espera entrada",
     "completed": "Completado",
     "error": "Error",
-    "disconnected": "Desconectado"
+    "disconnected": "Desconectado",
+    "compacting": "Compactando"
   },
   "state_hints": {
     "idle": "Listo para el próximo prompt",
@@ -497,9 +498,11 @@
     "simulate_done": "Brillo completado",
     "view_hud": "Barra HUD",
     "view_overlay": "Paleta",
-    "toggle_expand": "Expandir / Contraer"
+    "toggle_expand": "Expandir / Contraer",
+    "simulate_state_change": "Simular estado"
   },
   "context_menu": {
-    "quit": "Salir de Toprail"
+    "quit": "Salir de Toprail",
+    "peek_on_status_change": "Vista rápida al cambiar estado"
   }
 }

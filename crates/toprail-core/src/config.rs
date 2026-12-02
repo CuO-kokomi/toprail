@@ -106,6 +106,10 @@ fn default_json_object() -> serde_json::Value {
     serde_json::Value::Object(serde_json::Map::new())
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlacementMode {
@@ -141,7 +145,10 @@ pub struct AppSettings {
     pub placement: PlacementMode,
     pub glass_theme: GlassTheme,
     pub overlay_mode: OverlayMode,
+    #[serde(default = "default_true")]
     pub peek_notifications: bool,
+    #[serde(default = "default_true")]
+    pub peek_on_status_change: bool,
     pub desktop_notifications: bool,
     pub sound_effects: bool,
     pub launch_at_login: bool,
@@ -179,6 +186,7 @@ impl Default for AppSettings {
             glass_theme: GlassTheme::Obsidian,
             overlay_mode: OverlayMode::CenteredOverlay,
             peek_notifications: true,
+            peek_on_status_change: true,
             desktop_notifications: true,
             sound_effects: false,
             launch_at_login: false,
@@ -267,5 +275,26 @@ mod tests {
         let encoded = serde_json::to_string(&full).expect("encode full ActiveRect");
         let decoded: ActiveRect = serde_json::from_str(&encoded).expect("decode full ActiveRect");
         assert_eq!(decoded, full);
+    }
+
+    #[test]
+    fn app_settings_defaults_peek_on_status_change_for_legacy_json() {
+        let mut legacy_value = serde_json::to_value(AppSettings::default()).expect("serialize");
+        legacy_value
+            .as_object_mut()
+            .expect("settings object")
+            .remove("peek_on_status_change");
+        let decoded: AppSettings =
+            serde_json::from_value(legacy_value).expect("deserialize legacy AppSettings");
+        assert!(decoded.peek_on_status_change);
+
+        let disabled = AppSettings {
+            peek_on_status_change: false,
+            ..AppSettings::default()
+        };
+        let roundtrip: AppSettings =
+            serde_json::from_str(&serde_json::to_string(&disabled).expect("encode"))
+                .expect("decode");
+        assert!(!roundtrip.peek_on_status_change);
     }
 }

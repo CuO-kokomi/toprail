@@ -138,6 +138,7 @@ pub struct ContextMenuLabels {
     pub placement_floating_top: String,
     pub glass_obsidian: String,
     pub glass_frosted: String,
+    pub peek_on_status_change: String,
     pub lock_open: String,
     pub language: String,
     pub quit: String,
@@ -153,11 +154,23 @@ pub fn show_hud_context_menu(
     state: State<'_, Arc<AppState>>,
     labels: ContextMenuLabels,
 ) -> Result<(), String> {
-    let (placement, glass_theme, current_locale) = state
+    let (placement, glass_theme, peek_on_status_change, current_locale) = state
         .settings
         .lock()
-        .map(|s| (s.placement, s.glass_theme, s.locale.clone()))
-        .unwrap_or((PlacementMode::FlushTop, GlassTheme::Obsidian, "en".into()));
+        .map(|s| {
+            (
+                s.placement,
+                s.glass_theme,
+                s.peek_on_status_change,
+                s.locale.clone(),
+            )
+        })
+        .unwrap_or((
+            PlacementMode::FlushTop,
+            GlassTheme::Obsidian,
+            true,
+            "en".into(),
+        ));
 
     let app_for_menu = app.clone();
     app.run_on_main_thread(move || {
@@ -198,6 +211,10 @@ pub fn show_hud_context_menu(
                 .build(&app_for_menu)?;
 
             let sep3 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let peek_item =
+                CheckMenuItemBuilder::with_id("ctx_toggle_peek", &labels.peek_on_status_change)
+                    .checked(peek_on_status_change)
+                    .build(&app_for_menu)?;
             let lock_item = CheckMenuItemBuilder::with_id("ctx_toggle_lock", &labels.lock_open)
                 .checked(labels.locked)
                 .build(&app_for_menu)?;
@@ -230,6 +247,7 @@ pub fn show_hud_context_menu(
                     &obsidian,
                     &frosted,
                     &sep3,
+                    &peek_item,
                     &lock_item,
                     &lang_submenu,
                     &sep4,

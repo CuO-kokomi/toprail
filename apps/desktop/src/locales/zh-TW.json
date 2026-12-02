@@ -60,7 +60,8 @@
     "waiting_user": "待輸入",
     "completed": "已完成",
     "error": "錯誤",
-    "disconnected": "未連線"
+    "disconnected": "未連線",
+    "compacting": "壓縮上下文"
   },
   "state_hints": {
     "idle": "等待下一則指令",
@@ -472,8 +473,8 @@
     "overlay_mode_label": "指令面板呈現",
     "overlay_centered": "置中聚焦浮層",
     "overlay_inline": "頂部列內嵌展開",
-    "peek_label": "精簡狀態預覽",
-    "peek_desc": "Agent 狀態切換時於收合膠囊下方短暫顯示提示列",
+    "peek_label": "狀態變更探出提醒",
+    "peek_desc": "Agent 狀態或工具變更時，於收合膠囊下方短暫探出一列提醒",
     "desktop_notif_label": "桌面通知",
     "desktop_notif_desc": "背景出現待核准請求或長任務結束時發送通知",
     "sound_label": "輕柔提示音",
@@ -497,9 +498,11 @@
     "simulate_done": "完成光效",
     "view_hud": "頂部列 HUD",
     "view_overlay": "指令面板",
-    "toggle_expand": "展開 / 收合"
+    "toggle_expand": "展開 / 收合",
+    "simulate_state_change": "模擬狀態切換"
   },
   "context_menu": {
-    "quit": "結束 Toprail"
+    "quit": "結束 Toprail",
+    "peek_on_status_change": "狀態變更探出提醒"
   }
 }

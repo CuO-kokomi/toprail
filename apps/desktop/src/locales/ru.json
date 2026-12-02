@@ -60,7 +60,8 @@
     "waiting_user": "Ждёт ввод",
     "completed": "Завершено",
     "error": "Ошибка",
-    "disconnected": "Отключён"
+    "disconnected": "Отключён",
+    "compacting": "Сжатие"
   },
   "state_hints": {
     "idle": "Готов к следующему запросу",
@@ -497,9 +498,11 @@
     "simulate_done": "Сигнал готово",
     "view_hud": "Панель HUD",
     "view_overlay": "Палитра",
-    "toggle_expand": "Раскрыть / Свернуть"
+    "toggle_expand": "Раскрыть / Свернуть",
+    "simulate_state_change": "Смена статуса"
   },
   "context_menu": {
-    "quit": "Выйти из Toprail"
+    "quit": "Выйти из Toprail",
+    "peek_on_status_change": "Подсказка при смене статуса"
   }
 }

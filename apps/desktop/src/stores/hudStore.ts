@@ -170,11 +170,13 @@ interface HudStoreState {
   simulateApproval: () => void;
   simulateQuestion: () => void;
   simulateCompletion: () => void;
+  simulateStateChange: () => void;
 }
 
 let completionTimer: ReturnType<typeof setTimeout> | null = null;
 let peekTimer: ReturnType<typeof setTimeout> | null = null;
 let settingsMutationSeq = 0;
+let demoStateCycleIdx = 0;
 
 export const useHudStore = create<HudStoreState>((set, get) => ({
   hydrated: false,
@@ -381,15 +383,19 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   triggerCompletionFlash: () => {
     if (completionTimer) clearTimeout(completionTimer);
     if (peekTimer) clearTimeout(peekTimer);
-    set({ completionFlash: true, peekVisible: get().settings.peek_notifications });
+    const allowPeek = get().settings.peek_on_status_change;
+    set({ completionFlash: true, peekVisible: allowPeek });
     completionTimer = setTimeout(() => {
       set({ completionFlash: false });
-    }, 2600);
+    }, 2500);
     peekTimer = setTimeout(() => {
-      if (get().fleet.pending_approvals.length === 0) {
+      if (
+        get().fleet.pending_approvals.length === 0 &&
+        get().fleet.pending_questions.length === 0
+      ) {
         set({ peekVisible: false });
       }
-    }, 2400);
+    }, 1800);
   },
 
   updateSettings: async (patch) => {
@@ -651,8 +657,20 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     const prev = get().fleet;
     const hadQuestion = prev.pending_questions.length > 0;
     const hasQuestion = fleet.pending_questions.length > 0;
+    const dominantKind = fleet.dominant_state?.kind;
+    const shouldClearCompletion =
+      get().completionFlash &&
+      dominantKind !== undefined &&
+      dominantKind !== 'completed' &&
+      dominantKind !== 'idle' &&
+      dominantKind !== 'waiting_user';
+    if (shouldClearCompletion && completionTimer) {
+      clearTimeout(completionTimer);
+      completionTimer = null;
+    }
     set((state) => ({
       fleet,
+      completionFlash: shouldClearCompletion ? false : state.completionFlash,
       inlineMode:
         !hadQuestion && hasQuestion && state.expanded && state.inlineMode === 'widgets'
           ? 'question'
@@ -665,7 +683,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   applyHudEvent: (event) => {
     if (event.kind === 'session_completed') {
       get().triggerCompletionFlash();
-    } else if (event.kind === 'approval_requested' && get().settings.peek_notifications) {
+    } else if (event.kind === 'approval_requested' && get().settings.peek_on_status_change) {
       set({ peekVisible: true });
     } else if (event.kind === 'question_requested' && get().expanded) {
       set({ inlineMode: 'question' });
@@ -679,7 +697,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   simulateApproval: () => {
     const approval = createDemoApproval();
     set((state) => ({
-      peekVisible: true,
+      peekVisible: state.settings.peek_on_status_change,
       fleet: {
         ...state.fleet,
         pending_approvals: [approval, ...state.fleet.pending_approvals],
@@ -701,5 +719,118 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
 
   simulateCompletion: () => {
     get().triggerCompletionFlash();
+  },
+
+  simulateStateChange: () => {
+    const nowIso = new Date().toISOString();
+    const presets: Array<{
+      agentId: AgentId;
+      state: SessionFleetState['sessions'][number]['state'];
+      tool: SessionFleetState['sessions'][number]['active_tool'];
+      summary: string;
+      flashCompletion?: boolean;
+    }> = [
+      {
+        agentId: 'claude_code',
+        state: { kind: 'running_tool' },
+        tool: { name: 'Edit', category: 'file_edit', target: 'App.swift', started_at: nowIso },
+        summary: 'Edited App.swift',
+      },
+      {
+        agentId: 'codex',
+        state: { kind: 'thinking' },
+        tool: null,
+        summary: 'Planning architecture diff',
+      },
+      {
+        agentId: 'opencode',
+        state: { kind: 'running_tool' },
+        tool: { name: 'compact', category: 'other', target: 'context window', started_at: nowIso },
+        summary: 'Compacting conversation context',
+      },
+      {
+        agentId: 'antigravity',
+        state: { kind: 'waiting_approval' },
+        tool: null,
+        summary: 'Awaiting command approval',
+      },
+      {
+        agentId: 'claude_code',
+        state: { kind: 'waiting_answer' },
+        tool: null,
+        summary: 'Waiting for user answer',
+      },
+      {
+        agentId: 'gemini_cli',
+        state: { kind: 'waiting_user' },
+        tool: null,
+        summary: 'Ready for next instruction',
+      },
+      {
+        agentId: 'antigravity',
+        state: { kind: 'error', code: 'rate_limit' },
+        tool: null,
+        summary: 'Rate limit hit',
+      },
+      {
+        agentId: 'codex',
+        state: { kind: 'completed' },
+        tool: null,
+        summary: 'All checks passed',
+        flashCompletion: true,
+      },
+      {
+        agentId: 'claude_code',
+        state: { kind: 'idle' },
+        tool: null,
+        summary: 'Standing by',
+      },
+    ];
+
+    const preset = presets[demoStateCycleIdx % presets.length];
+    demoStateCycleIdx += 1;
+
+    if (!preset.flashCompletion && completionTimer) {
+      clearTimeout(completionTimer);
+      completionTimer = null;
+    }
+
+    set((state) => {
+      const targetIdx = state.fleet.sessions.findIndex((s) => s.agent_id === preset.agentId);
+      const baseSession = targetIdx >= 0 ? state.fleet.sessions[targetIdx] : state.fleet.sessions[0];
+      if (!baseSession) return state;
+
+      const updatedSession = {
+        ...baseSession,
+        agent_id: preset.agentId,
+        state: preset.state,
+        active_tool: preset.tool,
+        last_summary: preset.summary,
+        updated_at: nowIso,
+      };
+
+      const nextSessions =
+        targetIdx >= 0
+          ? state.fleet.sessions.map((s, idx) => (idx === targetIdx ? updatedSession : s))
+          : [updatedSession, ...state.fleet.sessions];
+
+      return {
+        completionFlash: preset.flashCompletion ? state.completionFlash : false,
+        fleet: {
+          ...state.fleet,
+          dominant_session_id: updatedSession.id,
+          dominant_agent_id: updatedSession.agent_id,
+          dominant_state: updatedSession.state,
+          pending_approvals: [],
+          pending_questions: [],
+          sessions: nextSessions,
+          updated_at: nowIso,
+        },
+      };
+    });
+
+    if (preset.flashCompletion) {
+      get().triggerCompletionFlash();
+    }
   },
 }));

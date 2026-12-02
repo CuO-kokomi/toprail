@@ -60,7 +60,8 @@
     "waiting_user": "Waiting Input",
     "completed": "Completed",
     "error": "Error",
-    "disconnected": "Disconnected"
+    "disconnected": "Disconnected",
+    "compacting": "Compacting"
   },
   "state_hints": {
     "idle": "Standing by for next prompt",
@@ -472,8 +473,8 @@
     "overlay_mode_label": "Palette Presentation",
     "overlay_centered": "Centered Spotlight Overlay",
     "overlay_inline": "Inline Expanded Island",
-    "peek_label": "Peek Notifications",
-    "peek_desc": "Briefly reveal a status line below the collapsed pill when agent state changes",
+    "peek_label": "Status-Change Peek",
+    "peek_desc": "Briefly extend a status row below the collapsed pill whenever agent state changes",
     "desktop_notif_label": "Desktop Notifications",
     "desktop_notif_desc": "Notify when background approvals or long tasks finish",
     "sound_label": "Subtle Sound Cues",
@@ -497,9 +498,11 @@
     "simulate_done": "Completion Glow",
     "view_hud": "HUD Rail",
     "view_overlay": "Spotlight Overlay",
-    "toggle_expand": "Toggle Expand"
+    "toggle_expand": "Toggle Expand",
+    "simulate_state_change": "Simulate State"
   },
   "context_menu": {
-    "quit": "Quit Toprail"
+    "quit": "Quit Toprail",
+    "peek_on_status_change": "Status-Change Peek"
   }
 }

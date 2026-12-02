@@ -367,6 +367,7 @@ export interface AppSettings {
   glass_theme: GlassTheme;
   overlay_mode: OverlayMode;
   peek_notifications: boolean;
+  peek_on_status_change: boolean;
   desktop_notifications: boolean;
   sound_effects: boolean;
   launch_at_login: boolean;
@@ -640,6 +641,7 @@ export interface ContextMenuLabels {
   placement_floating_top: string;
   glass_obsidian: string;
   glass_frosted: string;
+  peek_on_status_change: string;
   lock_open: string;
   language: string;
   quit: string;

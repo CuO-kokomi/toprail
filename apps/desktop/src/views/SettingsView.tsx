@@ -18,11 +18,13 @@ function ToggleRow({
   description,
   checked,
   onChange,
+  testId,
 }: {
   label: string;
   description: string;
   checked: boolean;
   onChange: (val: boolean) => void;
+  testId?: string;
 }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl toprail-tile px-3 py-2">
@@ -35,6 +37,7 @@ function ToggleRow({
         role="switch"
         aria-checked={checked}
         aria-label={label}
+        data-setting-toggle={testId}
         onClick={() => onChange(!checked)}
         className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
           checked ? 'bg-[var(--toprail-accent)]' : 'bg-white/16'
@@ -184,8 +187,11 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
             <ToggleRow
               label={t('settings_view.peek_label')}
               description={t('settings_view.peek_desc')}
-              checked={settings.peek_notifications}
-              onChange={(val) => void updateSettings({ peek_notifications: val })}
+              checked={settings.peek_on_status_change}
+              testId="peek_on_status_change"
+              onChange={(val) =>
+                void updateSettings({ peek_on_status_change: val, peek_notifications: val })
+              }
             />
             <ToggleRow
               label={t('settings_view.desktop_notif_label')}

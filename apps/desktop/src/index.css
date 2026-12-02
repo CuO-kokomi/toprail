@@ -219,6 +219,157 @@ body,
   }
 }
 
+/* Option 1 Right-Ear Dynamic Semantic Micro-Icon Animations */
+@keyframes toprail-ear-dot-wave {
+  0%, 100% {
+    opacity: 0.32;
+    transform: translateY(0px) scale(0.8);
+  }
+  42% {
+    opacity: 1;
+    transform: translateY(-1.5px) scale(1.18);
+  }
+}
+
+.toprail-ear-dot {
+  animation: toprail-ear-dot-wave 1.15s ease-in-out infinite;
+}
+.toprail-ear-dot-1 {
+  animation-delay: 0s;
+}
+.toprail-ear-dot-2 {
+  animation-delay: 0.16s;
+}
+.toprail-ear-dot-3 {
+  animation-delay: 0.32s;
+}
+
+@keyframes toprail-ear-eq-bar {
+  0%, 100% {
+    transform: scaleY(0.36);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.toprail-ear-bar {
+  animation: toprail-ear-eq-bar 0.88s ease-in-out infinite;
+}
+.toprail-ear-bar-1 {
+  animation-delay: 0s;
+}
+.toprail-ear-bar-2 {
+  animation-delay: 0.22s;
+}
+.toprail-ear-bar-3 {
+  animation-delay: 0.44s;
+}
+
+@keyframes toprail-ear-chevron-in-left {
+  0%, 100% {
+    transform: translateX(0px);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateX(1.2px);
+    opacity: 1;
+  }
+}
+
+@keyframes toprail-ear-chevron-in-right {
+  0%, 100% {
+    transform: translateX(0px);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateX(-1.2px);
+    opacity: 1;
+  }
+}
+
+.toprail-ear-chevron-left {
+  animation: toprail-ear-chevron-in-left 1.3s ease-in-out infinite;
+}
+.toprail-ear-chevron-right {
+  animation: toprail-ear-chevron-in-right 1.3s ease-in-out infinite;
+}
+
+@keyframes toprail-ear-alert-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 146, 60, 0.55);
+  }
+  55% {
+    box-shadow: 0 0 0 4px rgba(251, 146, 60, 0);
+  }
+}
+
+.toprail-ear-alert-pulse {
+  animation: toprail-ear-alert-glow 1.35s ease-out infinite;
+}
+
+@keyframes toprail-ear-question-hop {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  45% {
+    transform: translateY(-1.6px);
+  }
+}
+
+.toprail-ear-question-bounce {
+  display: inline-block;
+  animation: toprail-ear-question-hop 1.25s ease-in-out infinite;
+}
+
+@keyframes toprail-ear-check-spring {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.35;
+  }
+  65% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.toprail-ear-check-pop {
+  animation: toprail-ear-check-spring 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes toprail-ear-error-breathe {
+  0%, 100% {
+    box-shadow: 0 0 4px 0 rgba(248, 113, 113, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 10px 1.5px rgba(248, 113, 113, 0.72);
+  }
+}
+
+.toprail-ear-error-halo {
+  animation: toprail-ear-error-breathe 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toprail-ear-dot,
+  .toprail-ear-bar,
+  .toprail-ear-chevron-left,
+  .toprail-ear-chevron-right,
+  .toprail-ear-alert-pulse,
+  .toprail-ear-question-bounce,
+  .toprail-ear-check-pop,
+  .toprail-ear-error-halo {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 /* Subtle dark custom scrollbars */
 .toprail-scroll {
   scrollbar-width: thin;

@@ -71,6 +71,7 @@ export function createDefaultSettings(): AppSettings {
     glass_theme: 'obsidian',
     overlay_mode: 'centered_overlay',
     peek_notifications: true,
+    peek_on_status_change: true,
     desktop_notifications: true,
     sound_effects: false,
     launch_at_login: false,

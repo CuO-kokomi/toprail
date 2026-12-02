@@ -74,6 +74,19 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
         "ctx_toggle_lock" => {
             let _ = app.emit(EVENT_HUD_CONTEXT_ACTION, "toggle_lock");
         }
+        "ctx_toggle_peek" => {
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                let updated = state.settings.lock().ok().map(|mut s| {
+                    s.peek_on_status_change = !s.peek_on_status_change;
+                    s.peek_notifications = s.peek_on_status_change;
+                    s.clone()
+                });
+                if let Some(settings) = updated {
+                    save_settings_to_disk(&settings);
+                    let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
+                }
+            }
+        }
         "ctx_placement_flush" | "ctx_placement_floating" => {
             let placement = if id == "ctx_placement_flush" {
                 PlacementMode::FlushTop

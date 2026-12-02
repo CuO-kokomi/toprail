@@ -60,7 +60,8 @@
     "waiting_user": "Eingabe offen",
     "completed": "Fertig",
     "error": "Fehler",
-    "disconnected": "Getrennt"
+    "disconnected": "Getrennt",
+    "compacting": "Komprimiert"
   },
   "state_hints": {
     "idle": "Wartet auf nächsten Prompt",
@@ -497,9 +498,11 @@
     "simulate_done": "Fertig-Glow",
     "view_hud": "HUD-Leiste",
     "view_overlay": "Palette",
-    "toggle_expand": "Auf-/Zuklappen"
+    "toggle_expand": "Auf-/Zuklappen",
+    "simulate_state_change": "Statuswechsel"
   },
   "context_menu": {
-    "quit": "Toprail beenden"
+    "quit": "Toprail beenden",
+    "peek_on_status_change": "Statuswechsel-Peek"
   }
 }

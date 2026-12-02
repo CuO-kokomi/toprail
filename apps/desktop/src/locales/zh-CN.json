@@ -60,7 +60,8 @@
     "waiting_user": "待输入",
     "completed": "已完成",
     "error": "出错",
-    "disconnected": "未连接"
+    "disconnected": "未连接",
+    "compacting": "压缩上下文"
   },
   "state_hints": {
     "idle": "等待下一条指令",
@@ -472,8 +473,8 @@
     "overlay_mode_label": "命令面板形态",
     "overlay_centered": "居中聚焦浮层",
     "overlay_inline": "顶部栏内嵌展开",
-    "peek_label": "轻触状态预览",
-    "peek_desc": "Agent 状态变更时在折叠胶囊下方短暂展示提示行",
+    "peek_label": "状态变更探出提醒",
+    "peek_desc": "Agent 状态或工具变更时，在折叠胶囊下方短暂探出一行提醒",
     "desktop_notif_label": "系统桌面通知",
     "desktop_notif_desc": "后台出现待审批请求或长任务完成时发送提醒",
     "sound_label": "轻柔提示音",
@@ -497,9 +498,11 @@
     "simulate_done": "完成光效",
     "view_hud": "顶部栏 HUD",
     "view_overlay": "命令面板",
-    "toggle_expand": "展开 / 收起"
+    "toggle_expand": "展开 / 收起",
+    "simulate_state_change": "模拟状态切换"
   },
   "context_menu": {
-    "quit": "退出 Toprail"
+    "quit": "退出 Toprail",
+    "peek_on_status_change": "状态变更探出提醒"
   }
 }

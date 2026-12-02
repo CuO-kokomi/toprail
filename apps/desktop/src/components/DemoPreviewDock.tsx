@@ -1,4 +1,5 @@
 import {
+  Activity,
   CheckCircle2,
   HelpCircle,
   Maximize2,
@@ -26,6 +27,7 @@ export function DemoPreviewDock({ previewShell, onSwitchShell }: DemoPreviewDock
     simulateApproval,
     simulateQuestion,
     simulateCompletion,
+    simulateStateChange,
   } = useHudStore();
 
   return (
@@ -56,6 +58,16 @@ export function DemoPreviewDock({ previewShell, onSwitchShell }: DemoPreviewDock
             >
               <Maximize2 className="w-3 h-3 text-white/75" />
               <span>{t('demo.toggle_expand')}</span>
+            </button>
+
+            <button
+              type="button"
+              data-demo-action="simulate-state-change"
+              onClick={simulateStateChange}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-violet-400/20 hover:bg-violet-400/30 text-violet-200 transition-colors"
+            >
+              <Activity className="w-3 h-3" />
+              <span>{t('demo.simulate_state_change')}</span>
             </button>
 
             <button
