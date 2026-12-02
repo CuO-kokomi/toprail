@@ -10,7 +10,6 @@ import { createPortal } from 'react-dom';
 import {
   Activity,
   Check,
-  ChevronLeft,
   ChevronRight,
   Globe,
   History,
@@ -52,10 +51,13 @@ interface HudShellProps {
 
 const DRAG_ACTIVATION_PX = 6;
 const DRAG_REMOVE_THRESHOLD_PX = 60;
-const CARD_WIDTH_PX = 176;
-const CARD_GAP_PX = 10;
-const ISLAND_PAD_X_PX = 16;
-const STRIP_PADDING_X_PX = ISLAND_PAD_X_PX * 2;
+const CARD_WIDTH_PX = 170;
+const CARD_HEIGHT_PX = 170;
+const STRIP_PAD_TOP_PX = 10;
+const STRIP_PAD_BOTTOM_PX = 18;
+const NATURAL_WIDGET_STRIP_HEIGHT_PX =
+  CARD_HEIGHT_PX + STRIP_PAD_TOP_PX + STRIP_PAD_BOTTOM_PX;
+const MAX_ENVELOPE_INNER_WIDTH_PX = 1720;
 const FLUSH_TOP_TUCK_PX = 4;
 const FALLBACK_MENU_WIDTH_PX = 204;
 const FALLBACK_MENU_HEIGHT_PX = 344;
@@ -108,12 +110,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   } = useHudStore();
 
   const islandRef = useRef<HTMLDivElement | null>(null);
-  const stripRef = useRef<HTMLDivElement | null>(null);
-  const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null);
-  const attachStripRef = useCallback((node: HTMLDivElement | null) => {
-    stripRef.current = node;
-    setStripEl(node);
-  }, []);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastReportedRectRef = useRef<ActiveRect | null>(null);
   const prevNativeHoveredRef = useRef<boolean>(false);
@@ -123,14 +119,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const [langSubmenuOpen, setLangSubmenuOpen] = useState(false);
-  const [stripFade, setStripFade] = useState<{ left: boolean; right: boolean }>({
-    left: false,
-    right: false,
-  });
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
     typeof window !== 'undefined'
       ? { width: window.innerWidth, height: window.innerHeight }
-      : { width: 1328, height: 396 },
+      : { width: 1470, height: 396 },
   );
   const viewportWidth = viewportSize.width;
   const viewportHeight = viewportSize.height;
@@ -142,6 +134,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     startY: number;
     swapAdjustment: number;
     cardStep: number;
+    fitScale: number;
     activated: boolean;
     removeReady: boolean;
   } | null>(null);
@@ -208,7 +201,41 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const inTauri = isTauriRuntime();
   const isFlush = settings.placement === 'flush_top';
   const flushTopTuck = isFlush && inTauri ? FLUSH_TOP_TUCK_PX : 0;
-  const cornerRadius = expanded ? 34 : 21;
+
+  // Dynamic island sizing purely from active widget count (zero pagination arrows, zero clipping):
+  // - Every widget card is locked to a crisp 170×170 (1:1) natural aspect ratio.
+  // - 2–8 cards fit at 100% native scale on a 1470pt MacBook (8 cards = 1440px <= 1454px).
+  // - 2–9 cards fit at 100% native scale on 1728pt / 1920pt / 2560pt displays (9 cards = 1618px <= 1720px).
+  // - If N natural cards exceed the current screen width (e.g. 9 cards on 1470pt), uniformly scale
+  //   both width and height by fitScale so every card keeps its exact 1:1 aspect ratio.
+  const widgetCount = Math.max(2, activeWidgets.length);
+  const cardGap = widgetCount >= 8 ? 8 : 10;
+  const padX = widgetCount >= 8 ? 12 : 16;
+  const naturalWidgetsWidth =
+    widgetCount * CARD_WIDTH_PX + (widgetCount - 1) * cardGap + padX * 2;
+
+  const hostWidth =
+    inTauri && monitorMetrics
+      ? Math.min(viewportWidth, monitorMetrics.width_logical)
+      : viewportWidth;
+  const maxExpandedWidth = Math.max(
+    360,
+    Math.min(MAX_ENVELOPE_INNER_WIDTH_PX, hostWidth - 16),
+  );
+
+  const fitScale =
+    naturalWidgetsWidth > maxExpandedWidth ? maxExpandedWidth / naturalWidgetsWidth : 1;
+  const scaledWidgetsWidth = fitScale < 1 ? maxExpandedWidth : naturalWidgetsWidth;
+  const scaledWidgetsHeight =
+    fitScale < 1
+      ? Math.ceil(NATURAL_WIDGET_STRIP_HEIGHT_PX * fitScale)
+      : NATURAL_WIDGET_STRIP_HEIGHT_PX;
+
+  const cornerRadius = expanded
+    ? inlineMode === 'widgets' && fitScale < 1
+      ? Math.round(34 * fitScale)
+      : 34
+    : 21;
   const squareTopCorners = isFlush;
 
   // Sync exact ActiveRect geometry & native vibrancy mask metadata to Tauri backend
@@ -260,6 +287,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     pendingApproval?.request_id,
     peekVisible,
     settings.placement,
+    activeWidgets.length,
+    viewportWidth,
     monitorMetrics?.id,
     monitorMetrics?.width_logical,
   ]);
@@ -359,12 +388,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         startX: e.clientX,
         startY: e.clientY,
         swapAdjustment: 0,
-        cardStep: CARD_WIDTH_PX + CARD_GAP_PX,
+        cardStep: CARD_WIDTH_PX + cardGap,
+        fitScale,
         activated: false,
         removeReady: false,
       };
     },
-    [],
+    [cardGap, fitScale],
   );
 
   useEffect(() => {
@@ -372,11 +402,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       const session = dragSessionRef.current;
       if (!session) return;
 
-      const dx = e.clientX - session.startX;
-      const dy = e.clientY - session.startY;
+      const rawDx = e.clientX - session.startX;
+      const rawDy = e.clientY - session.startY;
 
       if (!session.activated) {
-        if (Math.hypot(dx, dy) < DRAG_ACTIVATION_PX) {
+        if (Math.hypot(rawDx, rawDy) < DRAG_ACTIVATION_PX) {
           return;
         }
         session.activated = true;
@@ -386,6 +416,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         setLangSubmenuOpen(false);
       }
 
+      const scale = session.fitScale > 0 ? session.fitScale : 1;
+      const dx = rawDx / scale;
+      const dy = rawDy / scale;
+
       const list = activeWidgetsRef.current;
       const canRemove = list.length > 2;
       const nextRemoveReady = canRemove && Math.abs(dy) > DRAG_REMOVE_THRESHOLD_PX;
@@ -394,7 +428,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         setRemoveReady(nextRemoveReady);
       }
 
-      // Live left/right neighbor swap once dragged past half a card width.
+      // Live left/right neighbor swap once dragged past half a card width (scale-adjusted).
       const currentIdx = list.findIndex((w) => w.id === session.id);
       if (currentIdx < 0) return;
       const effectiveDx = dx - session.swapAdjustment;
@@ -534,90 +568,24 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     setExpanded(false);
   }, [inTauri, setExpanded, setLocked]);
 
-  // Layout geometry locking every widget card to 176×172px (~1:1 aspect ratio).
-  // Strictly snaps expanded widget-strip width to whole cards so no rightmost card is ever clipped;
-  // when activeWidgets.length > maxFitCards, shows exact maxFitCards whole cards with smooth scroll.
   const showPeekLine =
     !expanded &&
     settings.peek_notifications &&
     (Boolean(pendingApproval) || peekVisible || completionFlash);
 
-  const maxExpandedWidth = Math.max(
-    394,
-    Math.min(
-      1280,
-      viewportWidth - 32,
-      monitorMetrics ? monitorMetrics.width_logical - 48 : viewportWidth - 32,
-    ),
-  );
-
-  const availableInnerWidth = Math.max(CARD_WIDTH_PX * 2 + CARD_GAP_PX, maxExpandedWidth - STRIP_PADDING_X_PX);
-  const maxFitCards = Math.max(
-    2,
-    Math.floor((availableInnerWidth + CARD_GAP_PX) / (CARD_WIDTH_PX + CARD_GAP_PX)),
-  );
-  const visibleCardCount = Math.min(Math.max(2, activeWidgets.length), maxFitCards);
-  const snappedWidgetsWidth =
-    visibleCardCount * CARD_WIDTH_PX +
-    Math.max(0, visibleCardCount - 1) * CARD_GAP_PX +
-    STRIP_PADDING_X_PX;
-
   const expandedWidth = useMemo(() => {
     if (inlineMode === 'question') return Math.min(740, maxExpandedWidth);
     if (inlineMode === 'add_widgets') return Math.min(640, maxExpandedWidth);
     if (inlineMode !== 'widgets') return Math.min(860, maxExpandedWidth);
-    return snappedWidgetsWidth;
-  }, [inlineMode, maxExpandedWidth, snappedWidgetsWidth]);
-
-  const stripScrollable = inlineMode === 'widgets' && activeWidgets.length > maxFitCards;
-
-  const scrollStripByCard = useCallback((direction: -1 | 1) => {
-    const el = stripRef.current;
-    if (!el) return;
-    el.scrollBy({
-      left: direction * (CARD_WIDTH_PX + CARD_GAP_PX),
-      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-    });
-  }, [prefersReducedMotion]);
-
-  const updateStripFade = useCallback(() => {
-    const el = stripRef.current;
-    if (!el) {
-      setStripFade({ left: false, right: false });
-      return;
-    }
-    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    const left = el.scrollLeft > 4;
-    const right = maxScroll > 4 && el.scrollLeft < maxScroll - 4;
-    setStripFade((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
-  }, []);
-
-  useEffect(() => {
-    if (!stripEl || !expanded || inlineMode !== 'widgets') {
-      setStripFade({ left: false, right: false });
-      return;
-    }
-    const id = requestAnimationFrame(updateStripFade);
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => updateStripFade());
-      ro.observe(stripEl);
-      const inner = stripEl.firstElementChild;
-      if (inner) ro.observe(inner);
-    }
-    return () => {
-      cancelAnimationFrame(id);
-      ro?.disconnect();
-    };
-  }, [activeWidgets.length, expanded, expandedWidth, inlineMode, stripEl, updateStripFade]);
+    return scaledWidgetsWidth;
+  }, [inlineMode, maxExpandedWidth, scaledWidgetsWidth]);
 
   const expandedHeight = useMemo(() => {
     if (inlineMode === 'question') return 220 + flushTopTuck;
     if (inlineMode === 'add_widgets') return 226 + flushTopTuck;
     if (inlineMode !== 'widgets') return 344 + flushTopTuck;
-    // Sleek 198px horizontal notch strip (172px card + 10px top + 16px bottom padding)
-    return 198 + flushTopTuck;
-  }, [flushTopTuck, inlineMode]);
+    return scaledWidgetsHeight + flushTopTuck;
+  }, [flushTopTuck, inlineMode, scaledWidgetsHeight]);
 
   const collapsedHeight = (showPeekLine ? 68 : 42) + flushTopTuck;
   const targetWidth = expanded ? expandedWidth : 260;
@@ -670,8 +638,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     : pendingQuestion
       ? '#f472b6'
       : getSessionStateColor(dominantSession?.state ?? null);
-
-  const cardGapClass = 'gap-[10px]';
 
   return (
     <div
@@ -894,154 +860,118 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               ) : inlineMode === 'settings' ? (
                 <SettingsView compact onClose={closeInlineMode} />
               ) : (
-                /* Sleek Modular Horizontal Widget Strip — locked 176×172px card aspect ratio snapped to exact whole cards */
-                <div className="group/strip relative flex flex-col h-full w-full px-4 pt-2.5 pb-4">
+                /* Dynamic-Width Modular Widget Strip — locked 170×170 (1:1) cards, uniform fitScale when exceeding screen, zero scroll arrows */
+                <div className="relative flex items-start justify-center h-full w-full overflow-hidden">
                   <div
-                    ref={attachStripRef}
-                    data-widget-strip="true"
-                    data-strip-scrollable={stripScrollable ? 'true' : 'false'}
-                    data-max-fit-cards={maxFitCards}
-                    onScroll={updateStripFade}
-                    onWheel={(e) => {
-                      const el = stripRef.current;
-                      if (!el || el.scrollWidth <= el.clientWidth + 1) return;
-                      // Only translate vertical mouse wheel when user isn't scrolling inside a scrollable card list
-                      const target = e.target as HTMLElement | null;
-                      const nestedScroll = target?.closest('.toprail-scroll');
-                      if (
-                        nestedScroll &&
-                        nestedScroll.scrollHeight > nestedScroll.clientHeight + 1 &&
-                        Math.abs(e.deltaY) >= Math.abs(e.deltaX)
-                      ) {
-                        return;
-                      }
-                      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-                        el.scrollLeft += e.deltaY;
-                        updateStripFade();
-                      }
+                    style={{
+                      width: scaledWidgetsWidth,
+                      height: scaledWidgetsHeight,
                     }}
-                    className="flex items-center justify-start flex-1 min-h-0 w-full overflow-x-auto overflow-y-hidden toprail-strip-scroll"
+                    className="relative shrink-0"
                   >
-                    <div className={`flex items-center ${cardGapClass} w-max mx-auto shrink-0`}>
-                      {activeWidgets.map((cfg, index) => {
-                        const WidgetComp = WIDGET_COMPONENTS[cfg.id];
-                        if (!WidgetComp) return null;
-                        const isDragTarget = draggingId === cfg.id;
-                        const align = getNotchTitleAlignment(index, activeWidgets.length);
-                        return (
-                          <WidgetComp
-                            key={cfg.id}
-                            widgetId={cfg.id}
-                            titleAlignment={align}
-                            isDragging={isDragTarget}
-                            isRemoveReady={isDragTarget && removeReady}
-                            canRemove={activeWidgets.length > 2}
-                            onRemove={() => void toggleWidget(cfg.id)}
-                            onPointerDown={(e) => handleCardPointerDown(cfg.id, e)}
-                          />
-                        );
-                      })}
+                    <div
+                      data-widget-strip-stage="true"
+                      data-fit-scale={fitScale.toFixed(4)}
+                      data-widget-count={activeWidgets.length}
+                      style={{
+                        width: naturalWidgetsWidth,
+                        height: NATURAL_WIDGET_STRIP_HEIGHT_PX,
+                        paddingLeft: padX,
+                        paddingRight: padX,
+                        paddingTop: STRIP_PAD_TOP_PX,
+                        paddingBottom: STRIP_PAD_BOTTOM_PX,
+                        transform: fitScale < 1 ? `scale(${fitScale})` : undefined,
+                        transformOrigin: 'top left',
+                      }}
+                      className="relative flex flex-col box-border"
+                    >
+                      <div
+                        data-widget-strip="true"
+                        style={{ gap: cardGap }}
+                        className="flex items-center justify-center flex-1 min-h-0 w-full"
+                      >
+                        {activeWidgets.map((cfg, index) => {
+                          const WidgetComp = WIDGET_COMPONENTS[cfg.id];
+                          if (!WidgetComp) return null;
+                          const isDragTarget = draggingId === cfg.id;
+                          const align = getNotchTitleAlignment(index, activeWidgets.length);
+                          return (
+                            <WidgetComp
+                              key={cfg.id}
+                              widgetId={cfg.id}
+                              titleAlignment={align}
+                              isDragging={isDragTarget}
+                              isRemoveReady={isDragTarget && removeReady}
+                              canRemove={activeWidgets.length > 2}
+                              onRemove={() => void toggleWidget(cfg.id)}
+                              onPointerDown={(e) => handleCardPointerDown(cfg.id, e)}
+                            />
+                          );
+                        })}
+                      </div>
+
+                      {/* Minimalist original floating bottom-left Lock & bottom-right Quick Menu / + */}
+                      <button
+                        type="button"
+                        data-no-drag="true"
+                        onClick={() => setLocked(!locked)}
+                        aria-label={locked ? t('hud.unlock_open') : t('hud.lock_open')}
+                        title={locked ? t('hud.unlock_open') : t('hud.lock_open')}
+                        className={`absolute start-2.5 bottom-1 z-20 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors ${
+                          locked
+                            ? 'bg-amber-400/20 text-amber-300'
+                            : 'bg-white/[0.06] text-white/40 hover:text-white/85 hover:bg-white/14'
+                        }`}
+                      >
+                        {locked ? <Lock className="w-2.5 h-2.5" /> : <LockOpen className="w-2.5 h-2.5" />}
+                      </button>
+
+                      <div
+                        data-hud-menu="true"
+                        data-no-drag="true"
+                        className="absolute end-2.5 bottom-1 z-20 flex items-center gap-1"
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (inTauri) {
+                              void tauriBridge.showHudContextMenu(buildContextMenuLabels());
+                              return;
+                            }
+                            if (menuOpen) {
+                              setMenuOpen(false);
+                              setLangSubmenuOpen(false);
+                              return;
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            openContextMenuAt(rect.right - FALLBACK_MENU_WIDTH_PX, rect.bottom + 6);
+                          }}
+                          aria-label={t('hud.open_palette')}
+                          title={t('hud.open_palette')}
+                          className={`w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors ${
+                            menuOpen
+                              ? 'bg-white/20 text-white'
+                              : 'bg-white/[0.06] text-white/45 hover:text-white/90 hover:bg-white/14'
+                          }`}
+                        >
+                          <MoreHorizontal className="w-2.5 h-2.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setInlineMode('add_widgets');
+                          }}
+                          aria-label={t('hud.add_widgets')}
+                          title={t('hud.add_widgets')}
+                          className="w-[18px] h-[18px] rounded-full bg-white/[0.08] hover:bg-white/18 text-white/55 hover:text-white flex items-center justify-center transition-colors"
+                        >
+                          <Plus className="w-2.5 h-2.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-
-                  {/* Subtle horizontal edge fade cues + hover chevron controls when strip scrolls */}
-                  {stripFade.left && (
-                    <>
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-y-2 start-0 w-7 z-10 bg-gradient-to-r from-black/45 to-transparent"
-                      />
-                      <button
-                        type="button"
-                        data-no-drag="true"
-                        onClick={() => scrollStripByCard(-1)}
-                        aria-label={t('hud.scroll_left')}
-                        title={t('hud.scroll_left')}
-                        className="opacity-0 group-hover/strip:opacity-100 focus:opacity-100 transition-opacity absolute start-1 top-1/2 -translate-y-1/2 z-20 w-5 h-7 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 text-white/80 hover:text-white flex items-center justify-center"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-                    </>
-                  )}
-                  {stripFade.right && (
-                    <>
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-y-2 end-0 w-7 z-10 bg-gradient-to-l from-black/45 to-transparent"
-                      />
-                      <button
-                        type="button"
-                        data-no-drag="true"
-                        onClick={() => scrollStripByCard(1)}
-                        aria-label={t('hud.scroll_right')}
-                        title={t('hud.scroll_right')}
-                        className="opacity-0 group-hover/strip:opacity-100 focus:opacity-100 transition-opacity absolute end-1 top-1/2 -translate-y-1/2 z-20 w-5 h-7 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 text-white/80 hover:text-white flex items-center justify-center"
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </>
-                  )}
-
-                  {/* Minimalist original floating bottom-left Lock & bottom-right Quick Menu / + */}
-                  <button
-                    type="button"
-                    data-no-drag="true"
-                    onClick={() => setLocked(!locked)}
-                    aria-label={locked ? t('hud.unlock_open') : t('hud.lock_open')}
-                    title={locked ? t('hud.unlock_open') : t('hud.lock_open')}
-                    className={`absolute start-2.5 bottom-1 z-20 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors ${
-                      locked
-                        ? 'bg-amber-400/20 text-amber-300'
-                        : 'bg-white/[0.06] text-white/40 hover:text-white/85 hover:bg-white/14'
-                    }`}
-                  >
-                    {locked ? <Lock className="w-2.5 h-2.5" /> : <LockOpen className="w-2.5 h-2.5" />}
-                  </button>
-
-                  <div
-                    data-hud-menu="true"
-                    data-no-drag="true"
-                    className="absolute end-2.5 bottom-1 z-20 flex items-center gap-1"
-                  >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (inTauri) {
-                          void tauriBridge.showHudContextMenu(buildContextMenuLabels());
-                          return;
-                        }
-                        if (menuOpen) {
-                          setMenuOpen(false);
-                          setLangSubmenuOpen(false);
-                          return;
-                        }
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        openContextMenuAt(rect.right - FALLBACK_MENU_WIDTH_PX, rect.bottom + 6);
-                      }}
-                      aria-label={t('hud.open_palette')}
-                      title={t('hud.open_palette')}
-                      className={`w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors ${
-                        menuOpen
-                          ? 'bg-white/20 text-white'
-                          : 'bg-white/[0.06] text-white/45 hover:text-white/90 hover:bg-white/14'
-                      }`}
-                    >
-                      <MoreHorizontal className="w-2.5 h-2.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setInlineMode('add_widgets');
-                      }}
-                      aria-label={t('hud.add_widgets')}
-                      title={t('hud.add_widgets')}
-                      className="w-[18px] h-[18px] rounded-full bg-white/[0.08] hover:bg-white/18 text-white/55 hover:text-white flex items-center justify-center transition-colors"
-                    >
-                      <Plus className="w-2.5 h-2.5" />
-                    </button>
                   </div>
                 </div>
               )}

@@ -243,16 +243,6 @@ body,
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* Invisible-scrollbar horizontal strip for 6-9 fixed-proportion widget cards */
-.toprail-strip-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.toprail-strip-scroll::-webkit-scrollbar {
-  display: none;
-}
-
 /* Browser-only preview desktop wallpaper backdrop (never used inside Tauri) */
 .toprail-demo-backdrop {
   background:

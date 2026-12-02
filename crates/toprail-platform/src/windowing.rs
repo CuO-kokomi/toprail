@@ -62,7 +62,7 @@ pub struct HudEnvelope {
 impl Default for HudEnvelope {
     fn default() -> Self {
         Self {
-            width: 1280.0,
+            width: 1720.0,
             height: 380.0,
             overshoot_margin_x: 24.0,
             overshoot_margin_bottom: 16.0,
@@ -146,7 +146,7 @@ impl Default for InteractiveRegionState {
     fn default() -> Self {
         Self {
             rect: ActiveRect {
-                x: 534.0,
+                x: 605.0,
                 y: 0.0,
                 width: 260.0,
                 height: 46.0,
@@ -416,14 +416,14 @@ mod tests {
     fn envelope_flush_and_floating_positions_top_origin() {
         let env = HudEnvelope::default();
         let mon = sample_monitor();
-        // total_width = 1280 + 48 = 1328; centered x = (1512 - 1328)/2 = 92
+        // total_width = 1720 + 48 = 1768; clamped to 1512 monitor => win_w = 1512, x = 0
         assert_eq!(
             env.compute_top_origin_position(&mon, PlacementMode::FlushTop),
-            (92.0, 0.0)
+            (0.0, 0.0)
         );
         assert_eq!(
             env.compute_top_origin_position(&mon, PlacementMode::FloatingTop),
-            (92.0, HudEnvelope::FLOATING_TOP_GAP)
+            (0.0, HudEnvelope::FLOATING_TOP_GAP)
         );
     }
 
@@ -436,11 +436,11 @@ mod tests {
         // FloatingTop sits 8pt below screen.maxY => y = 982 - 8 - 396 = 578
         assert_eq!(
             env.compute_macos_origin(&mon, PlacementMode::FlushTop),
-            (92.0, 590.0)
+            (0.0, 590.0)
         );
         assert_eq!(
             env.compute_macos_origin(&mon, PlacementMode::FloatingTop),
-            (92.0, 578.0)
+            (0.0, 578.0)
         );
     }
 
@@ -535,14 +535,14 @@ mod tests {
             has_hardware_notch: false,
             top_safe_inset: 0.0,
         };
-        // win_w = 1328, x = -1920 + (1920 - 1328)/2 = -1624
+        // win_w = 1768, x = -1920 + (1920 - 1768)/2 = -1844
         // top_y (FlushTop) = 200 + 1080 + 4 = 1284, y = 1284 - 396 = 888
         assert_eq!(
             env.compute_macos_frame(&left_external, PlacementMode::FlushTop),
-            (-1624.0, 888.0, 1328.0, 396.0)
+            (-1844.0, 888.0, 1768.0, 396.0)
         );
 
-        // Scaled / narrow display (1024px wide < 1328px envelope): width clamps to 1024, x = origin_x.
+        // Scaled / narrow display (1024px wide < 1768px envelope): width clamps to 1024, x = origin_x.
         let narrow = MonitorMetrics {
             id: "narrow-scaled".into(),
             origin_x: -1024.0,
@@ -556,6 +556,44 @@ mod tests {
         assert_eq!(
             env.compute_macos_frame(&narrow, PlacementMode::FloatingTop),
             (-1024.0, -404.0, 1024.0, 396.0)
+        );
+    }
+
+    #[test]
+    fn envelope_macos_spans_1470_laptop_and_centers_on_wide_displays() {
+        let env = HudEnvelope::default();
+        assert_eq!(env.total_width(), 1768.0);
+
+        let macbook_1470 = MonitorMetrics {
+            id: "macbook-1470".into(),
+            origin_x: 0.0,
+            origin_y: 0.0,
+            width_logical: 1470.0,
+            height_logical: 956.0,
+            scale_factor: 2.0,
+            has_hardware_notch: true,
+            top_safe_inset: 37.0,
+        };
+        // Clamps cleanly to full 1470pt logical screen width so 8 full-size cards fit with zero scaling.
+        assert_eq!(
+            env.compute_macos_frame(&macbook_1470, PlacementMode::FlushTop),
+            (0.0, 564.0, 1470.0, 396.0)
+        );
+
+        let wide_2560 = MonitorMetrics {
+            id: "wide-2560".into(),
+            origin_x: 0.0,
+            origin_y: 0.0,
+            width_logical: 2560.0,
+            height_logical: 1440.0,
+            scale_factor: 2.0,
+            has_hardware_notch: false,
+            top_safe_inset: 0.0,
+        };
+        // Centers full 1768pt envelope: x = (2560 - 1768) / 2 = 396.
+        assert_eq!(
+            env.compute_macos_frame(&wide_2560, PlacementMode::FlushTop),
+            (396.0, 1048.0, 1768.0, 396.0)
         );
     }
 }
