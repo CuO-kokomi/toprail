@@ -88,9 +88,24 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
       return `${session.active_tool.name}${target} · ${elapsed}`;
     }
     if (session.state.kind === 'error') {
-      return t(`errors.${session.state.code}`);
+      return session.last_summary ?? t(`errors.${session.state.code}`);
     }
     return session.last_summary ?? t(`state_hints.${session.state.kind}`);
+  };
+
+  const sessionTooltip = (session: AgentSession): string => {
+    const parts: string[] = [session.project_name ?? session.id];
+    if (session.state.kind === 'error') {
+      const errorLabel = t(`errors.${session.state.code}`);
+      parts.push(errorLabel);
+      if (session.last_summary && session.last_summary !== errorLabel) {
+        parts.push(session.last_summary);
+      }
+    }
+    if (session.subagents.length > 0) {
+      parts.push(t('agent_status.subagents_badge', { count: session.subagents.length }));
+    }
+    return parts.join(' · ');
   };
 
   const compactRowStatus = (session: AgentSession, isHovered: boolean): string => {
@@ -196,10 +211,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                   const isHovered = hoveredId === session.id;
                   const stateColor = getSessionStateColor(session.state);
                   const rowRight = compactRowStatus(session, isHovered);
-                  const tooltip =
-                    session.subagents.length > 0
-                      ? `${session.project_name ?? session.id} · ${t('agent_status.subagents_badge', { count: session.subagents.length })}`
-                      : (session.project_name ?? session.id);
+                  const tooltip = sessionTooltip(session);
                   return (
                     <button
                       key={session.id}
@@ -244,6 +256,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                 return (
                   <button
                     type="button"
+                    title={sessionTooltip(session)}
                     onClick={() => void focusSession(session.id)}
                     onMouseEnter={() => setHoveredId(session.id)}
                     onMouseLeave={() => setHoveredId(null)}

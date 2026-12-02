@@ -20,9 +20,10 @@ use toprail_core::{
 
 use crate::common::{
     base_session, clamp_chars, classify_error_code, classify_tool, collect_files_recursive,
-    compacting_tool, extract_tool_target, file_mtime_utc, first_str, is_toprail_command, json_f64,
-    json_u64, parse_timestamp, project_name_from_cwd, quote_cli_arg, read_json_object_or_empty,
-    read_tail_lines, sanitize_summary, strip_xml_tags, write_json_with_backup,
+    compacting_tool, extract_tool_target, file_mtime_utc, first_str, is_stale_passive_error,
+    is_toprail_command, json_f64, json_u64, parse_timestamp, project_name_from_cwd, quote_cli_arg,
+    read_json_object_or_empty, read_tail_lines, sanitize_summary, strip_xml_tags,
+    write_json_with_backup,
 };
 
 const CLAUDE_HOOK_EVENTS: &[(&str, bool)] = &[
@@ -46,7 +47,10 @@ const CLAUDE_HOOK_EVENTS: &[(&str, bool)] = &[
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClaudeTranscriptTail {
     pub api_error: Option<AgentErrorCode>,
+    pub api_error_message: Option<String>,
     pub last_assistant_text: Option<String>,
+    pub active_tool: Option<ActiveTool>,
+    pub inferred_state: Option<SessionState>,
     pub context: Option<ContextUsage>,
     pub model: Option<String>,
     pub cwd: Option<String>,
@@ -461,6 +465,7 @@ impl ClaudeCodeAdapter {
 
         // 1. Current-turn synthetic API error (`isApiErrorMessage: true` with no subsequent recovery).
         let mut api_error = None;
+        let mut api_error_message = None;
         if let Some(err_idx) = entries.iter().rposition(|e| {
             e.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) && matches_session(e)
         }) {
@@ -470,6 +475,7 @@ impl ClaudeCodeAdapter {
                 }
                 let ty = e.get("type").and_then(Value::as_str).unwrap_or("");
                 ty == "user"
+                    || ty == "api-request"
                     || (ty == "assistant"
                         && e.get("isApiErrorMessage").and_then(Value::as_bool) != Some(true))
             });
@@ -479,17 +485,23 @@ impl ClaudeCodeAdapter {
                     .and_then(Value::as_str)
                     .unwrap_or("unknown");
                 api_error = Some(classify_error_code(raw_err));
+                let detail = sanitize_summary(&extract_message_text(&entries[err_idx]), 160);
+                if !detail.is_empty() {
+                    api_error_message = Some(detail);
+                } else if !raw_err.eq_ignore_ascii_case("unknown") && !raw_err.trim().is_empty() {
+                    api_error_message = Some(sanitize_summary(raw_err, 160));
+                }
             }
         }
 
-        // 2. Esc interrupt detection: latest non-sidechain user entry before any newer assistant entry.
+        // 2. Esc interrupt detection: latest non-sidechain user entry before any newer assistant/request entry.
         let mut interrupted_by_user = false;
         for entry in entries.iter().rev() {
             if !matches_session(entry) || is_subagent(entry) {
                 continue;
             }
             let ty = entry.get("type").and_then(Value::as_str).unwrap_or("");
-            if ty == "assistant" {
+            if ty == "assistant" || ty == "api-request" {
                 break;
             }
             if ty == "user" {
@@ -501,7 +513,71 @@ impl ClaudeCodeAdapter {
             }
         }
 
-        // 3. Last assistant reply in current turn + context usage + metadata.
+        // 3. Infer live tail state & active tool from the newest meaningful lifecycle entry,
+        //    so active `api-request` / `user` (`tool_result`) / `assistant` (`tool_use` or
+        //    thinking-only) tails are never misclassified as `WaitingUser` due to earlier text.
+        let mut active_tool: Option<ActiveTool> = None;
+        let mut inferred_state: Option<SessionState> = if let Some(code) = api_error {
+            Some(SessionState::Error { code })
+        } else if interrupted_by_user {
+            Some(SessionState::Idle)
+        } else {
+            None
+        };
+        if inferred_state.is_none() {
+            for entry in entries.iter().rev() {
+                if !matches_session(entry) || is_subagent(entry) {
+                    continue;
+                }
+                let ty = entry.get("type").and_then(Value::as_str).unwrap_or("");
+                match ty {
+                    "system" => {
+                        let subtype = entry.get("subtype").and_then(Value::as_str).unwrap_or("");
+                        if matches!(
+                            subtype,
+                            "stop_hook_summary" | "turn_duration" | "away_summary"
+                        ) {
+                            inferred_state = Some(SessionState::WaitingUser);
+                            break;
+                        }
+                    }
+                    "api-request" | "api-request-blob" | "progress" | "user" => {
+                        inferred_state = Some(SessionState::Thinking);
+                        break;
+                    }
+                    "assistant" => {
+                        if entry.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true) {
+                            continue;
+                        }
+                        if let Some(tool) = extract_last_tool_use(entry) {
+                            active_tool = Some(tool);
+                            inferred_state = Some(SessionState::RunningTool);
+                            break;
+                        }
+                        let stop_reason = entry
+                            .get("message")
+                            .and_then(|m| m.get("stop_reason"))
+                            .and_then(Value::as_str);
+                        if stop_reason == Some("tool_use") {
+                            inferred_state = Some(SessionState::RunningTool);
+                            break;
+                        }
+                        let text = sanitize_summary(&extract_message_text(entry), 160);
+                        if !text.is_empty() || stop_reason == Some("end_turn") {
+                            inferred_state = Some(SessionState::WaitingUser);
+                            break;
+                        }
+                        if has_thinking_block(entry) || stop_reason.is_none() {
+                            inferred_state = Some(SessionState::Thinking);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // 4. Last assistant reply in current turn + context usage + metadata.
         let mut last_assistant_text = None;
         let mut passed_user_boundary = false;
         let mut current_ctx_used: Option<u64> = None;
@@ -603,7 +679,10 @@ impl ClaudeCodeAdapter {
 
         ClaudeTranscriptTail {
             api_error,
+            api_error_message,
             last_assistant_text,
+            active_tool,
+            inferred_state,
             context,
             model: latest_model,
             cwd,
@@ -618,6 +697,100 @@ impl ClaudeCodeAdapter {
     pub fn ends_with_user_interrupt(path: &Path) -> bool {
         let lines = read_tail_lines(path, 64 * 1024);
         Self::parse_transcript_lines(&lines, None).interrupted_by_user
+    }
+
+    /// Scans recent `~/.claude/projects/**/*.jsonl` transcripts at an explicit timestamp `now`.
+    ///
+    /// Skips stale (>3m) errored sessions so dead API errors do not resurface as active sessions
+    /// (they remain searchable in session history), and skips files whose latest transcript
+    /// timestamp is older than the 30-minute passive window even if metadata touched `mtime`.
+    pub fn poll_passive_sessions_at(&self, now: DateTime<Utc>) -> Vec<AgentSession> {
+        let projects = self.projects_dir();
+        if !projects.is_dir() {
+            return Vec::new();
+        }
+        let cutoff = now - Duration::minutes(30);
+        let mut files = Vec::new();
+        collect_files_recursive(
+            &projects,
+            &|p| {
+                p.extension().and_then(|e| e.to_str()) == Some("jsonl")
+                    && !p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("")
+                        .starts_with("agent-")
+            },
+            &mut files,
+        );
+
+        let mut sessions = Vec::new();
+        for file in files {
+            let Some(mtime) = file_mtime_utc(&file) else {
+                continue;
+            };
+            if mtime < cutoff {
+                continue;
+            }
+            let Some(sid) = file.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            let tail = Self::parse_transcript_tail(&file, Some(sid));
+            let updated_at = tail.last_timestamp.unwrap_or(mtime);
+            if updated_at < cutoff {
+                continue;
+            }
+            let state = if let Some(code) = tail.api_error {
+                SessionState::Error { code }
+            } else if tail.interrupted_by_user {
+                SessionState::Idle
+            } else if let Some(inferred) = tail.inferred_state {
+                inferred
+            } else if tail.last_assistant_text.is_some() {
+                SessionState::WaitingUser
+            } else {
+                SessionState::Thinking
+            };
+            if is_stale_passive_error(&state, updated_at, now) {
+                continue;
+            }
+            let mut session = base_session(
+                AgentId::ClaudeCode,
+                sid.to_string(),
+                state.clone(),
+                tail.cwd,
+                None,
+                updated_at,
+            );
+            session.active_tool = if state == SessionState::RunningTool {
+                tail.active_tool
+            } else {
+                None
+            };
+            session.git_branch = tail.git_branch;
+            session.model = tail.model;
+            session.context = tail.context;
+            session.last_summary = if matches!(state, SessionState::Error { .. }) {
+                tail.api_error_message.or(tail.last_assistant_text)
+            } else {
+                tail.last_assistant_text
+            };
+            session.turn_tokens = tail.last_turn_tokens;
+            session.transcript_path = Some(file.display().to_string());
+            let cached = tail
+                .last_turn_tokens
+                .map(|t| t.cache_read_tokens.saturating_add(t.cache_write_tokens))
+                .filter(|&c| c > 0);
+            session.prompt_cache = Some(PromptCacheWindow::from_turn(
+                updated_at,
+                PromptCacheWindow::DEFAULT_TTL_SECS,
+                cached,
+            ));
+            sessions.push(session);
+        }
+
+        sessions.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
+        sessions
     }
 
     /// Parses a full Claude Code JSONL transcript file into a [`SessionHistoryEntry`].
@@ -1182,6 +1355,9 @@ impl AgentAdapter for ClaudeCodeAdapter {
                     let parsed = Self::parse_transcript_tail(Path::new(tp), Some(&session_id));
                     if let Some(code) = parsed.api_error {
                         state = SessionState::Error { code };
+                        if last_summary.is_none() {
+                            last_summary = parsed.api_error_message;
+                        }
                     } else if parsed.interrupted_by_user {
                         state = SessionState::Idle;
                     }
@@ -1225,75 +1401,7 @@ impl AgentAdapter for ClaudeCodeAdapter {
     }
 
     async fn poll_passive_sessions(&self) -> Vec<AgentSession> {
-        let projects = self.projects_dir();
-        if !projects.is_dir() {
-            return Vec::new();
-        }
-        let cutoff = Utc::now() - Duration::minutes(30);
-        let mut files = Vec::new();
-        collect_files_recursive(
-            &projects,
-            &|p| {
-                p.extension().and_then(|e| e.to_str()) == Some("jsonl")
-                    && !p
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("")
-                        .starts_with("agent-")
-            },
-            &mut files,
-        );
-
-        let mut sessions = Vec::new();
-        for file in files {
-            let Some(mtime) = file_mtime_utc(&file) else {
-                continue;
-            };
-            if mtime < cutoff {
-                continue;
-            }
-            let Some(sid) = file.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            let tail = Self::parse_transcript_tail(&file, Some(sid));
-            let state = if let Some(code) = tail.api_error {
-                SessionState::Error { code }
-            } else if tail.interrupted_by_user {
-                SessionState::Idle
-            } else if tail.last_assistant_text.is_some() {
-                SessionState::WaitingUser
-            } else {
-                SessionState::Thinking
-            };
-            let updated_at = tail.last_timestamp.unwrap_or(mtime);
-            let mut session = base_session(
-                AgentId::ClaudeCode,
-                sid.to_string(),
-                state,
-                tail.cwd,
-                None,
-                updated_at,
-            );
-            session.git_branch = tail.git_branch;
-            session.model = tail.model;
-            session.context = tail.context;
-            session.last_summary = tail.last_assistant_text;
-            session.turn_tokens = tail.last_turn_tokens;
-            session.transcript_path = Some(file.display().to_string());
-            let cached = tail
-                .last_turn_tokens
-                .map(|t| t.cache_read_tokens.saturating_add(t.cache_write_tokens))
-                .filter(|&c| c > 0);
-            session.prompt_cache = Some(PromptCacheWindow::from_turn(
-                updated_at,
-                PromptCacheWindow::DEFAULT_TTL_SECS,
-                cached,
-            ));
-            sessions.push(session);
-        }
-
-        sessions.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
-        sessions
+        self.poll_passive_sessions_at(Utc::now())
     }
 
     async fn fetch_usage_telemetry(&self) -> Option<AgentUsageSnapshot> {
@@ -1816,6 +1924,53 @@ fn group_contains_toprail(entry: &Value) -> bool {
         })
 }
 
+fn extract_last_tool_use(entry: &Value) -> Option<ActiveTool> {
+    let blocks = entry
+        .get("message")
+        .and_then(|m| m.get("content"))
+        .or_else(|| entry.get("content"))
+        .and_then(Value::as_array)?;
+    let started_at = entry
+        .get("timestamp")
+        .and_then(parse_timestamp)
+        .unwrap_or_else(Utc::now);
+    for block in blocks.iter().rev() {
+        let Some(obj) = block.as_object() else {
+            continue;
+        };
+        if obj.get("type").and_then(Value::as_str) == Some("tool_use") {
+            let name = obj
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("tool");
+            let input = obj.get("input").unwrap_or(&Value::Null);
+            return Some(ActiveTool {
+                name: name.to_string(),
+                category: classify_tool(name),
+                target: extract_tool_target(name, input),
+                started_at,
+            });
+        }
+    }
+    None
+}
+
+fn has_thinking_block(entry: &Value) -> bool {
+    entry
+        .get("message")
+        .and_then(|m| m.get("content"))
+        .or_else(|| entry.get("content"))
+        .and_then(Value::as_array)
+        .is_some_and(|blocks| {
+            blocks.iter().any(|b| {
+                b.get("type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| t == "thinking" || t == "redacted_thinking")
+            })
+        })
+}
+
 fn extract_message_text(entry: &Value) -> String {
     let content = entry
         .get("message")
@@ -2225,6 +2380,264 @@ Current week (all models): 11.5% used · resets Oct 27 at 4:59pm (Asia/Singapore
         assert_eq!(usage.windows[1].id, "seven_day");
         // Strictly read-only: legacy file untouched.
         assert!(legacy_file.is_file());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn passive_poll_skips_stale_errors_keeps_fresh_errors_and_classifies_active_tails() {
+        let root = temp_root("claude-passive-errors");
+        let claude_dir = root.join(".claude");
+        let proj_dir = claude_dir.join("projects").join("-work-vibe");
+        std::fs::create_dir_all(&proj_dir).unwrap();
+
+        let now = Utc::now();
+
+        // 1. Stale dead errored session (10m old, `model_not_found`) -> MUST be skipped.
+        let stale_err_ts = (now - Duration::minutes(10)).to_rfc3339();
+        std::fs::write(
+            proj_dir.join("sess-stale-err.jsonl"),
+            format!(
+                "{}\n{}\n{}\n{}\n",
+                json!({
+                    "type": "api-request",
+                    "sessionId": "sess-stale-err",
+                    "cwd": "/work/vibe",
+                    "timestamp": stale_err_ts
+                }),
+                json!({
+                    "type": "assistant",
+                    "isApiErrorMessage": true,
+                    "error": "model_not_found",
+                    "sessionId": "sess-stale-err",
+                    "cwd": "/work/vibe",
+                    "timestamp": stale_err_ts,
+                    "message": {
+                        "model": "<synthetic>",
+                        "content": [{ "type": "text", "text": "There's an issue with the selected model (claude-opus-5-5)." }]
+                    }
+                }),
+                json!({ "type": "last-prompt" }),
+                json!({ "type": "cost-state" }),
+            ),
+        )
+        .unwrap();
+
+        // 2. Fresh errored session (60s old) -> MUST be kept with Error state & last_summary.
+        let fresh_err_ts = (now - Duration::seconds(60)).to_rfc3339();
+        std::fs::write(
+            proj_dir.join("sess-fresh-err.jsonl"),
+            format!(
+                "{}\n{}\n",
+                json!({
+                    "type": "assistant",
+                    "isApiErrorMessage": true,
+                    "error": "rate_limit",
+                    "sessionId": "sess-fresh-err",
+                    "cwd": "/work/vibe",
+                    "timestamp": fresh_err_ts,
+                    "message": {
+                        "model": "<synthetic>",
+                        "content": [{ "type": "text", "text": "Rate limit exceeded, retry shortly." }]
+                    }
+                }),
+                json!({ "type": "cost-state" }),
+            ),
+        )
+        .unwrap();
+
+        // 3. Active tool-running session: earlier assistant text + newer assistant tool_use -> RunningTool!
+        let active_tool_ts = (now - Duration::seconds(10)).to_rfc3339();
+        std::fs::write(
+            proj_dir.join("sess-active-tool.jsonl"),
+            format!(
+                "{}\n{}\n{}\n",
+                json!({
+                    "type": "user",
+                    "sessionId": "sess-active-tool",
+                    "cwd": "/work/vibe",
+                    "timestamp": (now - Duration::seconds(20)).to_rfc3339(),
+                    "message": { "content": "Run cargo test" }
+                }),
+                json!({
+                    "type": "assistant",
+                    "sessionId": "sess-active-tool",
+                    "cwd": "/work/vibe",
+                    "timestamp": (now - Duration::seconds(15)).to_rfc3339(),
+                    "message": {
+                        "model": "claude-sonnet-4-6",
+                        "content": [{ "type": "text", "text": "I'll run the workspace tests now." }]
+                    }
+                }),
+                json!({
+                    "type": "assistant",
+                    "sessionId": "sess-active-tool",
+                    "cwd": "/work/vibe",
+                    "timestamp": active_tool_ts,
+                    "message": {
+                        "model": "claude-sonnet-4-6",
+                        "stop_reason": "tool_use",
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "call_1",
+                            "name": "Bash",
+                            "input": { "command": "cargo test --workspace" }
+                        }]
+                    }
+                }),
+            ),
+        )
+        .unwrap();
+
+        // 4. Active api-request after earlier assistant text + tool_result -> Thinking!
+        let active_api_ts = (now - Duration::seconds(5)).to_rfc3339();
+        std::fs::write(
+            proj_dir.join("sess-active-api.jsonl"),
+            format!(
+                "{}\n{}\n{}\n",
+                json!({
+                    "type": "assistant",
+                    "sessionId": "sess-active-api",
+                    "cwd": "/work/vibe",
+                    "timestamp": (now - Duration::seconds(12)).to_rfc3339(),
+                    "message": {
+                        "model": "claude-sonnet-4-6",
+                        "content": [{ "type": "text", "text": "Checking output..." }]
+                    }
+                }),
+                json!({
+                    "type": "user",
+                    "sessionId": "sess-active-api",
+                    "cwd": "/work/vibe",
+                    "timestamp": (now - Duration::seconds(8)).to_rfc3339(),
+                    "message": {
+                        "content": [{ "type": "tool_result", "tool_use_id": "call_1", "content": "ok" }]
+                    }
+                }),
+                json!({
+                    "type": "api-request",
+                    "sessionId": "sess-active-api",
+                    "cwd": "/work/vibe",
+                    "timestamp": active_api_ts
+                }),
+            ),
+        )
+        .unwrap();
+
+        // 5. Healthy completed turn ending with stop_hook_summary -> WaitingUser!
+        let waiting_ts = (now - Duration::seconds(30)).to_rfc3339();
+        std::fs::write(
+            proj_dir.join("sess-waiting.jsonl"),
+            format!(
+                "{}\n{}\n",
+                json!({
+                    "type": "assistant",
+                    "sessionId": "sess-waiting",
+                    "cwd": "/work/vibe",
+                    "timestamp": waiting_ts,
+                    "message": {
+                        "model": "claude-sonnet-4-6",
+                        "stop_reason": "end_turn",
+                        "content": [{ "type": "text", "text": "All tests pass." }]
+                    }
+                }),
+                json!({
+                    "type": "system",
+                    "subtype": "stop_hook_summary",
+                    "sessionId": "sess-waiting",
+                    "timestamp": waiting_ts
+                }),
+            ),
+        )
+        .unwrap();
+
+        // 6. Ancient transcript (2 hours old timestamp, recently touched file mtime) -> skipped!
+        let ancient_ts = (now - Duration::hours(2)).to_rfc3339();
+        std::fs::write(
+            proj_dir.join("sess-ancient.jsonl"),
+            format!(
+                "{}\n{}\n",
+                json!({
+                    "type": "assistant",
+                    "sessionId": "sess-ancient",
+                    "cwd": "/work/vibe",
+                    "timestamp": ancient_ts,
+                    "message": { "content": [{ "type": "text", "text": "Old reply" }] }
+                }),
+                json!({ "type": "atis-latch" }),
+            ),
+        )
+        .unwrap();
+
+        let adapter = ClaudeCodeAdapter::with_paths(claude_dir, root.join("cfg"));
+        let polled = adapter.poll_passive_sessions().await;
+
+        let by_id: HashMap<&str, &AgentSession> =
+            polled.iter().map(|s| (s.id.as_str(), s)).collect();
+
+        // Stale error and ancient session must not appear in live passive sessions.
+        assert!(!by_id.contains_key("sess-stale-err"));
+        assert!(!by_id.contains_key("sess-ancient"));
+
+        // Fresh error is kept with Error state and descriptive last_summary.
+        let fresh_err = by_id
+            .get("sess-fresh-err")
+            .expect("fresh error should be kept");
+        assert_eq!(
+            fresh_err.state,
+            SessionState::Error {
+                code: AgentErrorCode::RateLimit
+            }
+        );
+        assert_eq!(
+            fresh_err.last_summary.as_deref(),
+            Some("Rate limit exceeded, retry shortly.")
+        );
+
+        // Active tool session is RunningTool with Bash active_tool (not WaitingUser!).
+        let active_tool = by_id
+            .get("sess-active-tool")
+            .expect("active tool session should be kept");
+        assert_eq!(active_tool.state, SessionState::RunningTool);
+        let tool = active_tool
+            .active_tool
+            .as_ref()
+            .expect("active_tool should be populated");
+        assert_eq!(tool.name, "Bash");
+        assert_eq!(tool.category, ToolCategory::Shell);
+
+        // Active api-request / tool_result session is Thinking (not WaitingUser!).
+        let active_api = by_id
+            .get("sess-active-api")
+            .expect("active api-request session should be kept");
+        assert_eq!(active_api.state, SessionState::Thinking);
+
+        // Cleanly finished turn is WaitingUser.
+        let waiting = by_id
+            .get("sess-waiting")
+            .expect("healthy waiting session should be kept");
+        assert_eq!(waiting.state, SessionState::WaitingUser);
+        assert_eq!(waiting.last_summary.as_deref(), Some("All tests pass."));
+
+        // Also check direct api-request right after assistant text (no intervening user line) -> Thinking.
+        let direct_api_tail = ClaudeCodeAdapter::parse_transcript_lines(
+            &[
+                json!({
+                    "type": "assistant",
+                    "sessionId": "s-direct",
+                    "message": { "content": [{ "type": "text", "text": "Continuing..." }] }
+                })
+                .to_string(),
+                json!({
+                    "type": "api-request",
+                    "sessionId": "s-direct",
+                    "timestamp": now.to_rfc3339()
+                })
+                .to_string(),
+            ],
+            Some("s-direct"),
+        );
+        assert_eq!(direct_api_tail.inferred_state, Some(SessionState::Thinking));
 
         let _ = std::fs::remove_dir_all(&root);
     }

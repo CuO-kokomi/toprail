@@ -630,7 +630,8 @@ impl AgentAdapter for GeminiCliAdapter {
     }
 
     async fn poll_passive_sessions(&self) -> Vec<AgentSession> {
-        let cutoff = Utc::now() - Duration::minutes(30);
+        let now = Utc::now();
+        let cutoff = now - Duration::minutes(30);
         let mut sessions = Vec::new();
         for path in self.collect_session_files() {
             let Some(mtime) = file_mtime_utc(&path) else {
@@ -643,6 +644,9 @@ impl AgentAdapter for GeminiCliAdapter {
                 continue;
             };
             let e = parsed.entry;
+            if e.updated_at < cutoff {
+                continue;
+            }
             let cwd = if e.cwd.is_empty() { None } else { Some(e.cwd) };
             let mut s = base_session(
                 AgentId::GeminiCli,

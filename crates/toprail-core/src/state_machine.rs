@@ -15,6 +15,10 @@ pub const DEFAULT_QUOTA_THRESHOLDS: [f64; 3] = [80.0, 90.0, 95.0];
 /// Default maximum session inactivity window (30 minutes) before stale pruning.
 pub const DEFAULT_STALE_SESSION_SECS: i64 = 30 * 60;
 
+/// Maximum inactivity window (3 minutes) before an unattached (`pid.is_none()`)
+/// [`SessionState::Error`] session is pruned as stale.
+pub const DEFAULT_STALE_ERROR_SESSION_SECS: i64 = crate::agent::FRESH_ERROR_PRIORITY_SECS;
+
 /// One-shot transition events emitted by [`FleetAggregator`] for peek animations,
 /// desktop notifications, and sound cues.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -76,15 +80,21 @@ pub fn is_session_compacting(session: &AgentSession) -> bool {
     })
 }
 
-/// Computes deterministic attention priority across all 5 coding agents:
-/// `WaitingApproval (100) > WaitingAnswer (95) > Error (90) > RunningTool (70)
+/// Computes deterministic age-aware attention priority across all 5 coding agents at `now`:
+/// `WaitingApproval (100) > WaitingAnswer (95) > Fresh Error (90, <= 3m) > RunningTool (70)
 ///  > Compacting (68) > Thinking (65) > WaitingUser (50) > Completed (40)
-///  > Idle (20) > Disconnected (0)`.
-pub fn effective_priority(session: &AgentSession) -> u8 {
+///  > Idle (20) > Stale Error (15, > 3m) > Disconnected (0)`.
+pub fn effective_priority_at(session: &AgentSession, now: DateTime<Utc>) -> u8 {
     if is_session_compacting(session) {
         return 68;
     }
-    session.state.attention_priority()
+    let age_secs = (now - session.updated_at).num_seconds();
+    session.state.attention_priority_with_age(age_secs)
+}
+
+/// Computes deterministic age-aware attention priority relative to `Utc::now()`.
+pub fn effective_priority(session: &AgentSession) -> u8 {
+    effective_priority_at(session, Utc::now())
 }
 
 /// Checks whether a process with the given OS PID is currently alive.
@@ -148,6 +158,22 @@ impl FleetAggregator {
     ) -> Vec<HudEvent> {
         let mut events = Vec::new();
         let key = Self::session_key(&session.agent_id, &session.id);
+
+        // Ignore stale passive polls (`pid.is_none()`) that try to resurrect an ended/pruned
+        // session with an older timestamp or overwrite a fresher live snapshot.
+        if session.pid.is_none() {
+            if let Some(ended_at) = self.ended_sessions.get(&key) {
+                if session.updated_at <= *ended_at {
+                    return events;
+                }
+            }
+            if let Some(existing) = self.sessions.get(&key) {
+                if session.updated_at < existing.updated_at {
+                    return events;
+                }
+            }
+        }
+
         self.ended_sessions.remove(&key);
 
         // Preserve previously known metadata when partial hook events omit optional fields.
@@ -440,11 +466,24 @@ impl FleetAggregator {
     }
 
     /// Prunes sessions whose `updated_at` is older than `max_age_secs` relative to `now`.
+    ///
+    /// Passively tracked (`pid.is_none()`) [`SessionState::Error`] sessions are pruned sooner
+    /// (at `min(max_age_secs, DEFAULT_STALE_ERROR_SESSION_SECS)`, i.e. 3 minutes) so dead
+    /// errored transcripts without a live process do not linger in the fleet.
     pub fn prune_stale(&mut self, now: DateTime<Utc>, max_age_secs: i64) -> Vec<(AgentId, String)> {
+        let error_max_age_secs = max_age_secs.min(DEFAULT_STALE_ERROR_SESSION_SECS);
         let stale_keys: Vec<(String, AgentId, String)> = self
             .sessions
             .iter()
-            .filter(|(_, s)| (now - s.updated_at).num_seconds() > max_age_secs)
+            .filter(|(_, s)| {
+                let age_secs = (now - s.updated_at).num_seconds();
+                let limit = if matches!(s.state, SessionState::Error { .. }) && s.pid.is_none() {
+                    error_max_age_secs
+                } else {
+                    max_age_secs
+                };
+                age_secs > limit
+            })
             .map(|(k, s)| (k.clone(), s.agent_id.clone(), s.id.clone()))
             .collect();
 
@@ -567,14 +606,22 @@ impl FleetAggregator {
     }
 
     pub fn sessions_for_agent(&self, agent_id: &AgentId) -> Vec<&AgentSession> {
+        self.sessions_for_agent_at(agent_id, Utc::now())
+    }
+
+    pub fn sessions_for_agent_at(
+        &self,
+        agent_id: &AgentId,
+        now: DateTime<Utc>,
+    ) -> Vec<&AgentSession> {
         let mut list: Vec<&AgentSession> = self
             .sessions
             .values()
             .filter(|s| &s.agent_id == agent_id)
             .collect();
         list.sort_by(|a, b| {
-            effective_priority(b)
-                .cmp(&effective_priority(a))
+            effective_priority_at(b, now)
+                .cmp(&effective_priority_at(a, now))
                 .then_with(|| b.updated_at.cmp(&a.updated_at))
                 .then_with(|| a.id.cmp(&b.id))
         });
@@ -585,16 +632,26 @@ impl FleetAggregator {
         self.sessions.len()
     }
 
-    /// Produces a deterministic [`SessionFleetState`] snapshot ordered by attention priority.
+    /// Produces a deterministic [`SessionFleetState`] snapshot ordered by age-aware attention priority.
     pub fn snapshot(
         &self,
         pending_approvals: Vec<ApprovalRequest>,
         pending_questions: Vec<QuestionRequest>,
     ) -> SessionFleetState {
+        self.snapshot_at(pending_approvals, pending_questions, Utc::now())
+    }
+
+    /// Produces a deterministic [`SessionFleetState`] snapshot evaluated at `now`.
+    pub fn snapshot_at(
+        &self,
+        pending_approvals: Vec<ApprovalRequest>,
+        pending_questions: Vec<QuestionRequest>,
+        now: DateTime<Utc>,
+    ) -> SessionFleetState {
         let mut sorted: Vec<AgentSession> = self.sessions.values().cloned().collect();
         sorted.sort_by(|a, b| {
-            effective_priority(b)
-                .cmp(&effective_priority(a))
+            effective_priority_at(b, now)
+                .cmp(&effective_priority_at(a, now))
                 .then_with(|| b.updated_at.cmp(&a.updated_at))
                 .then_with(|| a.agent_id.as_str().cmp(b.agent_id.as_str()))
                 .then_with(|| a.id.cmp(&b.id))
@@ -611,7 +668,7 @@ impl FleetAggregator {
             pending_approvals,
             pending_questions,
             active_cwd,
-            updated_at: Some(Utc::now()),
+            updated_at: Some(now),
         }
     }
 }
@@ -905,5 +962,180 @@ mod tests {
             now + Duration::seconds(30),
         );
         assert!(second.is_empty());
+    }
+
+    #[test]
+    fn fresh_error_outranks_active_while_stale_error_decays_below_healthy_and_idle() {
+        let mut agg = FleetAggregator::new();
+        let now = Utc::now();
+
+        // 1. Fresh error (60s old) still outranks RunningTool and wins dominant pill.
+        let fresh_err = make_session(
+            AgentId::ClaudeCode,
+            "err-fresh",
+            SessionState::Error {
+                code: AgentErrorCode::RateLimit,
+            },
+            now - Duration::seconds(60),
+        );
+        let running = make_session(
+            AgentId::ClaudeCode,
+            "live-run",
+            SessionState::RunningTool,
+            now - Duration::seconds(5),
+        );
+        agg.upsert_session_at(fresh_err, now);
+        agg.upsert_session_at(running, now);
+
+        let snap_fresh = agg.snapshot_at(Vec::new(), Vec::new(), now);
+        assert_eq!(snap_fresh.dominant_session_id.as_deref(), Some("err-fresh"));
+        assert_eq!(
+            snap_fresh
+                .sessions
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["err-fresh", "live-run"]
+        );
+
+        // 2. Three stale errors (10m old) must decay below RunningTool, Thinking, WaitingUser,
+        //    Completed, and Idle — never stealing dominant pill or top-3 rows.
+        let mut agg2 = FleetAggregator::new();
+        for i in 1..=3 {
+            let stale_err = make_session(
+                AgentId::ClaudeCode,
+                &format!("stale-err-{i}"),
+                SessionState::Error {
+                    code: AgentErrorCode::Unknown,
+                },
+                now - Duration::minutes(10),
+            );
+            agg2.upsert_session_at(stale_err, now);
+        }
+        let s_run = make_session(
+            AgentId::ClaudeCode,
+            "s-run",
+            SessionState::RunningTool,
+            now - Duration::seconds(2),
+        );
+        let s_think = make_session(
+            AgentId::Codex,
+            "s-think",
+            SessionState::Thinking,
+            now - Duration::seconds(3),
+        );
+        let s_wait = make_session(
+            AgentId::ClaudeCode,
+            "s-wait",
+            SessionState::WaitingUser,
+            now - Duration::seconds(4),
+        );
+        let s_comp = make_session(
+            AgentId::GeminiCli,
+            "s-comp",
+            SessionState::Completed,
+            now - Duration::seconds(5),
+        );
+        let s_idle = make_session(
+            AgentId::OpenCode,
+            "s-idle",
+            SessionState::Idle,
+            now - Duration::seconds(6),
+        );
+        for s in [s_run, s_think, s_wait, s_comp, s_idle] {
+            agg2.upsert_session_at(s, now);
+        }
+
+        let snap2 = agg2.snapshot_at(Vec::new(), Vec::new(), now);
+        assert_eq!(snap2.dominant_session_id.as_deref(), Some("s-run"));
+        assert_eq!(snap2.dominant_state, Some(SessionState::RunningTool));
+        let ids: Vec<&str> = snap2.sessions.iter().map(|s| s.id.as_str()).collect();
+        // Top-3 rows are all live healthy sessions, never stale errors.
+        assert_eq!(
+            &ids[..5],
+            &["s-run", "s-think", "s-wait", "s-comp", "s-idle"]
+        );
+        assert_eq!(&ids[5..], &["stale-err-1", "stale-err-2", "stale-err-3"]);
+
+        // Agent-filtered ordering also places healthy Claude sessions ahead of stale Claude errors.
+        let claude_ids: Vec<&str> = agg2
+            .sessions_for_agent_at(&AgentId::ClaudeCode, now)
+            .into_iter()
+            .map(|s| s.id.as_str())
+            .collect();
+        assert_eq!(&claude_ids[..2], &["s-run", "s-wait"]);
+    }
+
+    #[test]
+    fn prunes_unattached_stale_error_and_blocks_stale_passive_resurrection() {
+        let mut agg = FleetAggregator::new();
+        let now = Utc::now();
+
+        // Passive (pid: None) error older than 3 minutes is pruned by `prune_stale`.
+        let stale_passive_err = make_session(
+            AgentId::ClaudeCode,
+            "err-passive",
+            SessionState::Error {
+                code: AgentErrorCode::Unknown,
+            },
+            now - Duration::minutes(4),
+        );
+        // Live-PID error older than 3 minutes is retained until PID exits or 30m elapses,
+        // while still decaying in priority.
+        let mut live_pid_err = make_session(
+            AgentId::ClaudeCode,
+            "err-live-pid",
+            SessionState::Error {
+                code: AgentErrorCode::Unknown,
+            },
+            now - Duration::minutes(4),
+        );
+        live_pid_err.pid = Some(4242);
+
+        // Healthy WaitingUser session at 10m is NOT pruned by 30m limit.
+        let healthy_wait = make_session(
+            AgentId::ClaudeCode,
+            "healthy-wait",
+            SessionState::WaitingUser,
+            now - Duration::minutes(10),
+        );
+
+        agg.upsert_session_at(stale_passive_err.clone(), now);
+        agg.upsert_session_at(live_pid_err, now);
+        agg.upsert_session_at(healthy_wait, now);
+
+        let removed = agg.prune_stale(now, DEFAULT_STALE_SESSION_SECS);
+        assert_eq!(removed, vec![(AgentId::ClaudeCode, "err-passive".into())]);
+        assert_eq!(agg.session_count(), 2);
+
+        // Re-upserting the pruned passive error with its old timestamp must NOT resurrect it.
+        agg.upsert_session_at(stale_passive_err, now + Duration::seconds(5));
+        assert!(agg
+            .get_session(&AgentId::ClaudeCode, "err-passive")
+            .is_none());
+
+        // Passive poll with an older timestamp must NOT overwrite a newer hook state.
+        let mut hook_live = make_session(
+            AgentId::ClaudeCode,
+            "hook-live",
+            SessionState::RunningTool,
+            now,
+        );
+        hook_live.pid = Some(7777);
+        agg.upsert_session_at(hook_live, now);
+
+        let older_passive = make_session(
+            AgentId::ClaudeCode,
+            "hook-live",
+            SessionState::WaitingUser,
+            now - Duration::seconds(2),
+        );
+        agg.upsert_session_at(older_passive, now + Duration::seconds(1));
+        assert_eq!(
+            agg.get_session(&AgentId::ClaudeCode, "hook-live")
+                .unwrap()
+                .state,
+            SessionState::RunningTool
+        );
     }
 }

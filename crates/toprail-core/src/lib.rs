@@ -20,7 +20,7 @@ pub use agent::{
     ActiveTool, AgentAdapter, AgentCapabilities, AgentDescriptor, AgentErrorCode, AgentId,
     AgentSession, ContextUsage, HookInstallContext, InstallChange, InstallReport, InstallStatus,
     NormalizedAgentEvent, PromptCacheWindow, RawHookEvent, SessionState, SubagentInfo,
-    ToolCategory,
+    ToolCategory, FRESH_ERROR_PRIORITY_SECS, STALE_ERROR_ATTENTION_PRIORITY,
 };
 pub use approval::{
     ApprovalDecision, ApprovalRequest, QuestionAnswer, QuestionItem, QuestionOption,

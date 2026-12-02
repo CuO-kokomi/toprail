@@ -16,9 +16,9 @@ use toprail_core::{
 
 use crate::common::{
     base_session, clamp_chars, classify_tool, collect_files_recursive, compacting_tool,
-    extract_tool_target, file_mtime_utc, first_str, is_toprail_command, json_f64, json_u64,
-    parse_timestamp, project_name_from_cwd, quote_cli_arg, read_json_object_or_empty,
-    read_tail_lines, sanitize_summary, write_json_with_backup,
+    extract_tool_target, file_mtime_utc, first_str, is_stale_passive_error, is_toprail_command,
+    json_f64, json_u64, parse_timestamp, project_name_from_cwd, quote_cli_arg,
+    read_json_object_or_empty, read_tail_lines, sanitize_summary, write_json_with_backup,
 };
 
 const CODEX_HOOK_EVENTS: &[(&str, bool)] = &[
@@ -668,7 +668,8 @@ impl AgentAdapter for CodexAdapter {
     }
 
     async fn poll_passive_sessions(&self) -> Vec<AgentSession> {
-        let cutoff = Utc::now() - Duration::minutes(30);
+        let now = Utc::now();
+        let cutoff = now - Duration::minutes(30);
         let mut sessions = Vec::new();
 
         for file in self.collect_rollout_files() {
@@ -686,6 +687,11 @@ impl AgentAdapter for CodexAdapter {
             let Some(parsed) = Self::parse_rollout_lines(&lines, fallback_id, mtime) else {
                 continue;
             };
+            if parsed.updated_at < cutoff
+                || is_stale_passive_error(&parsed.state, parsed.updated_at, now)
+            {
+                continue;
+            }
 
             let mut session = base_session(
                 AgentId::Codex,

@@ -800,7 +800,8 @@ impl AgentAdapter for AntigravityAdapter {
     }
 
     async fn poll_passive_sessions(&self) -> Vec<AgentSession> {
-        let cutoff = Utc::now() - Duration::minutes(30);
+        let now = Utc::now();
+        let cutoff = now - Duration::minutes(30);
         let mut sessions = Vec::new();
 
         for (conv_id, path) in self.collect_brain_transcripts() {
@@ -813,6 +814,9 @@ impl AgentAdapter for AntigravityAdapter {
             let Some(info) = Self::parse_transcript_file(&path, &conv_id) else {
                 continue;
             };
+            if info.updated_at < cutoff {
+                continue;
+            }
             let mut s = base_session(
                 AgentId::Antigravity,
                 info.conversation_id,

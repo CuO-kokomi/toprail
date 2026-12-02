@@ -11,6 +11,7 @@ use toprail_core::{
 use crate::antigravity::AntigravityAdapter;
 use crate::claude_code::ClaudeCodeAdapter;
 use crate::codex::CodexAdapter;
+use crate::common::is_stale_passive_error;
 use crate::gemini_cli::GeminiCliAdapter;
 use crate::opencode::OpenCodeAdapter;
 
@@ -74,10 +75,12 @@ impl AdapterRegistry {
 
     /// Polls passive live sessions across all registered adapters and sorts by recency.
     pub async fn poll_all_passive_sessions(&self) -> Vec<AgentSession> {
+        let now = Utc::now();
         let mut sessions = Vec::new();
         for adapter in self.all() {
             sessions.extend(adapter.poll_passive_sessions().await);
         }
+        sessions.retain(|s| !is_stale_passive_error(&s.state, s.updated_at, now));
         sessions.sort_by(|a, b| {
             b.updated_at
                 .cmp(&a.updated_at)

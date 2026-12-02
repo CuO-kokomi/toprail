@@ -8,8 +8,22 @@ use chrono::{DateTime, TimeZone, Utc};
 use serde_json::{Map, Value};
 use toprail_core::{
     ActiveTool, AgentErrorCode, AgentId, AgentSession, CoreError, InstallChange, SecretScrubber,
-    SessionState, ToolCategory,
+    SessionState, ToolCategory, FRESH_ERROR_PRIORITY_SECS,
 };
+
+/// Returns `true` when a passively discovered session ends in [`SessionState::Error`]
+/// and its `updated_at` timestamp is older than [`FRESH_ERROR_PRIORITY_SECS`] (3 minutes).
+///
+/// Stale errored transcripts belong in session history (FTS5) rather than crowding out
+/// active live sessions in the HUD rail.
+pub fn is_stale_passive_error(
+    state: &SessionState,
+    updated_at: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> bool {
+    matches!(state, SessionState::Error { .. })
+        && (now - updated_at).num_seconds() > FRESH_ERROR_PRIORITY_SECS
+}
 
 /// Marker substrings identifying hook commands owned by Toprail so merge-safe
 /// installers/uninstallers only ever touch Toprail's own entries.

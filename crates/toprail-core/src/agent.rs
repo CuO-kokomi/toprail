@@ -149,12 +149,24 @@ pub enum SessionState {
     Disconnected,
 }
 
+/// Duration (3 minutes) during which a [`SessionState::Error`] retains high
+/// attention priority (`90`). Older errors decay to [`STALE_ERROR_ATTENTION_PRIORITY`]
+/// so dead/stale errored sessions never crowd out live healthy sessions.
+pub const FRESH_ERROR_PRIORITY_SECS: i64 = 180;
+
+/// Decayed attention priority for [`SessionState::Error`] sessions older than
+/// [`FRESH_ERROR_PRIORITY_SECS`] (ranks below `Idle (20)` and above `Disconnected (0)`).
+pub const STALE_ERROR_ATTENTION_PRIORITY: u8 = 15;
+
 impl SessionState {
     pub fn is_active(&self) -> bool {
         matches!(self, Self::Thinking | Self::RunningTool)
     }
 
     /// Higher score = higher urgency for dominant-pill selection.
+    ///
+    /// For age-aware error decay, use [`Self::attention_priority_with_age`] or
+    /// [`crate::state_machine::effective_priority_at`].
     pub fn attention_priority(&self) -> u8 {
         match self {
             Self::WaitingApproval => 100,
@@ -166,6 +178,18 @@ impl SessionState {
             Self::Completed => 40,
             Self::Idle => 20,
             Self::Disconnected => 0,
+        }
+    }
+
+    /// Age-aware attention priority: [`Self::Error`] keeps high priority (`90`)
+    /// only while fresh (`age_secs <= FRESH_ERROR_PRIORITY_SECS` / 3 minutes),
+    /// then decays to [`STALE_ERROR_ATTENTION_PRIORITY`] (`15`, below `Idle (20)`).
+    pub fn attention_priority_with_age(&self, age_secs: i64) -> u8 {
+        match self {
+            Self::Error { .. } if age_secs > FRESH_ERROR_PRIORITY_SECS => {
+                STALE_ERROR_ATTENTION_PRIORITY
+            }
+            _ => self.attention_priority(),
         }
     }
 }
