@@ -354,7 +354,9 @@
     "ollama_refresh_models": "Обновить список моделей Ollama",
     "ollama_custom_model": "Вручную",
     "ollama_pick_detected": "Из списка",
-    "ollama_model_placeholder": "Введите имя модели Ollama…"
+    "ollama_model_placeholder": "Введите имя модели Ollama…",
+    "invalid_base_url_hint": "Неверный формат базового URL. Укажите адрес http(s):// или сбросьте до значения по умолчанию.",
+    "reset_base_url_retry": "Сбросить URL и повторить"
   },
   "quick_launch": {
     "roles": {

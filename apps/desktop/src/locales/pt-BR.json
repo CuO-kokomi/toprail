@@ -354,7 +354,9 @@
     "ollama_refresh_models": "Atualizar modelos do Ollama",
     "ollama_custom_model": "Personalizado",
     "ollama_pick_detected": "Lista detectada",
-    "ollama_model_placeholder": "Digite o nome do modelo Ollama…"
+    "ollama_model_placeholder": "Digite o nome do modelo Ollama…",
+    "invalid_base_url_hint": "Formato de URL base inválido. Use um endereço http(s):// ou restaure o padrão.",
+    "reset_base_url_retry": "Restaurar URL e tentar novamente"
   },
   "quick_launch": {
     "roles": {

@@ -496,10 +496,10 @@ fn normalize_ollama_origin_with_env(
 
     let mut normalized = if raw.starts_with(':') {
         format!("http://127.0.0.1{raw}")
-    } else if (raw.len() >= 7 && raw[..7].eq_ignore_ascii_case("http://"))
-        || (raw.len() >= 8 && raw[..8].eq_ignore_ascii_case("https://"))
-    {
-        raw.to_string()
+    } else if raw.len() >= 7 && raw[..7].eq_ignore_ascii_case("http://") {
+        format!("http://{}", &raw[7..])
+    } else if raw.len() >= 8 && raw[..8].eq_ignore_ascii_case("https://") {
+        format!("https://{}", &raw[8..])
     } else {
         format!("http://{raw}")
     };
@@ -863,9 +863,10 @@ impl HttpTranslateEngine {
         let client = build_http_client(DEFAULT_TRANSLATE_HTTP_TIMEOUT, false)?;
         let loopback_client = build_http_client(DEFAULT_TRANSLATE_HTTP_TIMEOUT, true)?;
 
-        let default_base_url = base_url
+        let raw_default_base_url = base_url
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| default_base_url_for(kind).to_string());
+        let default_base_url = normalize_http_base_url(kind, &raw_default_base_url);
         validate_http_base_url(&default_base_url)?;
 
         let default_model = default_model
@@ -895,7 +896,7 @@ impl HttpTranslateEngine {
         req: &TranslationRequest,
     ) -> Result<(String, Option<String>), CoreError> {
         let preset = req.preset_id.as_deref().and_then(find_preset);
-        let base_url = req
+        let raw_base_url = req
             .base_url
             .as_deref()
             .map(str::trim)
@@ -904,6 +905,7 @@ impl HttpTranslateEngine {
             .or_else(|| preset.as_ref().and_then(|p| p.base_url.clone()))
             .unwrap_or_else(|| self.default_base_url.clone());
 
+        let base_url = normalize_http_base_url(self.kind, &raw_base_url);
         validate_http_base_url(&base_url)?;
 
         let model = req
@@ -1640,10 +1642,85 @@ fn emit_chunk(cb: &Option<ChunkCallback>, chunk: &str) {
     }
 }
 
+/// Normalizes an HTTP base URL before validation so scheme-less local/remote hosts
+/// (e.g. `localhost:11434`, `127.0.0.1:11434`, `0.0.0.0:11434`, `localhost:11434/v1`,
+/// `api.deepseek.com/v1`) and surrounding whitespace work consistently across engines.
+pub fn normalize_http_base_url(kind: TranslationEngineKind, raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return trimmed.to_string();
+    }
+
+    if let Some(scheme_sep) = trimmed.find("://") {
+        let scheme = &trimmed[..scheme_sep];
+        if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
+            let lowered = format!(
+                "{}://{}",
+                scheme.to_ascii_lowercase(),
+                &trimmed[scheme_sep + 3..]
+            );
+            return if kind == TranslationEngineKind::OllamaLocal {
+                normalize_ollama_origin(Some(&lowered))
+            } else {
+                lowered
+            };
+        }
+        return trimmed.to_string();
+    }
+
+    if kind == TranslationEngineKind::OllamaLocal {
+        return normalize_ollama_origin(Some(trimmed));
+    }
+
+    let host_part = trimmed.split('/').next().unwrap_or("");
+    let looks_like_host = !host_part.is_empty()
+        && (host_part.contains('.')
+            || host_part.contains(':')
+            || host_part.eq_ignore_ascii_case("localhost"));
+
+    if !looks_like_host {
+        return trimmed.to_string();
+    }
+
+    let lower = trimmed.to_ascii_lowercase();
+    let is_local_or_private = lower == "localhost"
+        || lower.starts_with("localhost:")
+        || lower.starts_with("localhost/")
+        || lower.starts_with("127.")
+        || lower == "::1"
+        || lower.starts_with("::1/")
+        || lower.starts_with("[::1]")
+        || lower == "0.0.0.0"
+        || lower.starts_with("0.0.0.0:")
+        || lower.starts_with("0.0.0.0/")
+        || lower.starts_with("192.168.")
+        || lower.starts_with("10.");
+
+    if lower == "::1" {
+        "http://[::1]".to_string()
+    } else if let Some(rest) = lower.strip_prefix("::1/") {
+        format!("http://[::1]/{}", &trimmed[trimmed.len() - rest.len()..])
+    } else if is_local_or_private {
+        format!("http://{trimmed}")
+    } else {
+        format!("https://{trimmed}")
+    }
+}
+
 fn validate_http_base_url(url: &str) -> Result<(), CoreError> {
     let trimmed = url.trim();
     let valid_scheme = trimmed.starts_with("https://") || trimmed.starts_with("http://");
     if !valid_scheme || trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(CoreError::InvalidConfig {
+            detail: "invalid_translation_base_url".into(),
+        });
+    }
+    let parsed = reqwest::Url::parse(trimmed).map_err(|_| CoreError::InvalidConfig {
+        detail: "invalid_translation_base_url".into(),
+    })?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().map(str::is_empty).unwrap_or(true)
+    {
         return Err(CoreError::InvalidConfig {
             detail: "invalid_translation_base_url".into(),
         });
@@ -3186,6 +3263,140 @@ mod tests {
             .unwrap();
         let _ = hy_srv.await;
         assert_eq!(hy_res.translated_text, "你好世界");
+    }
+
+    #[test]
+    fn normalizes_scheme_less_and_ollama_base_urls_and_rejects_invalid() {
+        let ollama_cases = [
+            ("localhost:11434", "http://localhost:11434"),
+            ("127.0.0.1:11434", "http://127.0.0.1:11434"),
+            ("localhost:11434/v1", "http://localhost:11434"),
+            ("  http://localhost:11434/v1  ", "http://localhost:11434"),
+            ("0.0.0.0:11434", "http://127.0.0.1:11434"),
+        ];
+
+        for (raw, expected) in ollama_cases {
+            let engine = HttpTranslateEngine::new(
+                TranslationEngineKind::OllamaLocal,
+                None,
+                Some(raw.to_string()),
+                Some("qwen2.5:7b".into()),
+            )
+            .unwrap_or_else(|e| panic!("HttpTranslateEngine::new failed for {raw:?}: {e}"));
+
+            let (resolved, _) = engine
+                .resolve_endpoint(&TranslationRequest {
+                    text: "Hello".into(),
+                    source_lang: Some("en".into()),
+                    target_lang: "zh-CN".into(),
+                    engine: TranslationEngineKind::OllamaLocal,
+                    preset_id: Some("ollama".into()),
+                    base_url: Some(raw.to_string()),
+                    model: Some("qwen2.5:7b".into()),
+                })
+                .unwrap_or_else(|e| panic!("resolve_endpoint failed for {raw:?}: {e}"));
+            assert_eq!(resolved, expected, "unexpected resolved URL for {raw:?}");
+        }
+
+        let other_cases = [
+            (
+                TranslationEngineKind::OpenAiCompatible,
+                "api.deepseek.com/v1",
+                "https://api.deepseek.com/v1",
+            ),
+            (
+                TranslationEngineKind::OpenAiCompatible,
+                "localhost:1234/v1",
+                "http://localhost:1234/v1",
+            ),
+            (
+                TranslationEngineKind::OpenAiCompatible,
+                "192.168.1.50:8080/v1",
+                "http://192.168.1.50:8080/v1",
+            ),
+            (
+                TranslationEngineKind::OpenAiCompatible,
+                "10.0.0.5:8080/v1",
+                "http://10.0.0.5:8080/v1",
+            ),
+            (
+                TranslationEngineKind::OpenAiCompatible,
+                "[::1]:1234/v1",
+                "http://[::1]:1234/v1",
+            ),
+        ];
+
+        for (kind, raw, expected) in other_cases {
+            let engine = HttpTranslateEngine::new(
+                kind,
+                None,
+                Some(raw.to_string()),
+                Some("deepseek-chat".into()),
+            )
+            .unwrap_or_else(|e| panic!("HttpTranslateEngine::new failed for {raw:?}: {e}"));
+
+            let (resolved, _) = engine
+                .resolve_endpoint(&TranslationRequest {
+                    text: "Hello".into(),
+                    source_lang: Some("en".into()),
+                    target_lang: "zh-CN".into(),
+                    engine: kind,
+                    preset_id: None,
+                    base_url: Some(raw.to_string()),
+                    model: Some("deepseek-chat".into()),
+                })
+                .unwrap_or_else(|e| panic!("resolve_endpoint failed for {raw:?}: {e}"));
+            assert_eq!(resolved, expected, "unexpected resolved URL for {raw:?}");
+        }
+
+        let invalid_cases = [
+            "not a valid url",
+            "http://localhost 11434",
+            "http://localhost:11434\nbad",
+            "localhost:11434\t/v1",
+            "ftp://localhost:11434",
+            "qwen2.5:7b",
+        ];
+
+        let valid_ollama = HttpTranslateEngine::new(
+            TranslationEngineKind::OllamaLocal,
+            None,
+            None,
+            Some("qwen2.5:7b".into()),
+        )
+        .unwrap();
+
+        for raw in invalid_cases {
+            let new_err = HttpTranslateEngine::new(
+                TranslationEngineKind::OllamaLocal,
+                None,
+                Some(raw.to_string()),
+                Some("qwen2.5:7b".into()),
+            )
+            .expect_err(&format!("expected new() to reject {raw:?}"));
+            assert!(
+                new_err.to_string().contains("invalid_translation_base_url"),
+                "unexpected error for {raw:?}: {new_err}"
+            );
+
+            let resolve_err = valid_ollama
+                .resolve_endpoint(&TranslationRequest {
+                    text: "Hello".into(),
+                    source_lang: Some("en".into()),
+                    target_lang: "zh-CN".into(),
+                    engine: TranslationEngineKind::OllamaLocal,
+                    preset_id: Some("ollama".into()),
+                    base_url: Some(raw.to_string()),
+                    model: Some("qwen2.5:7b".into()),
+                })
+                .expect_err(&format!("expected resolve_endpoint() to reject {raw:?}"));
+            assert!(
+                resolve_err
+                    .to_string()
+                    .contains("invalid_translation_base_url"),
+                "unexpected resolve error for {raw:?}: {resolve_err}"
+            );
+        }
     }
 
     #[tokio::test]

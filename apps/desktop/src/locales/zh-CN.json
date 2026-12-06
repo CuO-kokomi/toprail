@@ -354,7 +354,9 @@
     "ollama_refresh_models": "刷新 Ollama 模型列表",
     "ollama_custom_model": "自定义",
     "ollama_pick_detected": "选择本机模型",
-    "ollama_model_placeholder": "输入 Ollama 模型名称…"
+    "ollama_model_placeholder": "输入 Ollama 模型名称…",
+    "invalid_base_url_hint": "接口地址格式无效，请输入有效的 http(s):// 地址，或一键重置为默认地址。",
+    "reset_base_url_retry": "重置接口地址并重试"
   },
   "quick_launch": {
     "roles": {

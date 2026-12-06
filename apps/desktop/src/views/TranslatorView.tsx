@@ -203,6 +203,95 @@ function defaultModelHint(engine: TranslationEngineKind, openAiPreset = 'openai'
 
 const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434/v1';
 
+function sanitizeEngineBaseUrl(
+  engine: TranslationEngineKind,
+  rawUrl: string | undefined | null,
+  openAiPreset = 'openai',
+): string {
+  const fallback = defaultBaseUrlHint(engine, openAiPreset);
+  if (!fallback) return '';
+
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed) return fallback;
+
+  // Reject whitespace or ASCII control characters (e.g. accidental sentence or multiline paste).
+  // eslint-disable-next-line no-control-regex
+  if (/[\s\x00-\x1f\x7f]/.test(trimmed)) {
+    return fallback;
+  }
+
+  let candidate: string;
+  const schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//.exec(trimmed);
+  if (schemeMatch) {
+    const scheme = schemeMatch[1].toLowerCase();
+    if (scheme !== 'http' && scheme !== 'https') {
+      return fallback;
+    }
+    candidate = `${scheme}://${trimmed.slice(schemeMatch[0].length)}`;
+  } else if (engine === 'ollama_local' && trimmed.startsWith(':')) {
+    candidate = `http://127.0.0.1${trimmed}`;
+  } else {
+    const hostPart = trimmed.split('/')[0] ?? '';
+    const looksLikeHost =
+      hostPart.length > 0 &&
+      (hostPart.includes('.') ||
+        hostPart.includes(':') ||
+        hostPart.toLowerCase() === 'localhost');
+    if (!looksLikeHost) {
+      return fallback;
+    }
+
+    const lower = trimmed.toLowerCase();
+    const isLocalOrPrivate =
+      lower === 'localhost' ||
+      lower.startsWith('localhost:') ||
+      lower.startsWith('localhost/') ||
+      lower.startsWith('127.') ||
+      lower === '::1' ||
+      lower.startsWith('::1/') ||
+      lower.startsWith('[::1]') ||
+      lower === '0.0.0.0' ||
+      lower.startsWith('0.0.0.0:') ||
+      lower.startsWith('0.0.0.0/') ||
+      lower.startsWith('192.168.') ||
+      lower.startsWith('10.');
+
+    if (lower === '::1') {
+      candidate = 'http://[::1]';
+    } else if (lower.startsWith('::1/')) {
+      candidate = `http://[::1]${trimmed.slice(3)}`;
+    } else {
+      candidate = `${isLocalOrPrivate ? 'http://' : 'https://'}${trimmed}`;
+    }
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return fallback;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (!host) {
+      return fallback;
+    }
+    // Guard against accidentally pasting a HuggingFace GGUF model tag into Ollama's Base URL.
+    if (engine === 'ollama_local' && host === 'hf.co') {
+      return fallback;
+    }
+    const validHost =
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.includes('.') ||
+      host.includes(':');
+    if (!validHost) {
+      return fallback;
+    }
+    return candidate.replace(/\/+$/, '');
+  } catch {
+    return fallback;
+  }
+}
+
 function pickBestOllamaModel(models: OllamaModelInfo[]): string | null {
   if (models.length === 0) return null;
   const translationFocused = models.find((m) => /mt|translat/i.test(m.name));
@@ -278,7 +367,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
   const engine = prefs.engine;
   const presetId = presetIdForEngine(engine, prefs.cliPreset, prefs.openAiPreset);
   const needsKey = engineNeedsApiKey(engine, prefs.openAiPreset);
-  const ollamaBaseUrl = prefs.baseUrls.ollama_local?.trim() || DEFAULT_OLLAMA_BASE_URL;
+  const ollamaBaseUrl = sanitizeEngineBaseUrl('ollama_local', prefs.baseUrls.ollama_local);
   const currentOllamaModel = prefs.models.ollama_local?.trim() || '';
 
   // Auto-focus source textarea cleanly when opened or re-triggered via global shortcut (Alt+A).
@@ -345,21 +434,23 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     [customOllamaModel, ollamaBaseUrl, updatePrefs],
   );
 
-  // Auto-fill editable Ollama Base URL and auto-discover local models whenever Ollama is active.
+  // Auto-fill/repair editable Ollama Base URL and auto-discover local models whenever Ollama is active.
   useEffect(() => {
     if (engine !== 'ollama_local') return;
-    let effectiveUrl = prefs.baseUrls.ollama_local?.trim() || '';
-    if (!effectiveUrl) {
-      effectiveUrl = DEFAULT_OLLAMA_BASE_URL;
+    const rawSaved = prefs.baseUrls.ollama_local ?? '';
+    const sanitized = sanitizeEngineBaseUrl('ollama_local', rawSaved);
+    if (rawSaved !== sanitized) {
       updatePrefs((prev) => {
-        if (prev.baseUrls.ollama_local?.trim()) return prev;
+        const current = prev.baseUrls.ollama_local ?? '';
+        const repaired = sanitizeEngineBaseUrl('ollama_local', current);
+        if (current === repaired) return prev;
         return {
           ...prev,
-          baseUrls: { ...prev.baseUrls, ollama_local: DEFAULT_OLLAMA_BASE_URL },
+          baseUrls: { ...prev.baseUrls, ollama_local: repaired },
         };
       });
     }
-    void refreshOllamaModels(effectiveUrl, true);
+    void refreshOllamaModels(sanitized, true);
     // Re-run only when switching into Ollama engine; URL edits trigger refresh on blur/Enter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine]);
@@ -392,7 +483,11 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
   );
 
   const runTranslate = useCallback(
-    async (overrideText?: string, overrideEngine?: TranslationEngineKind) => {
+    async (
+      overrideText?: string,
+      overrideEngine?: TranslationEngineKind,
+      overrideBaseUrl?: string | null,
+    ) => {
       const text = (overrideText ?? sourceText).trim();
       if (!text) return;
       const activeEngine = overrideEngine ?? engine;
@@ -401,13 +496,34 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       if (effTarget !== targetLang) {
         setTargetLang(effTarget);
       }
+      const rawBaseUrl =
+        overrideBaseUrl !== undefined ? overrideBaseUrl : prefs.baseUrls[activeEngine];
+      let sanitizedBaseUrl: string | null = null;
+      if (activeEngine !== 'free_instant' && activeEngine !== 'local_agent_cli') {
+        if (rawBaseUrl && rawBaseUrl.trim()) {
+          sanitizedBaseUrl = sanitizeEngineBaseUrl(activeEngine, rawBaseUrl, prefs.openAiPreset);
+        } else if (activeEngine === 'ollama_local') {
+          sanitizedBaseUrl = DEFAULT_OLLAMA_BASE_URL;
+        }
+      }
+      if (
+        overrideBaseUrl === undefined &&
+        sanitizedBaseUrl &&
+        (rawBaseUrl ?? '') !== sanitizedBaseUrl &&
+        (activeEngine === 'ollama_local' || Boolean(rawBaseUrl?.trim()))
+      ) {
+        updatePrefs((prev) => ({
+          ...prev,
+          baseUrls: { ...prev.baseUrls, [activeEngine]: sanitizedBaseUrl },
+        }));
+      }
       const res = await translate({
         text,
         source_lang: sourceLang === 'auto' ? null : sourceLang,
         target_lang: effTarget,
         engine: activeEngine,
         preset_id: activePreset,
-        base_url: prefs.baseUrls[activeEngine]?.trim() || null,
+        base_url: sanitizedBaseUrl,
         model: prefs.models[activeEngine]?.trim() || null,
       });
       if (res) {
@@ -429,6 +545,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       sourceText,
       targetLang,
       translate,
+      updatePrefs,
     ],
   );
 
@@ -513,7 +630,28 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     }
   };
 
+  const handleResetBaseUrlAndRetry = () => {
+    const defaultUrl = defaultBaseUrlHint(engine, prefs.openAiPreset);
+    updatePrefs((prev) => ({
+      ...prev,
+      baseUrls: {
+        ...prev.baseUrls,
+        [engine]: engine === 'ollama_local' ? DEFAULT_OLLAMA_BASE_URL : defaultUrl,
+      },
+    }));
+    clearTranslationError();
+    if (engine === 'ollama_local') {
+      void refreshOllamaModels(DEFAULT_OLLAMA_BASE_URL, true);
+    }
+    if (sourceText.trim()) {
+      void runTranslate(sourceText, engine, defaultUrl || null);
+    }
+  };
+
   const isOverlayMode = settings.overlay_mode === 'centered_overlay';
+  const isInvalidBaseUrlError = Boolean(
+    translationError && translationError.includes('invalid_translation_base_url'),
+  );
 
   return (
     <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
@@ -830,22 +968,38 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                     }))
                   }
                   onBlur={(e) => {
+                    const raw = e.target.value;
                     if (engine === 'ollama_local') {
-                      const val = e.target.value.trim() || DEFAULT_OLLAMA_BASE_URL;
-                      if (!e.target.value.trim()) {
+                      const sanitized = sanitizeEngineBaseUrl('ollama_local', raw);
+                      if (raw !== sanitized) {
                         updatePrefs((prev) => ({
                           ...prev,
-                          baseUrls: { ...prev.baseUrls, ollama_local: DEFAULT_OLLAMA_BASE_URL },
+                          baseUrls: { ...prev.baseUrls, ollama_local: sanitized },
                         }));
                       }
-                      void refreshOllamaModels(val, true);
+                      void refreshOllamaModels(sanitized, true);
+                    } else if (raw.trim()) {
+                      const sanitized = sanitizeEngineBaseUrl(engine, raw, prefs.openAiPreset);
+                      if (raw !== sanitized) {
+                        updatePrefs((prev) => ({
+                          ...prev,
+                          baseUrls: { ...prev.baseUrls, [engine]: sanitized },
+                        }));
+                      }
                     }
                   }}
                   onKeyDown={(e) => {
                     if (engine === 'ollama_local' && e.key === 'Enter') {
                       e.preventDefault();
-                      const val = e.currentTarget.value.trim() || DEFAULT_OLLAMA_BASE_URL;
-                      void refreshOllamaModels(val, true);
+                      const raw = e.currentTarget.value;
+                      const sanitized = sanitizeEngineBaseUrl('ollama_local', raw);
+                      if (raw !== sanitized) {
+                        updatePrefs((prev) => ({
+                          ...prev,
+                          baseUrls: { ...prev.baseUrls, ollama_local: sanitized },
+                        }));
+                      }
+                      void refreshOllamaModels(sanitized, true);
                     }
                   }}
                   placeholder={defaultBaseUrlHint(engine, prefs.openAiPreset)}
@@ -1023,9 +1177,22 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               >
                 <div className="flex items-start gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
-                  <span className="break-words">{translationError}</span>
+                  <span className="break-words">
+                    {isInvalidBaseUrlError
+                      ? t('translator.invalid_base_url_hint')
+                      : translationError}
+                  </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {isInvalidBaseUrlError && (
+                    <button
+                      type="button"
+                      onClick={handleResetBaseUrlAndRetry}
+                      className="px-2 py-0.5 rounded-full bg-indigo-400/25 hover:bg-indigo-400/35 text-indigo-100 text-[10px] font-semibold"
+                    >
+                      {t('translator.reset_base_url_retry')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setConfigOpen(true)}
