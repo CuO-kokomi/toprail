@@ -347,7 +347,14 @@
     "switch_to_cli": "로컬 CLI 사용",
     "free_instant_note": "API 키 없이 바로 작동합니다 (Google + MyMemory 자동 폴백).",
     "switch_to_free": "무료 즉시 사용",
-    "preset_label": "제공자 프리셋"
+    "preset_label": "제공자 프리셋",
+    "ollama_models_found": "로컬 모델 {{count}}개 감지됨",
+    "ollama_loading": "Ollama 검색 중…",
+    "ollama_offline_hint": "로컬 모델이 감지되지 않음 — Ollama를 실행하고 새로고침하세요",
+    "ollama_refresh_models": "Ollama 모델 목록 새로고침",
+    "ollama_custom_model": "직접 입력",
+    "ollama_pick_detected": "감지된 목록",
+    "ollama_model_placeholder": "Ollama 모델 이름 입력…"
   },
   "quick_launch": {
     "roles": {

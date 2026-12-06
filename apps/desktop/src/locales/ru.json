@@ -347,7 +347,14 @@
     "switch_to_cli": "Локальный CLI",
     "free_instant_note": "Работает сразу без API-ключа (Google + резервный MyMemory).",
     "switch_to_free": "Использовать бесплатный",
-    "preset_label": "Пресет провайдера"
+    "preset_label": "Пресет провайдера",
+    "ollama_models_found": "Найдено моделей: {{count}}",
+    "ollama_loading": "Поиск моделей Ollama…",
+    "ollama_offline_hint": "Локальные модели не найдены — запустите Ollama и обновите",
+    "ollama_refresh_models": "Обновить список моделей Ollama",
+    "ollama_custom_model": "Вручную",
+    "ollama_pick_detected": "Из списка",
+    "ollama_model_placeholder": "Введите имя модели Ollama…"
   },
   "quick_launch": {
     "roles": {

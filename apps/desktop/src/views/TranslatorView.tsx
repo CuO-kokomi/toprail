@@ -8,6 +8,7 @@ import {
   Copy,
   KeyRound,
   PanelTop,
+  RefreshCw,
   Send,
   Settings2,
   Volume2,
@@ -16,7 +17,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { TranslationEngineKind } from '@/types/protocol';
+import type { OllamaModelInfo, TranslationEngineKind } from '@/types/protocol';
 
 interface ViewProps {
   compact?: boolean;
@@ -200,6 +201,21 @@ function defaultModelHint(engine: TranslationEngineKind, openAiPreset = 'openai'
   }
 }
 
+const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434/v1';
+
+function pickBestOllamaModel(models: OllamaModelInfo[]): string | null {
+  if (models.length === 0) return null;
+  const translationFocused = models.find((m) => /mt|translat/i.test(m.name));
+  return translationFocused?.name ?? models[0].name;
+}
+
+function formatOllamaModelLabel(model: OllamaModelInfo): string {
+  const details = [model.parameter_size, model.quantization_level].filter(
+    (s): s is string => Boolean(s && s.trim()),
+  );
+  return details.length > 0 ? `${model.name} (${details.join(' · ')})` : model.name;
+}
+
 function looksChinese(text: string): boolean {
   const cjk = text.match(/[\u4e00-\u9fff]/g)?.length ?? 0;
   return cjk >= 1 && cjk / Math.max(1, text.replace(/\s+/g, '').length) >= 0.2;
@@ -253,10 +269,17 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
   const [hasKey, setHasKey] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [keySavedFlash, setKeySavedFlash] = useState(false);
+  const [ollamaModels, setOllamaModels] = useState<OllamaModelInfo[]>([]);
+  const [ollamaLoading, setOllamaLoading] = useState(false);
+  const [ollamaFetched, setOllamaFetched] = useState(false);
+  const [customOllamaModel, setCustomOllamaModel] = useState(false);
+  const ollamaFetchSeqRef = useRef(0);
 
   const engine = prefs.engine;
   const presetId = presetIdForEngine(engine, prefs.cliPreset, prefs.openAiPreset);
   const needsKey = engineNeedsApiKey(engine, prefs.openAiPreset);
+  const ollamaBaseUrl = prefs.baseUrls.ollama_local?.trim() || DEFAULT_OLLAMA_BASE_URL;
+  const currentOllamaModel = prefs.models.ollama_local?.trim() || '';
 
   // Auto-focus source textarea cleanly when opened or re-triggered via global shortcut (Alt+A).
   useEffect(() => {
@@ -289,6 +312,57 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       return next;
     });
   }, []);
+
+  const refreshOllamaModels = useCallback(
+    async (overrideBaseUrl?: string, allowAutoPick = true) => {
+      const seq = ++ollamaFetchSeqRef.current;
+      const targetUrl = (overrideBaseUrl ?? ollamaBaseUrl).trim() || DEFAULT_OLLAMA_BASE_URL;
+      setOllamaLoading(true);
+      try {
+        const models = await tauriBridge.listOllamaModels(targetUrl);
+        if (seq !== ollamaFetchSeqRef.current) return;
+        setOllamaModels(models);
+        setOllamaFetched(true);
+        if (allowAutoPick && models.length > 0 && !customOllamaModel) {
+          updatePrefs((prev) => {
+            const saved = prev.models.ollama_local?.trim() ?? '';
+            const exists = saved.length > 0 && models.some((m) => m.name === saved);
+            if (exists) return prev;
+            const best = pickBestOllamaModel(models);
+            if (!best) return prev;
+            return {
+              ...prev,
+              models: { ...prev.models, ollama_local: best },
+            };
+          });
+        }
+      } finally {
+        if (seq === ollamaFetchSeqRef.current) {
+          setOllamaLoading(false);
+        }
+      }
+    },
+    [customOllamaModel, ollamaBaseUrl, updatePrefs],
+  );
+
+  // Auto-fill editable Ollama Base URL and auto-discover local models whenever Ollama is active.
+  useEffect(() => {
+    if (engine !== 'ollama_local') return;
+    let effectiveUrl = prefs.baseUrls.ollama_local?.trim() || '';
+    if (!effectiveUrl) {
+      effectiveUrl = DEFAULT_OLLAMA_BASE_URL;
+      updatePrefs((prev) => {
+        if (prev.baseUrls.ollama_local?.trim()) return prev;
+        return {
+          ...prev,
+          baseUrls: { ...prev.baseUrls, ollama_local: DEFAULT_OLLAMA_BASE_URL },
+        };
+      });
+    }
+    void refreshOllamaModels(effectiveUrl, true);
+    // Re-run only when switching into Ollama engine; URL edits trigger refresh on blur/Enter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine]);
 
   // Compute smart effective target when source is auto-detect (auto-reverse matching pairs).
   const resolveEffectiveTarget = useCallback(
@@ -562,6 +636,88 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         </div>
       </div>
 
+      {/* Compact 1-click Local Ollama model picker & status bar */}
+      {engine === 'ollama_local' && (
+        <div
+          data-ollama-bar="true"
+          className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 shrink-0 text-[11px]"
+        >
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                ollamaLoading
+                  ? 'bg-indigo-300 animate-pulse'
+                  : ollamaModels.length > 0
+                    ? 'bg-emerald-400'
+                    : 'bg-amber-400/70'
+              }`}
+            />
+            <span
+              className={`text-[10.5px] font-semibold whitespace-nowrap ${
+                ollamaModels.length > 0 ? 'text-emerald-300/90' : 'text-white/55'
+              }`}
+            >
+              {ollamaLoading
+                ? t('translator.ollama_loading')
+                : ollamaModels.length > 0
+                  ? t('translator.ollama_models_found', { count: ollamaModels.length })
+                  : ollamaFetched
+                    ? t('translator.ollama_offline_hint')
+                    : t('translator.ollama_loading')}
+            </span>
+
+            {ollamaModels.length > 0 && !customOllamaModel && (
+              <select
+                value={currentOllamaModel || ollamaModels[0].name}
+                onChange={(e) => {
+                  const chosen = e.target.value;
+                  updatePrefs((prev) => ({
+                    ...prev,
+                    models: { ...prev.models, ollama_local: chosen },
+                  }));
+                  clearTranslationError();
+                }}
+                aria-label={t('translator.model_label')}
+                className="flex-1 min-w-[140px] max-w-[320px] bg-white/[0.08] border border-white/12 rounded-lg px-2 py-0.5 text-[11px] font-medium text-white outline-none truncate"
+              >
+                {ollamaModels.map((m) => (
+                  <option key={m.name} value={m.name} className="bg-slate-900">
+                    {formatOllamaModelLabel(m)}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {customOllamaModel && currentOllamaModel && (
+              <span className="text-[10.5px] text-indigo-200/90 font-mono truncate max-w-[200px]">
+                {currentOllamaModel}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfigOpen((v) => !v)}
+              title={t('translator.base_url_label')}
+              className="px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[10px] font-mono text-white/60 hover:text-white/85 transition-colors truncate max-w-[185px]"
+            >
+              {ollamaBaseUrl.replace(/^https?:\/\//i, '')}
+            </button>
+            <button
+              type="button"
+              disabled={ollamaLoading}
+              onClick={() => void refreshOllamaModels(ollamaBaseUrl, true)}
+              aria-label={t('translator.ollama_refresh_models')}
+              title={t('translator.ollama_refresh_models')}
+              className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-50 flex items-center justify-center text-white/75 hover:text-white transition-colors"
+            >
+              <RefreshCw className={`w-3 h-3 ${ollamaLoading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Collapsible inline Engine / Free Instant / BYOK Keyring / Ollama / Local CLI config panel */}
       {configOpen && (
         <div
@@ -673,29 +829,112 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                       baseUrls: { ...prev.baseUrls, [engine]: e.target.value },
                     }))
                   }
+                  onBlur={(e) => {
+                    if (engine === 'ollama_local') {
+                      const val = e.target.value.trim() || DEFAULT_OLLAMA_BASE_URL;
+                      if (!e.target.value.trim()) {
+                        updatePrefs((prev) => ({
+                          ...prev,
+                          baseUrls: { ...prev.baseUrls, ollama_local: DEFAULT_OLLAMA_BASE_URL },
+                        }));
+                      }
+                      void refreshOllamaModels(val, true);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (engine === 'ollama_local' && e.key === 'Enter') {
+                      e.preventDefault();
+                      const val = e.currentTarget.value.trim() || DEFAULT_OLLAMA_BASE_URL;
+                      void refreshOllamaModels(val, true);
+                    }
+                  }}
                   placeholder={defaultBaseUrlHint(engine, prefs.openAiPreset)}
                   className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
                 />
               </label>
 
-              {defaultModelHint(engine, prefs.openAiPreset) && (
-                <label className="flex flex-col gap-1 min-w-[130px]">
-                  <span className="text-[10px] font-semibold text-white/55">
-                    {t('translator.model_label')}
-                  </span>
-                  <input
-                    type="text"
-                    value={prefs.models[engine] ?? ''}
-                    onChange={(e) =>
-                      updatePrefs((prev) => ({
-                        ...prev,
-                        models: { ...prev.models, [engine]: e.target.value },
-                      }))
-                    }
-                    placeholder={defaultModelHint(engine, prefs.openAiPreset)}
-                    className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
-                  />
-                </label>
+              {engine === 'ollama_local' ? (
+                <div className="flex flex-col gap-1 flex-1 min-w-[190px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold text-white/55">
+                      {t('translator.model_label')}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {ollamaModels.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setCustomOllamaModel((v) => !v)}
+                          className="text-[9.5px] font-semibold text-indigo-300 hover:text-indigo-200 transition-colors"
+                        >
+                          {customOllamaModel
+                            ? t('translator.ollama_pick_detected')
+                            : t('translator.ollama_custom_model')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={ollamaLoading}
+                        onClick={() => void refreshOllamaModels(ollamaBaseUrl, true)}
+                        aria-label={t('translator.ollama_refresh_models')}
+                        title={t('translator.ollama_refresh_models')}
+                        className="inline-flex items-center justify-center w-4 h-4 rounded text-white/65 hover:text-white disabled:opacity-45"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${ollamaLoading ? 'animate-spin' : ''}`} />
+                      </button>
+                    </div>
+                  </div>
+                  {ollamaModels.length > 0 && !customOllamaModel ? (
+                    <select
+                      value={currentOllamaModel || ollamaModels[0].name}
+                      onChange={(e) =>
+                        updatePrefs((prev) => ({
+                          ...prev,
+                          models: { ...prev.models, ollama_local: e.target.value },
+                        }))
+                      }
+                      className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white outline-none"
+                    >
+                      {ollamaModels.map((m) => (
+                        <option key={m.name} value={m.name} className="bg-slate-900">
+                          {formatOllamaModelLabel(m)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={prefs.models.ollama_local ?? ''}
+                      onChange={(e) =>
+                        updatePrefs((prev) => ({
+                          ...prev,
+                          models: { ...prev.models, ollama_local: e.target.value },
+                        }))
+                      }
+                      placeholder={t('translator.ollama_model_placeholder')}
+                      className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                    />
+                  )}
+                </div>
+              ) : (
+                defaultModelHint(engine, prefs.openAiPreset) && (
+                  <label className="flex flex-col gap-1 min-w-[130px]">
+                    <span className="text-[10px] font-semibold text-white/55">
+                      {t('translator.model_label')}
+                    </span>
+                    <input
+                      type="text"
+                      value={prefs.models[engine] ?? ''}
+                      onChange={(e) =>
+                        updatePrefs((prev) => ({
+                          ...prev,
+                          models: { ...prev.models, [engine]: e.target.value },
+                        }))
+                      }
+                      placeholder={defaultModelHint(engine, prefs.openAiPreset)}
+                      className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                    />
+                  </label>
+                )
               )}
             </>
           )}

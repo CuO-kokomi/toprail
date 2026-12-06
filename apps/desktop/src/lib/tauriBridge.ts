@@ -37,6 +37,7 @@ import type {
   InstallReport,
   ListeningPort,
   MonitorMetrics,
+  OllamaModelInfo,
   OpenOverlayTabPayload,
   OverlayTab,
   QuestionAnswer,
@@ -568,6 +569,10 @@ export const tauriBridge = {
         return false;
       }
     });
+  },
+
+  listOllamaModels(baseUrl?: string | null): Promise<OllamaModelInfo[]> {
+    return safeInvoke('list_ollama_models', { baseUrl: baseUrl ?? null }, () => []);
   },
 
   getQuickLaunchSlots(): Promise<QuickLaunchSlot[]> {

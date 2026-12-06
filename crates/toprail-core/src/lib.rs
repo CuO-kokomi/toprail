@@ -43,6 +43,6 @@ pub use usage::{
 pub use widgets::{
     BuiltinAppRole, ClipboardItem, ClipboardState, DockerContainer, DockerSnapshot, FocusTimerMode,
     FocusTimerState, GitChangedFile, GitFileStatus, GitStatusSnapshot, ListeningPort,
-    PomodoroPhase, QuickLaunchSlot, QuickLaunchTarget, SystemStatsSnapshot, TranslationEngineKind,
-    TranslationRequest, TranslationResult,
+    OllamaModelInfo, PomodoroPhase, QuickLaunchSlot, QuickLaunchTarget, SystemStatsSnapshot,
+    TranslationEngineKind, TranslationRequest, TranslationResult,
 };

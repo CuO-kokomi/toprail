@@ -14,16 +14,18 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use toprail_core::{
     runtime_file_path, ActiveRect, AgentDescriptor, AgentId, AppSettings, ApprovalDecision,
     ClipboardState, CostSummary, FocusTimerState, GitStatusSnapshot, GlassTheme, InstallReport,
-    ListeningPort, PlacementMode, QuestionAnswer, QuickLaunchSlot, QuickLaunchTarget,
-    ResumeOptions, SessionFleetState, SessionHistoryEntry, SessionSearchQuery, SystemStatsSnapshot,
-    TranslationEngineKind, TranslationRequest, TranslationResult,
+    ListeningPort, OllamaModelInfo, PlacementMode, QuestionAnswer, QuickLaunchSlot,
+    QuickLaunchTarget, ResumeOptions, SessionFleetState, SessionHistoryEntry, SessionSearchQuery,
+    SystemStatsSnapshot, TranslationEngineKind, TranslationRequest, TranslationResult,
 };
 use toprail_platform::clipboard_guard;
 use toprail_platform::keyring;
 use toprail_platform::launcher::{launch_target, validate_launch_url};
 use toprail_platform::terminal::{focus_session_terminal, spawn_resume_in_terminal, TerminalApp};
 use toprail_platform::WindowingCapability;
-use toprail_widgets::{HttpTranslateEngine, LocalAgentCliEngine, LocalCliKind, PortMonitorService};
+use toprail_widgets::{
+    fetch_ollama_models, HttpTranslateEngine, LocalAgentCliEngine, LocalCliKind, PortMonitorService,
+};
 
 use crate::runtime::{
     emit_fleet_snapshot, open_or_toggle_overlay, open_or_toggle_overlay_with_payload,
@@ -788,6 +790,13 @@ pub fn set_translator_api_key(preset_id: String, api_key: String) -> Result<bool
 pub fn has_translator_api_key(preset_id: String) -> Result<bool, String> {
     let account = format!("translator:{preset_id}");
     keyring::has_secret(&account).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_ollama_models(base_url: Option<String>) -> Result<Vec<OllamaModelInfo>, String> {
+    fetch_ollama_models(base_url.as_deref())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

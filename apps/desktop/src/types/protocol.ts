@@ -559,6 +559,14 @@ export interface TranslationResult {
   created_at: string;
 }
 
+export interface OllamaModelInfo {
+  name: string;
+  parameter_size: string | null;
+  quantization_level: string | null;
+  size_bytes: number | null;
+  modified_at: string | null;
+}
+
 export type BuiltinAppRole =
   | 'terminal'
   | 'file_manager'

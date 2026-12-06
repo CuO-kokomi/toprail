@@ -347,7 +347,14 @@
     "switch_to_cli": "Lokale CLI nutzen",
     "free_instant_note": "Funktioniert sofort ohne API-Schlüssel (Google + MyMemory-Fallback).",
     "switch_to_free": "Kostenlos Sofort nutzen",
-    "preset_label": "Anbieter-Vorlage"
+    "preset_label": "Anbieter-Vorlage",
+    "ollama_models_found": "{{count}} lokale Modelle",
+    "ollama_loading": "Suche Ollama-Modelle…",
+    "ollama_offline_hint": "Keine lokalen Modelle gefunden — Ollama starten und aktualisieren",
+    "ollama_refresh_models": "Ollama-Modelle aktualisieren",
+    "ollama_custom_model": "Benutzerdefiniert",
+    "ollama_pick_detected": "Erkannte Liste",
+    "ollama_model_placeholder": "Ollama-Modellnamen eingeben…"
   },
   "quick_launch": {
     "roles": {

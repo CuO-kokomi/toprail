@@ -226,6 +226,17 @@ pub struct TranslationResult {
     pub created_at: DateTime<Utc>,
 }
 
+/// Local Ollama model metadata discovered from `/api/tags`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct OllamaModelInfo {
+    pub name: String,
+    pub parameter_size: Option<String>,
+    pub quantization_level: Option<String>,
+    pub size_bytes: Option<u64>,
+    pub modified_at: Option<String>,
+}
+
 // ============================================================================
 // Quick Launch (cross-platform editable grid)
 // ============================================================================

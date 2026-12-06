@@ -347,7 +347,14 @@
     "switch_to_cli": "ローカル CLI を使用",
     "free_instant_note": "APIキー不要ですぐに使えます（Google + MyMemory自動フォールバック）。",
     "switch_to_free": "無料即時を使う",
-    "preset_label": "プロバイダープリセット"
+    "preset_label": "プロバイダープリセット",
+    "ollama_models_found": "ローカルモデル {{count}} 件",
+    "ollama_loading": "Ollama を検出中…",
+    "ollama_offline_hint": "ローカルモデルが見つかりません — Ollama を起動して更新してください",
+    "ollama_refresh_models": "Ollama モデル一覧を更新",
+    "ollama_custom_model": "カスタム",
+    "ollama_pick_detected": "検出一覧から選択",
+    "ollama_model_placeholder": "Ollama モデル名を入力…"
   },
   "quick_launch": {
     "roles": {

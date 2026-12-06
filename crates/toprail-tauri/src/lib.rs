@@ -97,6 +97,7 @@ pub fn run() {
             commands::translate_text,
             commands::set_translator_api_key,
             commands::has_translator_api_key,
+            commands::list_ollama_models,
             commands::get_quick_launch_slots,
             commands::save_quick_launch_slots,
             commands::launch_quick_slot,

@@ -347,7 +347,14 @@
     "switch_to_cli": "切到本地 CLI",
     "free_instant_note": "开箱即用，无需 API Key（Google + MyMemory 自动回退）。",
     "switch_to_free": "切换免费即用",
-    "preset_label": "服务商预设"
+    "preset_label": "服务商预设",
+    "ollama_models_found": "已发现 {{count}} 个本机模型",
+    "ollama_loading": "正在检测本机模型…",
+    "ollama_offline_hint": "未检测到本机模型，请启动 Ollama 后刷新",
+    "ollama_refresh_models": "刷新 Ollama 模型列表",
+    "ollama_custom_model": "自定义",
+    "ollama_pick_detected": "选择本机模型",
+    "ollama_model_placeholder": "输入 Ollama 模型名称…"
   },
   "quick_launch": {
     "roles": {

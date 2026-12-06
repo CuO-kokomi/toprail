@@ -1,3 +1,4 @@
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -5,12 +6,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdout, Command};
-use toprail_core::{CoreError, TranslationEngineKind, TranslationRequest, TranslationResult};
+use toprail_core::{
+    CoreError, OllamaModelInfo, TranslationEngineKind, TranslationRequest, TranslationResult,
+};
 use uuid::Uuid;
 
 /// Maximum number of recent translations retained in memory.
@@ -21,6 +24,12 @@ pub const DEFAULT_TRANSLATE_HTTP_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Fast HTTP request timeout for zero-config free instant translation endpoints so fallback triggers promptly.
 pub const FREE_INSTANT_HTTP_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// Fast HTTP request timeout for probing local Ollama `/api/tags`.
+pub const OLLAMA_DISCOVERY_TIMEOUT: Duration = Duration::from_millis(2500);
+
+/// Default local Ollama origin when `OLLAMA_HOST` and explicit base URL are unset.
+pub const DEFAULT_OLLAMA_ORIGIN: &str = "http://127.0.0.1:11434";
 
 /// Google Translate public zero-key endpoint.
 pub const FREE_INSTANT_GOOGLE_URL: &str = "https://translate.googleapis.com/translate_a/single";
@@ -393,24 +402,246 @@ pub fn wrap_source_text(text: &str) -> String {
     format!("<source>\n{safe_body}\n</source>")
 }
 
-/// Strips leaked `<system-reminder>…</system-reminder>` blocks and stray `<source>`/`</source>` tags.
+/// Strips leaked `<system-reminder>…</system-reminder>` blocks, reasoning `<think>…</think>`
+/// blocks emitted by thinking models, and stray `<source>`/`</source>` tags.
 pub fn clean_translation_output(raw: &str) -> String {
     let mut text = raw.to_string();
-    while let Some(start) = text.find("<system-reminder>") {
-        let rest = &text[start..];
-        if let Some(rel_end) = rest.find("</system-reminder>") {
-            let end = start + rel_end + "</system-reminder>".len();
-            text.replace_range(start..end, "");
-        } else {
-            text.truncate(start);
-            break;
-        }
+    strip_tag_blocks_ascii_ci(&mut text, "<system-reminder>", "</system-reminder>");
+    strip_tag_blocks_ascii_ci(&mut text, "<think>", "</think>");
+    strip_tag_blocks_ascii_ci(&mut text, "<thinking>", "</thinking>");
+
+    // Some reasoning chat templates pre-fill `<think>` inside the prompt so only a closing
+    // `</think>` appears before the actual translation output.
+    if let Some(pos) = text.to_ascii_lowercase().rfind("</think>") {
+        text.drain(..pos + "</think>".len());
     }
+    if let Some(pos) = text.to_ascii_lowercase().rfind("</thinking>") {
+        text.drain(..pos + "</thinking>".len());
+    }
+
     text = text
         .replace("<source>", "")
         .replace("</source>", "")
         .replace("<\\/source>", "</source>");
     text.trim().to_string()
+}
+
+fn strip_tag_blocks_ascii_ci(text: &mut String, open_tag: &str, close_tag: &str) {
+    let open_lower = open_tag.to_ascii_lowercase();
+    let close_lower = close_tag.to_ascii_lowercase();
+    loop {
+        // `to_ascii_lowercase` preserves exact UTF-8 byte offsets for all characters.
+        let lower = text.to_ascii_lowercase();
+        if let Some(start) = lower.find(&open_lower) {
+            let after_open = start + open_lower.len();
+            if let Some(rel_end) = lower[after_open..].find(&close_lower) {
+                let end = after_open + rel_end + close_lower.len();
+                text.replace_range(start..end, "");
+            } else {
+                text.truncate(start);
+                break;
+            }
+        } else {
+            break;
+        }
+    }
+}
+
+// ============================================================================
+// Local Ollama Model Discovery & Loopback Helpers
+// ============================================================================
+
+/// Returns `true` when `url` targets a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`).
+///
+/// Loopback HTTP requests must bypass system/environment proxies (e.g. Clash / Surge) so local
+/// services like Ollama and LM Studio remain reachable even when a proxy is active.
+pub fn is_loopback_url(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url.trim()) else {
+        return false;
+    };
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let lower = host.to_ascii_lowercase();
+    if lower == "localhost" || lower.ends_with(".localhost") {
+        return true;
+    }
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        return ip.is_loopback();
+    }
+    let trimmed_v6 = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = trimmed_v6.parse::<Ipv6Addr>() {
+        return ip.is_loopback();
+    }
+    false
+}
+
+/// Normalizes an Ollama base URL (or `OLLAMA_HOST` env var / default `http://127.0.0.1:11434`)
+/// to its clean `<scheme>://<host>[:<port>]` origin so both `http://localhost:11434` and
+/// `http://localhost:11434/v1` resolve cleanly to `<origin>/api/tags` and `<origin>/v1/chat/completions`.
+pub fn normalize_ollama_origin(base_url: Option<&str>) -> String {
+    let env_host = std::env::var("OLLAMA_HOST").ok();
+    normalize_ollama_origin_with_env(base_url, env_host.as_deref())
+}
+
+fn normalize_ollama_origin_with_env(
+    base_url: Option<&str>,
+    env_ollama_host: Option<&str>,
+) -> String {
+    let raw = base_url
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| env_ollama_host.map(str::trim).filter(|s| !s.is_empty()))
+        .unwrap_or(DEFAULT_OLLAMA_ORIGIN);
+
+    let mut normalized = if raw.starts_with(':') {
+        format!("http://127.0.0.1{raw}")
+    } else if (raw.len() >= 7 && raw[..7].eq_ignore_ascii_case("http://"))
+        || (raw.len() >= 8 && raw[..8].eq_ignore_ascii_case("https://"))
+    {
+        raw.to_string()
+    } else {
+        format!("http://{raw}")
+    };
+
+    // Map wildcard bind address `0.0.0.0` (common in `OLLAMA_HOST=0.0.0.0:11434`) to loopback.
+    if let Some(rest) = normalized.strip_prefix("http://0.0.0.0") {
+        if rest.is_empty() || rest.starts_with(':') || rest.starts_with('/') {
+            normalized = format!("http://127.0.0.1{rest}");
+        }
+    } else if let Some(rest) = normalized.strip_prefix("https://0.0.0.0") {
+        if rest.is_empty() || rest.starts_with(':') || rest.starts_with('/') {
+            normalized = format!("https://127.0.0.1{rest}");
+        }
+    }
+
+    const STRIP_SUFFIXES: &[&str] = &[
+        "/v1/chat/completions",
+        "/v1/completions",
+        "/v1/models",
+        "/api/tags",
+        "/api/chat",
+        "/api/generate",
+        "/v1",
+        "/api",
+    ];
+
+    loop {
+        let trimmed = normalized.trim_end_matches('/');
+        if trimmed.len() != normalized.len() {
+            normalized.truncate(trimmed.len());
+        }
+        let lower = normalized.to_ascii_lowercase();
+        let mut stripped = false;
+        for suffix in STRIP_SUFFIXES {
+            if lower.ends_with(suffix) {
+                let new_len = normalized.len() - suffix.len();
+                normalized.truncate(new_len);
+                stripped = true;
+                break;
+            }
+        }
+        if !stripped {
+            break;
+        }
+    }
+
+    normalized.trim_end_matches('/').to_string()
+}
+
+/// Parses Ollama's `GET /api/tags` JSON response into structured [`OllamaModelInfo`] entries,
+/// sorted newest-first by `modified_at`.
+pub fn parse_ollama_tags_response(val: &Value) -> Vec<OllamaModelInfo> {
+    let Some(items) = val.get("models").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+
+    let mut parsed: Vec<(Option<DateTime<Utc>>, OllamaModelInfo)> = Vec::with_capacity(items.len());
+    for item in items {
+        let Some(name) = item
+            .get("name")
+            .or_else(|| item.get("model"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+
+        let parameter_size = item
+            .pointer("/details/parameter_size")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let quantization_level = item
+            .pointer("/details/quantization_level")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let size_bytes = item.get("size").and_then(Value::as_u64);
+
+        let modified_at = item
+            .get("modified_at")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let modified_ts = modified_at
+            .as_deref()
+            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+            .map(|dt| dt.with_timezone(&Utc));
+
+        parsed.push((
+            modified_ts,
+            OllamaModelInfo {
+                name: name.to_string(),
+                parameter_size,
+                quantization_level,
+                size_bytes,
+                modified_at,
+            },
+        ));
+    }
+
+    parsed.sort_by(|(ts_a, info_a), (ts_b, info_b)| {
+        ts_b.cmp(ts_a)
+            .then_with(|| info_b.modified_at.cmp(&info_a.modified_at))
+    });
+
+    let mut seen = std::collections::HashSet::new();
+    parsed
+        .into_iter()
+        .map(|(_, info)| info)
+        .filter(|info| seen.insert(info.name.clone()))
+        .collect()
+}
+
+/// Fetches installed local Ollama models from `<origin>/api/tags` with a 2.5s timeout and
+/// automatic `.no_proxy()` bypass for loopback hosts.
+pub async fn fetch_ollama_models(
+    base_url: Option<&str>,
+) -> Result<Vec<OllamaModelInfo>, CoreError> {
+    let origin = normalize_ollama_origin(base_url);
+    validate_http_base_url(&origin)?;
+
+    let client = build_http_client(OLLAMA_DISCOVERY_TIMEOUT, is_loopback_url(&origin))?;
+    let url = format!("{origin}/api/tags");
+    let resp = send_checked(client.get(&url)).await?;
+    let val: Value = resp
+        .json()
+        .await
+        .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+    Ok(parse_ollama_tags_response(&val))
+}
+
+fn is_hunyuan_mt_model(model: &str) -> bool {
+    let lower = model.trim().to_ascii_lowercase();
+    lower.contains("hy-mt") || lower.contains("hunyuan-mt")
 }
 
 // ============================================================================
@@ -616,6 +847,7 @@ pub fn extract_claude_stream_json_delta(line: &str) -> Result<Option<String>, Co
 pub struct HttpTranslateEngine {
     kind: TranslationEngineKind,
     client: reqwest::Client,
+    loopback_client: reqwest::Client,
     api_key: Option<String>,
     default_base_url: String,
     default_model: Option<String>,
@@ -628,7 +860,8 @@ impl HttpTranslateEngine {
         base_url: Option<String>,
         default_model: Option<String>,
     ) -> Result<Self, CoreError> {
-        let client = build_translate_http_client()?;
+        let client = build_http_client(DEFAULT_TRANSLATE_HTTP_TIMEOUT, false)?;
+        let loopback_client = build_http_client(DEFAULT_TRANSLATE_HTTP_TIMEOUT, true)?;
 
         let default_base_url = base_url
             .filter(|s| !s.trim().is_empty())
@@ -642,10 +875,19 @@ impl HttpTranslateEngine {
         Ok(Self {
             kind,
             client,
+            loopback_client,
             api_key: api_key.filter(|k| !k.trim().is_empty()),
             default_base_url,
             default_model,
         })
+    }
+
+    fn client_for_url(&self, url: &str) -> &reqwest::Client {
+        if is_loopback_url(url) {
+            &self.loopback_client
+        } else {
+            &self.client
+        }
     }
 
     fn resolve_endpoint(
@@ -700,7 +942,7 @@ impl HttpTranslateEngine {
             ]
         });
 
-        let mut builder = self.client.post(&url).json(&body);
+        let mut builder = self.client_for_url(&url).post(&url).json(&body);
         if let Some(key) = &self.api_key {
             builder = builder.bearer_auth(key);
         }
@@ -721,6 +963,95 @@ impl HttpTranslateEngine {
             emit_chunk(&on_chunk, &text);
             Ok(text)
         }
+    }
+
+    async fn translate_ollama(
+        &self,
+        req: &TranslationRequest,
+        base_url: &str,
+        model: &str,
+        target_lang: &str,
+        on_chunk: Option<ChunkCallback>,
+    ) -> Result<String, CoreError> {
+        let origin = normalize_ollama_origin(Some(base_url));
+        validate_http_base_url(&origin)?;
+
+        if is_hunyuan_mt_model(model) {
+            return self
+                .translate_ollama_hunyuan_raw(req, &origin, model, target_lang, on_chunk)
+                .await;
+        }
+
+        let compat_base = format!("{origin}/v1");
+        self.translate_openai_compat(req, &compat_base, model, target_lang, on_chunk)
+            .await
+    }
+
+    /// Translates via Ollama's native `/api/generate` with `raw: true` for HuggingFace Hunyuan-MT
+    /// GGUF builds whose auto-imported Ollama Go templates omit `{{ .Prompt }}`.
+    async fn translate_ollama_hunyuan_raw(
+        &self,
+        req: &TranslationRequest,
+        origin: &str,
+        model: &str,
+        target_lang: &str,
+        on_chunk: Option<ChunkCallback>,
+    ) -> Result<String, CoreError> {
+        let url = format!("{origin}/api/generate");
+        let target_name = prompt_language_name(target_lang);
+        let prompt = format!(
+            "<｜hy_begin▁of▁sentence｜><｜hy_User｜>Translate the following segment into {target_name}, without additional explanation.\n\n{}<｜hy_Assistant｜>",
+            req.text
+        );
+        let body = json!({
+            "model": model,
+            "raw": true,
+            "stream": true,
+            "options": {
+                "temperature": 0.2,
+                "stop": [
+                    "<｜hy_place▁holder▁no▁2｜>",
+                    "<｜hy_place▁holder▁no▁8｜>",
+                    "<｜hy_end▁of▁sentence｜>"
+                ]
+            },
+            "prompt": prompt
+        });
+
+        let mut builder = self.client_for_url(&url).post(&url).json(&body);
+        if let Some(key) = &self.api_key {
+            builder = builder.bearer_auth(key);
+        }
+
+        let mut resp = send_checked(builder).await?;
+        let mut raw_buf: Vec<u8> = Vec::new();
+        let mut full = String::new();
+
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?
+        {
+            raw_buf.extend_from_slice(&chunk);
+            while let Some(pos) = raw_buf.iter().position(|&b| b == b'\n') {
+                let line_bytes: Vec<u8> = raw_buf.drain(..=pos).collect();
+                let line = String::from_utf8_lossy(&line_bytes);
+                if let Some(delta) = extract_ollama_generate_delta(&line) {
+                    emit_chunk(&on_chunk, &delta);
+                    full.push_str(&delta);
+                }
+            }
+        }
+
+        if !raw_buf.is_empty() {
+            let line = String::from_utf8_lossy(&raw_buf);
+            if let Some(delta) = extract_ollama_generate_delta(&line) {
+                emit_chunk(&on_chunk, &delta);
+                full.push_str(&delta);
+            }
+        }
+
+        Ok(full)
     }
 
     async fn translate_anthropic(
@@ -756,7 +1087,7 @@ impl HttpTranslateEngine {
         });
 
         let builder = self
-            .client
+            .client_for_url(&url)
             .post(&url)
             .header("x-api-key", key)
             .header("anthropic-version", "2023-06-01")
@@ -808,7 +1139,7 @@ impl HttpTranslateEngine {
         });
 
         let builder = self
-            .client
+            .client_for_url(&url)
             .post(&url)
             .header("x-goog-api-key", key)
             .json(&body);
@@ -860,7 +1191,7 @@ impl HttpTranslateEngine {
         }
 
         let builder = self
-            .client
+            .client_for_url(&url)
             .post(&url)
             .header("Authorization", format!("DeepL-Auth-Key {key}"))
             .json(&payload);
@@ -903,7 +1234,7 @@ impl HttpTranslateEngine {
             payload["api_key"] = Value::String(key.clone());
         }
 
-        let resp = send_checked(self.client.post(&url).json(&payload)).await?;
+        let resp = send_checked(self.client_for_url(&url).post(&url).json(&payload)).await?;
         let val: Value = resp
             .json()
             .await
@@ -951,7 +1282,7 @@ impl HttpTranslateEngine {
 
         let google_res: Result<(String, Option<String>), CoreError> = async {
             let builder = self
-                .client
+                .client_for_url(google_url)
                 .get(google_url)
                 .timeout(FREE_INSTANT_HTTP_TIMEOUT)
                 .header(
@@ -992,7 +1323,7 @@ impl HttpTranslateEngine {
                 let mm_tgt = map_mymemory_lang(target_lang);
                 let langpair = format!("{mm_src}|{mm_tgt}");
                 let mm_builder = self
-                    .client
+                    .client_for_url(mymemory_url)
                     .get(mymemory_url)
                     .timeout(FREE_INSTANT_HTTP_TIMEOUT)
                     .query(&[("q", req.text.as_str()), ("langpair", langpair.as_str())]);
@@ -1056,7 +1387,7 @@ impl TranslateEngine for HttpTranslateEngine {
 
         let raw_output = match self.kind {
             TranslationEngineKind::FreeInstant => unreachable!("handled above"),
-            TranslationEngineKind::OpenAiCompatible | TranslationEngineKind::OllamaLocal => {
+            TranslationEngineKind::OpenAiCompatible => {
                 if resolved_model.is_empty() {
                     return Err(CoreError::InvalidConfig {
                         detail: "missing_translation_model".into(),
@@ -1070,6 +1401,15 @@ impl TranslateEngine for HttpTranslateEngine {
                     on_chunk,
                 )
                 .await?
+            }
+            TranslationEngineKind::OllamaLocal => {
+                if resolved_model.is_empty() {
+                    return Err(CoreError::InvalidConfig {
+                        detail: "missing_translation_model".into(),
+                    });
+                }
+                self.translate_ollama(req, &base_url, &resolved_model, &req.target_lang, on_chunk)
+                    .await?
             }
             TranslationEngineKind::AnthropicApi => {
                 if resolved_model.is_empty() {
@@ -1136,8 +1476,23 @@ impl TranslateEngine for HttpTranslateEngine {
     }
 }
 
-fn build_translate_http_client() -> Result<reqwest::Client, CoreError> {
-    let mut builder = reqwest::Client::builder().timeout(DEFAULT_TRANSLATE_HTTP_TIMEOUT);
+fn extract_ollama_generate_delta(line: &str) -> Option<String> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let obj: Value = serde_json::from_str(trimmed).ok()?;
+    obj.get("response")?
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+fn build_http_client(timeout: Duration, no_proxy: bool) -> Result<reqwest::Client, CoreError> {
+    let mut builder = reqwest::Client::builder().timeout(timeout);
+    if no_proxy {
+        builder = builder.no_proxy();
+    }
 
     // Honor custom CA bundles (corporate / local HTTPS proxies) with rustls-tls.
     for env_key in ["SSL_CERT_FILE", "CURL_CA_BUNDLE"] {
@@ -1154,9 +1509,9 @@ fn build_translate_http_client() -> Result<reqwest::Client, CoreError> {
     }
 
     // On macOS GUI launches without proxy env vars, respect macOS System HTTPS/HTTP proxy
-    // (e.g., Clash / Surge / V2Ray) so zero-config translation works seamlessly.
+    // (e.g., Clash / Surge / V2Ray) for remote hosts while keeping loopback direct.
     #[cfg(target_os = "macos")]
-    {
+    if !no_proxy {
         let has_env_proxy = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
             .iter()
             .any(|k| std::env::var(k).ok().is_some_and(|v| !v.trim().is_empty()));
@@ -2580,6 +2935,302 @@ mod tests {
                     .contains("world"),
             "expected English translation in {:?}",
             zh_to_en.translated_text
+        );
+    }
+
+    #[test]
+    fn normalizes_ollama_origins_across_paths_schemes_and_env() {
+        assert_eq!(
+            normalize_ollama_origin_with_env(None, None),
+            "http://127.0.0.1:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(Some("  "), Some("0.0.0.0:11434")),
+            "http://127.0.0.1:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(None, Some(":11434")),
+            "http://127.0.0.1:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(Some("http://localhost:11434"), None),
+            "http://localhost:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(Some("http://localhost:11434/v1/"), None),
+            "http://localhost:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(
+                Some("http://localhost:11434/v1/chat/completions"),
+                None
+            ),
+            "http://localhost:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(Some("http://127.0.0.1:11434/api/tags"), None),
+            "http://127.0.0.1:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(Some("http://127.0.0.1:11434/api/chat"), None),
+            "http://127.0.0.1:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(Some("http://127.0.0.1:11434/api/generate/"), None),
+            "http://127.0.0.1:11434"
+        );
+        assert_eq!(
+            normalize_ollama_origin_with_env(Some("https://ollama.internal:8443/v1"), None),
+            "https://ollama.internal:8443"
+        );
+    }
+
+    #[test]
+    fn detects_loopback_urls_for_proxy_bypass() {
+        assert!(is_loopback_url("http://localhost:11434/api/tags"));
+        assert!(is_loopback_url(
+            "http://127.0.0.1:11434/v1/chat/completions"
+        ));
+        assert!(is_loopback_url("http://127.0.0.2:11434"));
+        assert!(is_loopback_url("http://[::1]:11434/api/tags"));
+        assert!(is_loopback_url("http://api.localhost:11434"));
+        assert!(!is_loopback_url(
+            "https://api.openai.com/v1/chat/completions"
+        ));
+        assert!(!is_loopback_url("http://192.168.1.50:11434/api/tags"));
+        assert!(!is_loopback_url("not-a-url"));
+    }
+
+    #[test]
+    fn parses_real_ollama_tags_payload_newest_first() {
+        let payload = json!({
+            "models": [
+                {
+                    "name": "mimo-v2.6:9b",
+                    "model": "mimo-v2.6:9b",
+                    "modified_at": "2026-11-06T13:05:53.412090055+08:00",
+                    "size": 8711267221_u64,
+                    "details": {
+                        "parameter_size": "",
+                        "quantization_level": "nvfp4"
+                    }
+                },
+                {
+                    "name": "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M",
+                    "model": "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M",
+                    "modified_at": "2026-12-06T22:32:40.314971232+08:00",
+                    "size": 1348433055_u64,
+                    "details": {
+                        "parameter_size": "1.79B",
+                        "quantization_level": "Q4_K_M"
+                    }
+                }
+            ]
+        });
+
+        let models = parse_ollama_tags_response(&payload);
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].name, "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M");
+        assert_eq!(models[0].parameter_size.as_deref(), Some("1.79B"));
+        assert_eq!(models[0].quantization_level.as_deref(), Some("Q4_K_M"));
+        assert_eq!(models[0].size_bytes, Some(1348433055));
+
+        assert_eq!(models[1].name, "mimo-v2.6:9b");
+        assert_eq!(models[1].parameter_size, None);
+        assert_eq!(models[1].quantization_level.as_deref(), Some("nvfp4"));
+        assert_eq!(models[1].size_bytes, Some(8711267221));
+    }
+
+    #[test]
+    fn strips_think_blocks_and_stray_closing_think_tags() {
+        assert_eq!(
+            clean_translation_output("<think>Analyzing grammar...\n</think>\n你好世界"),
+            "你好世界"
+        );
+        assert_eq!(
+            clean_translation_output("<THINK>中文思考过程</THINK>Hello world"),
+            "Hello world"
+        );
+        assert_eq!(
+            clean_translation_output("step 1: translate\n</think>\n你好，开发者"),
+            "你好，开发者"
+        );
+        assert_eq!(clean_translation_output("<think>unclosed reasoning"), "");
+        assert_eq!(
+            clean_translation_output("<thinking>hidden</thinking>Clean output"),
+            "Clean output"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_ollama_models_reads_mock_loopback_tags_endpoint() {
+        use tokio::io::AsyncReadExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let srv = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req_line = String::from_utf8_lossy(&buf[..n]);
+            assert!(
+                req_line.starts_with("GET /api/tags "),
+                "unexpected request line: {req_line}"
+            );
+            let body = r#"{"models":[{"name":"hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M","modified_at":"2026-12-06T22:32:40Z","size":1348433055,"details":{"parameter_size":"1.79B","quantization_level":"Q4_K_M"}}]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        });
+
+        // Passing `/v1` suffix must still hit `/api/tags`.
+        let models = fetch_ollama_models(Some(&format!("http://{addr}/v1")))
+            .await
+            .expect("fetch mock ollama tags");
+        let _ = srv.await;
+
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].name, "hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M");
+        assert_eq!(models[0].parameter_size.as_deref(), Some("1.79B"));
+    }
+
+    #[tokio::test]
+    async fn ollama_local_handles_base_url_without_v1_and_hunyuan_raw_generate() {
+        use tokio::io::AsyncReadExt;
+
+        // 1. Standard model with bare origin (no `/v1`) must hit `/v1/chat/completions`.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let srv = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req_text = String::from_utf8_lossy(&buf[..n]);
+            assert!(
+                req_text.starts_with("POST /v1/chat/completions "),
+                "expected /v1/chat/completions, got: {req_text}"
+            );
+            let body = r#"{"choices":[{"message":{"content":"<think>check</think>你好世界"}}]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        });
+
+        let engine = HttpTranslateEngine::new(
+            TranslationEngineKind::OllamaLocal,
+            None,
+            Some(format!("http://{addr}")),
+            Some("qwen2.5:7b".into()),
+        )
+        .unwrap();
+        let res = engine
+            .translate(&TranslationRequest {
+                text: "Hello world".into(),
+                source_lang: Some("en".into()),
+                target_lang: "zh-CN".into(),
+                engine: TranslationEngineKind::OllamaLocal,
+                preset_id: Some("ollama".into()),
+                base_url: Some(format!("http://{addr}")),
+                model: Some("qwen2.5:7b".into()),
+            })
+            .await
+            .unwrap();
+        let _ = srv.await;
+        assert_eq!(res.translated_text, "你好世界");
+
+        // 2. Hunyuan-MT GGUF model routes to `/api/generate` with `raw: true` and streams NDJSON.
+        let hy_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hy_addr = hy_listener.local_addr().unwrap();
+        let hy_srv = tokio::spawn(async move {
+            let (mut sock, _) = hy_listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req_text = String::from_utf8_lossy(&buf[..n]);
+            assert!(
+                req_text.starts_with("POST /api/generate "),
+                "expected /api/generate, got: {req_text}"
+            );
+            assert!(req_text.contains("\"raw\":true"));
+            let ndjson = concat!(
+                "{\"response\":\"你好\",\"done\":false}\n",
+                "{\"response\":\"世界\",\"done\":false}\n",
+                "{\"response\":\"\",\"done\":true}\n"
+            );
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                ndjson.len(),
+                ndjson
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        });
+
+        let hy_res = engine
+            .translate(&TranslationRequest {
+                text: "Hello world".into(),
+                source_lang: Some("en".into()),
+                target_lang: "zh-CN".into(),
+                engine: TranslationEngineKind::OllamaLocal,
+                preset_id: Some("ollama".into()),
+                base_url: Some(format!("http://{hy_addr}/v1")),
+                model: Some("hf.co/tencent/Hy-MT3-1.8B-GGUF:Q4_K_M".into()),
+            })
+            .await
+            .unwrap();
+        let _ = hy_srv.await;
+        assert_eq!(hy_res.translated_text, "你好世界");
+    }
+
+    #[tokio::test]
+    #[ignore = "live local Ollama smoke test against http://127.0.0.1:11434"]
+    async fn live_ollama_local_discovers_models_and_translates_with_hymt3() {
+        let models = fetch_ollama_models(Some("http://localhost:11434/v1"))
+            .await
+            .expect("live local Ollama should return installed models");
+        println!("[smoke ollama models] count={}", models.len());
+        assert!(
+            !models.is_empty(),
+            "expected at least one local Ollama model"
+        );
+
+        let target_model = models
+            .iter()
+            .find(|m| m.name.to_ascii_lowercase().contains("hy-mt"))
+            .map(|m| m.name.clone())
+            .unwrap_or_else(|| models[0].name.clone());
+
+        let mut svc = TranslatorService::with_local_defaults();
+        svc.set_fallback_target_lang("zh-CN");
+        let res = svc
+            .translate(&TranslationRequest {
+                text: "Hello world".into(),
+                source_lang: Some("en".into()),
+                target_lang: "zh-CN".into(),
+                engine: TranslationEngineKind::OllamaLocal,
+                preset_id: Some("ollama".into()),
+                base_url: Some("http://localhost:11434/v1".into()),
+                model: Some(target_model.clone()),
+            })
+            .await
+            .expect("live OllamaLocal translation should succeed");
+        println!(
+            "[smoke ollama translate] model={} out={:?}",
+            target_model, res.translated_text
+        );
+        assert!(
+            res.translated_text
+                .chars()
+                .any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c)),
+            "expected Chinese translation from {}, got {:?}",
+            target_model,
+            res.translated_text
         );
     }
 }
