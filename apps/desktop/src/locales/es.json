@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} en cola",
     "scroll_left": "Desplazar widgets a la izquierda",
-    "scroll_right": "Desplazar widgets a la derecha"
+    "scroll_right": "Desplazar widgets a la derecha",
+    "quota_ring_tooltip": "Cuota de {{agent}}: {{remaining}}% restante ({{window}})"
   },
   "approval": {
     "title": "Permiso requerido",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "Atajos globales (activos en todo el sistema)",
     "shortcut_translator_label": "Abrir traductor",
     "shortcut_selection_label": "Traducir selección / portapapeles",
-    "shortcut_palette_label": "Alternar paleta Spotlight"
+    "shortcut_palette_label": "Alternar paleta Spotlight",
+    "collapsed_quota_ring_label": "Anillo de cuota (contraído)",
+    "collapsed_quota_ring_desc": "Mostrar el anillo de cuota restante alrededor del icono del agente izquierdo"
   },
   "demo": {
     "badge": "Vista previa web",

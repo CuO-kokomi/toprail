@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} 佇列中",
     "scroll_left": "向左捲動元件",
-    "scroll_right": "向右捲動元件"
+    "scroll_right": "向右捲動元件",
+    "quota_ring_tooltip": "{{agent}} 額度：剩餘 {{remaining}}%（{{window}}）"
   },
   "approval": {
     "title": "需要權限核准",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "全域快捷鍵（全系統生效）",
     "shortcut_translator_label": "開啟翻譯器",
     "shortcut_selection_label": "選取文字 / 剪貼簿翻譯",
-    "shortcut_palette_label": "切換懸浮面板"
+    "shortcut_palette_label": "切換懸浮面板",
+    "collapsed_quota_ring_label": "收合態左耳額度環",
+    "collapsed_quota_ring_desc": "在收合態左側 Agent 圖示外圈顯示剩餘訂閱額度進度環"
   },
   "demo": {
     "badge": "瀏覽器預覽",

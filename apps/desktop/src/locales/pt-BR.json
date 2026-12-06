@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} na fila",
     "scroll_left": "Rolar widgets para a esquerda",
-    "scroll_right": "Rolar widgets para a direita"
+    "scroll_right": "Rolar widgets para a direita",
+    "quota_ring_tooltip": "Cota de {{agent}}: {{remaining}}% restante ({{window}})"
   },
   "approval": {
     "title": "Permissão necessária",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "Atalhos globais (ativos em todo o sistema)",
     "shortcut_translator_label": "Abrir tradutor",
     "shortcut_selection_label": "Traduzir seleção / área de transferência",
-    "shortcut_palette_label": "Alternar paleta Spotlight"
+    "shortcut_palette_label": "Alternar paleta Spotlight",
+    "collapsed_quota_ring_label": "Anel de cota (recolhido)",
+    "collapsed_quota_ring_desc": "Exibir anel de cota de assinatura restante ao redor do ícone esquerdo do agente"
   },
   "demo": {
     "badge": "Prévia no navegador",

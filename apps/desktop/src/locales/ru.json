@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} в очереди",
     "scroll_left": "Прокрутить виджеты влево",
-    "scroll_right": "Прокрутить виджеты вправо"
+    "scroll_right": "Прокрутить виджеты вправо",
+    "quota_ring_tooltip": "Квота {{agent}}: осталось {{remaining}}% ({{window}})"
   },
   "approval": {
     "title": "Требуется разрешение",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "Глобальные горячие клавиши (по всей системе)",
     "shortcut_translator_label": "Открыть переводчик",
     "shortcut_selection_label": "Перевести выделение / буфер",
-    "shortcut_palette_label": "Показать/скрыть палитру"
+    "shortcut_palette_label": "Показать/скрыть палитру",
+    "collapsed_quota_ring_label": "Кольцо квоты (свёрнуто)",
+    "collapsed_quota_ring_desc": "Показывать кольцо оставшейся подписной квоты вокруг левой иконки агента"
   },
   "demo": {
     "badge": "Превью в браузере",

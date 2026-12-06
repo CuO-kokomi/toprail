@@ -72,6 +72,7 @@ export function createDefaultSettings(): AppSettings {
     overlay_mode: 'centered_overlay',
     peek_notifications: true,
     peek_on_status_change: true,
+    show_collapsed_quota_ring: true,
     desktop_notifications: true,
     sound_effects: false,
     launch_at_login: false,

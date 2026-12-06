@@ -870,3 +870,9 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     }
   },
 }));
+
+if (typeof window !== 'undefined' && !tauriBridge.isTauri()) {
+  (
+    window as unknown as { __TOPRAIL_PREVIEW_STORE__?: typeof useHudStore }
+  ).__TOPRAIL_PREVIEW_STORE__ = useHudStore;
+}

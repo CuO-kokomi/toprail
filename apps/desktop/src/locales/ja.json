@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} 待機中",
     "scroll_left": "ウィジェットを左へスクロール",
-    "scroll_right": "ウィジェットを右へスクロール"
+    "scroll_right": "ウィジェットを右へスクロール",
+    "quota_ring_tooltip": "{{agent}} クォータ：残り {{remaining}}%（{{window}}）"
   },
   "approval": {
     "title": "権限の承認が必要",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "グローバルショートカット（システム全体で有効）",
     "shortcut_translator_label": "翻訳を開く",
     "shortcut_selection_label": "選択テキスト / クリップボード翻訳",
-    "shortcut_palette_label": "パレットを切り替え"
+    "shortcut_palette_label": "パレットを切り替え",
+    "collapsed_quota_ring_label": "折りたたみ時の残量リング",
+    "collapsed_quota_ring_desc": "折りたたみ時の左側エージェントアイコン周囲に残りサブスクリプション枠を表示"
   },
   "demo": {
     "badge": "ブラウザプレビュー",

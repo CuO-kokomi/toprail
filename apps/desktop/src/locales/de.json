@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} wartend",
     "scroll_left": "Widgets nach links scrollen",
-    "scroll_right": "Widgets nach rechts scrollen"
+    "scroll_right": "Widgets nach rechts scrollen",
+    "quota_ring_tooltip": "{{agent}}-Kontingent: {{remaining}}% verbleibend ({{window}})"
   },
   "approval": {
     "title": "Freigabe erforderlich",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "Globale Tastenkürzel (systemweit aktiv)",
     "shortcut_translator_label": "Übersetzer öffnen",
     "shortcut_selection_label": "Auswahl / Zwischenablage übersetzen",
-    "shortcut_palette_label": "Spotlight-Palette umschalten"
+    "shortcut_palette_label": "Spotlight-Palette umschalten",
+    "collapsed_quota_ring_label": "Kontingent-Ring (eingeklappt)",
+    "collapsed_quota_ring_desc": "Verbleibendes Abo-Kontingent als Ring um das linke Agent-Symbol anzeigen"
   },
   "demo": {
     "badge": "Browser-Vorschau",

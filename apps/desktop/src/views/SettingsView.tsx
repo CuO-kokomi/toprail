@@ -225,6 +225,13 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               }
             />
             <ToggleRow
+              label={t('settings_view.collapsed_quota_ring_label')}
+              description={t('settings_view.collapsed_quota_ring_desc')}
+              checked={settings.show_collapsed_quota_ring}
+              testId="show_collapsed_quota_ring"
+              onChange={(val) => void updateSettings({ show_collapsed_quota_ring: val })}
+            />
+            <ToggleRow
               label={t('settings_view.desktop_notif_label')}
               description={t('settings_view.desktop_notif_desc')}
               checked={settings.desktop_notifications}

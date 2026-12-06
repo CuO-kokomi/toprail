@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} 排队中",
     "scroll_left": "向左滚动组件",
-    "scroll_right": "向右滚动组件"
+    "scroll_right": "向右滚动组件",
+    "quota_ring_tooltip": "{{agent}} 额度：剩余 {{remaining}}%（{{window}}）"
   },
   "approval": {
     "title": "需要权限审批",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "全局快捷键（系统级生效）",
     "shortcut_translator_label": "打开翻译器",
     "shortcut_selection_label": "划词 / 剪贴板翻译",
-    "shortcut_palette_label": "切换悬浮面板"
+    "shortcut_palette_label": "切换悬浮面板",
+    "collapsed_quota_ring_label": "收起态左耳额度环",
+    "collapsed_quota_ring_desc": "在收起态左侧 Agent 图标外圈显示剩余订阅额度进度环"
   },
   "demo": {
     "badge": "浏览器预览",

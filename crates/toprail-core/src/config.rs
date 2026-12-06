@@ -164,6 +164,8 @@ pub struct AppSettings {
     pub peek_notifications: bool,
     #[serde(default = "default_true")]
     pub peek_on_status_change: bool,
+    #[serde(default = "default_true")]
+    pub show_collapsed_quota_ring: bool,
     pub desktop_notifications: bool,
     pub sound_effects: bool,
     pub launch_at_login: bool,
@@ -213,6 +215,7 @@ impl Default for AppSettings {
             overlay_mode: OverlayMode::CenteredOverlay,
             peek_notifications: true,
             peek_on_status_change: true,
+            show_collapsed_quota_ring: true,
             desktop_notifications: true,
             sound_effects: false,
             launch_at_login: false,
@@ -352,6 +355,7 @@ mod tests {
             "selection_translate_shortcut",
             "palette_shortcut",
             "translator_preset",
+            "show_collapsed_quota_ring",
         ] {
             obj.remove(key);
         }
@@ -363,6 +367,16 @@ mod tests {
         assert_eq!(decoded.selection_translate_shortcut, "Alt+D");
         assert_eq!(decoded.palette_shortcut, "CommandOrControl+Shift+K");
         assert_eq!(decoded.translator_preset, "instant_free");
+        assert!(decoded.show_collapsed_quota_ring);
+
+        let disabled_ring = AppSettings {
+            show_collapsed_quota_ring: false,
+            ..AppSettings::default()
+        };
+        let roundtrip: AppSettings =
+            serde_json::from_str(&serde_json::to_string(&disabled_ring).expect("encode"))
+                .expect("decode");
+        assert!(!roundtrip.show_collapsed_quota_ring);
 
         // Legacy explicit "openai" without saved API key upgrades seamlessly to "instant_free".
         let mut legacy_openai = AppSettings {

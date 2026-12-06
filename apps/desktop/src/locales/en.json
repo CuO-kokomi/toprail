@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} queued",
     "scroll_left": "Scroll widgets left",
-    "scroll_right": "Scroll widgets right"
+    "scroll_right": "Scroll widgets right",
+    "quota_ring_tooltip": "{{agent}} quota: {{remaining}}% remaining ({{window}})"
   },
   "approval": {
     "title": "Permission Required",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "Global Hotkeys (active system-wide)",
     "shortcut_translator_label": "Open Translator",
     "shortcut_selection_label": "Translate Selection / Clipboard",
-    "shortcut_palette_label": "Toggle Spotlight Palette"
+    "shortcut_palette_label": "Toggle Spotlight Palette",
+    "collapsed_quota_ring_label": "Collapsed Quota Ring",
+    "collapsed_quota_ring_desc": "Show remaining subscription quota ring around the collapsed left-ear agent icon"
   },
   "demo": {
     "badge": "Browser Preview",

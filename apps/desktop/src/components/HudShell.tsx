@@ -34,6 +34,8 @@ import { QuestionView } from '@/components/QuestionView';
 import {
   getSemanticKindColor,
   isSessionCompacting,
+  LeftEarAgentQuotaBadge,
+  resolveCollapsedBottleneckQuota,
   resolveRightEarKind,
   RightEarStatusIndicator,
   StatusOrb,
@@ -104,6 +106,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     monitorMetrics,
     settings,
     fleet,
+    costSummary,
     nowMs,
     isDemoMode,
     setExpanded,
@@ -720,6 +723,31 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     ? t(`agents.${dominantSession.agent_id}`, { defaultValue: dominantSession.agent_id })
     : t('app.name');
 
+  const leftEarQuota = useMemo(
+    () =>
+      resolveCollapsedBottleneckQuota(
+        dominantSession?.agent_id,
+        dominantSession?.model,
+        dominantSession ? costSummary?.by_agent[dominantSession.agent_id] : null,
+        nowMs,
+        settings.show_collapsed_quota_ring,
+      ),
+    [
+      costSummary,
+      dominantSession,
+      nowMs,
+      settings.show_collapsed_quota_ring,
+    ],
+  );
+
+  const leftEarTooltip = leftEarQuota
+    ? t('hud.quota_ring_tooltip', {
+        agent: dominantAgentName,
+        remaining: Math.round(leftEarQuota.remainingPercent),
+        window: leftEarQuota.windowLabel,
+      })
+    : dominantAgentName;
+
   const rightEarKind = useMemo(
     () =>
       resolveRightEarKind(dominantSession, {
@@ -943,11 +971,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     aria-label={t('hud.expand_hint')}
                     className="flex items-center justify-between gap-2 w-full h-full text-center"
                   >
-                    <div className="shrink-0">
+                    <div className="w-[24px] h-[24px] flex items-center justify-center shrink-0">
                       {dominantSession ? (
-                        <div className="w-[22px] h-[22px] rounded-full bg-white/10 flex items-center justify-center">
-                          <AgentBrandIcon agentId={dominantSession.agent_id} size={14} />
-                        </div>
+                        <LeftEarAgentQuotaBadge
+                          agentId={dominantSession.agent_id}
+                          quota={leftEarQuota}
+                          tooltip={leftEarTooltip}
+                        />
                       ) : completionFlash ? (
                         <StatusOrb state={{ kind: 'completed' }} compact completionCheck />
                       ) : (
@@ -1011,7 +1041,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       )}
                     </div>
 
-                    <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+                    <div className="w-[24px] h-[24px] flex items-center justify-center shrink-0">
                       <RightEarStatusIndicator kind={rightEarKind} />
                     </div>
                   </button>

@@ -11,8 +11,16 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
+import { AgentBrandIcon } from '@/components/AgentIcons';
 import { formatClockSecs, formatCompactNumber } from '@/lib/format';
-import type { AgentSession, PromptCacheWindow, SessionState } from '@/types/protocol';
+import type {
+  AgentId,
+  AgentSession,
+  AgentUsageSnapshot,
+  PromptCacheWindow,
+  QuotaWindow,
+  SessionState,
+} from '@/types/protocol';
 
 export type RightEarSemanticKind =
   | 'thinking'
@@ -460,4 +468,182 @@ export function getContextPercentColor(percent: number): string {
   if (percent > 85) return '#f87171';
   if (percent > 60) return '#fbbf24';
   return 'rgba(255, 255, 255, 0.78)';
+}
+
+export interface BottleneckQuota {
+  remainingPercent: number;
+  usedPercent: number;
+  windowLabel: string;
+  windowId: string;
+}
+
+function formatQuotaWindowShortLabel(w: QuotaWindow): string {
+  switch (w.kind.kind) {
+    case 'rolling_hours':
+      return `${w.kind.hours}h`;
+    case 'rolling_days':
+      return `${w.kind.days}d`;
+    case 'daily':
+      return '24h';
+    case 'monthly':
+      return '30d';
+    case 'model_pool': {
+      const key = w.kind.pool_key.toLowerCase();
+      if (key.includes('5h')) return '5h';
+      if (key.includes('7d')) return '7d';
+      return w.kind.pool_key;
+    }
+    case 'custom': {
+      const secs = w.kind.duration_secs;
+      if (secs >= 86_400 && secs % 86_400 === 0) return `${secs / 86_400}d`;
+      if (secs >= 3_600 && secs % 3_600 === 0) return `${secs / 3_600}h`;
+      return w.id;
+    }
+  }
+}
+
+/**
+ * Computes the bottleneck remaining subscription quota (`min(5h, 7d)`) for the collapsed pill's
+ * left-ear agent badge. Strictly returns `null` when disabled or when no valid subscription
+ * quota windows exist (never falls back to context %).
+ */
+export function resolveCollapsedBottleneckQuota(
+  agentId: AgentId | null | undefined,
+  model: string | null | undefined,
+  snapshot: AgentUsageSnapshot | null | undefined,
+  nowMs: number,
+  enabled: boolean,
+): BottleneckQuota | null {
+  if (!enabled || !agentId || !snapshot) return null;
+  if (snapshot.cost_basis !== 'subscription_quota') return null;
+
+  const freshWindows = snapshot.windows.filter((w) => {
+    if (!Number.isFinite(w.used_percent)) return false;
+    if (!w.resets_at) return true;
+    const resetMs = Date.parse(w.resets_at);
+    if (Number.isNaN(resetMs)) return true;
+    return resetMs > nowMs - 60_000;
+  });
+  if (freshWindows.length === 0) return null;
+
+  let candidates = freshWindows;
+  if (agentId === 'antigravity') {
+    const modelLower = (model ?? snapshot.active_model ?? '').toLowerCase();
+    const wantsThirdParty = modelLower.includes('claude') || modelLower.includes('gpt');
+    const matched = freshWindows.filter((w) => {
+      const id = w.id.toLowerCase();
+      const pool = w.kind.kind === 'model_pool' ? w.kind.pool_key.toLowerCase() : '';
+      if (wantsThirdParty) {
+        return (
+          id.startsWith('3p-') ||
+          id.startsWith('3p_') ||
+          id.startsWith('claude_') ||
+          id.startsWith('claude-') ||
+          pool.startsWith('3p') ||
+          pool.startsWith('claude')
+        );
+      }
+      return id.startsWith('gemini-') || id.startsWith('gemini_') || pool.startsWith('gemini');
+    });
+    if (matched.length > 0) {
+      candidates = matched;
+    }
+  }
+
+  let bottleneck: BottleneckQuota | null = null;
+  for (const w of candidates) {
+    const used = Math.max(0, Math.min(100, w.used_percent));
+    const remaining = Math.max(0, Math.min(100, 100 - used));
+    if (!bottleneck || remaining < bottleneck.remainingPercent) {
+      bottleneck = {
+        remainingPercent: remaining,
+        usedPercent: used,
+        windowLabel: formatQuotaWindowShortLabel(w),
+        windowId: w.id,
+      };
+    }
+  }
+  return bottleneck;
+}
+
+export function getQuotaHealthTier(remainingPercent: number): {
+  tier: 'emerald' | 'amber' | 'red';
+  color: string;
+  critical: boolean;
+} {
+  if (remainingPercent > 50) {
+    return { tier: 'emerald', color: '#34D399', critical: false };
+  }
+  if (remainingPercent >= 20) {
+    return { tier: 'amber', color: '#FBBF24', critical: false };
+  }
+  return { tier: 'red', color: '#F87171', critical: remainingPercent < 10 };
+}
+
+/**
+ * Collapsed Left-Ear Remaining Quota Ring (`24×24px`) framing the centered `15px` official
+ * `AgentBrandIcon`. Sweeps clockwise from 12 o'clock (`-90deg`) for remaining subscription quota;
+ * renders only a clean subtle dark circular backdrop when no subscription quota exists or disabled.
+ */
+export function LeftEarAgentQuotaBadge({
+  agentId,
+  quota,
+  tooltip,
+}: {
+  agentId: AgentId;
+  quota: BottleneckQuota | null;
+  tooltip: string;
+}) {
+  const radius = 10.5;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = quota ? Math.max(0, Math.min(100, quota.remainingPercent)) : null;
+  const dashOffset = clamped !== null ? circumference * (1 - clamped / 100) : circumference;
+  const health = clamped !== null ? getQuotaHealthTier(clamped) : null;
+
+  return (
+    <span
+      title={tooltip}
+      data-left-ear-quota-badge="true"
+      data-left-ear-quota-tier={health ? health.tier : 'none'}
+      data-left-ear-quota-remaining={clamped !== null ? String(Math.round(clamped)) : ''}
+      className="relative inline-flex items-center justify-center w-[24px] h-[24px] rounded-full bg-white/[0.09] shrink-0"
+    >
+      {health && clamped !== null && (
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className={`absolute inset-0 -rotate-90 pointer-events-none ${
+            health.critical ? 'toprail-quota-critical-pulse' : ''
+          }`}
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r={radius}
+            fill="none"
+            stroke="rgba(255,255,255,0.14)"
+            strokeWidth="2"
+          />
+          {clamped > 0 && (
+            <circle
+              data-left-ear-quota-arc="true"
+              cx="12"
+              cy="12"
+              r={radius}
+              fill="none"
+              stroke={health.color}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+              className="transition-[stroke-dashoffset,stroke] duration-500 ease-out"
+            />
+          )}
+        </svg>
+      )}
+      <AgentBrandIcon agentId={agentId} size={15} />
+    </span>
+  );
 }

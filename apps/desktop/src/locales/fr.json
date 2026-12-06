@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} en file",
     "scroll_left": "Faire défiler les widgets vers la gauche",
-    "scroll_right": "Faire défiler les widgets vers la droite"
+    "scroll_right": "Faire défiler les widgets vers la droite",
+    "quota_ring_tooltip": "Quota {{agent}} : {{remaining}}% restants ({{window}})"
   },
   "approval": {
     "title": "Autorisation requise",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "Raccourcis globaux (actifs dans tout le système)",
     "shortcut_translator_label": "Ouvrir le traducteur",
     "shortcut_selection_label": "Traduire sélection / presse-papiers",
-    "shortcut_palette_label": "Afficher/masquer la palette"
+    "shortcut_palette_label": "Afficher/masquer la palette",
+    "collapsed_quota_ring_label": "Anneau de quota (replié)",
+    "collapsed_quota_ring_desc": "Afficher le quota d'abonnement restant autour de l'icône d'agent à gauche"
   },
   "demo": {
     "badge": "Aperçu navigateur",

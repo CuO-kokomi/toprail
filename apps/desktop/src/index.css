@@ -356,6 +356,22 @@ body,
   animation: toprail-ear-error-breathe 1.6s ease-in-out infinite;
 }
 
+/* Collapsed left-ear critical quota (<10%) gentle slow pulse */
+@keyframes toprail-quota-critical-breathe {
+  0%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 2px rgba(248, 113, 113, 0.35));
+  }
+  50% {
+    opacity: 0.62;
+    filter: drop-shadow(0 0 5px rgba(248, 113, 113, 0.85));
+  }
+}
+
+.toprail-quota-critical-pulse {
+  animation: toprail-quota-critical-breathe 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toprail-ear-dot,
   .toprail-ear-bar,
@@ -364,9 +380,11 @@ body,
   .toprail-ear-alert-pulse,
   .toprail-ear-question-bounce,
   .toprail-ear-check-pop,
-  .toprail-ear-error-halo {
+  .toprail-ear-error-halo,
+  .toprail-quota-critical-pulse {
     animation: none !important;
     transform: none !important;
+    filter: none !important;
   }
 }
 

@@ -106,7 +106,8 @@
     "peek_approval_detail": "{{tool}} · {{detail}}",
     "peek_queued": "+{{count}} 대기",
     "scroll_left": "위젯 왼쪽으로 스크롤",
-    "scroll_right": "위젯 오른쪽으로 스크롤"
+    "scroll_right": "위젯 오른쪽으로 스크롤",
+    "quota_ring_tooltip": "{{agent}} 할당량: {{remaining}}% 남음 ({{window}})"
   },
   "approval": {
     "title": "권한 승인 필요",
@@ -497,7 +498,9 @@
     "shortcuts_hint": "전역 단축키 (시스템 전체 적용)",
     "shortcut_translator_label": "번역기 열기",
     "shortcut_selection_label": "선택 텍스트 / 클립보드 번역",
-    "shortcut_palette_label": "스포트라이트 팔레트 전환"
+    "shortcut_palette_label": "스포트라이트 팔레트 전환",
+    "collapsed_quota_ring_label": "접힘 상태 할당량 링",
+    "collapsed_quota_ring_desc": "접힌 알약의 왼쪽 에이전트 아이콘 주위에 남은 구독 할당량 링을 표시"
   },
   "demo": {
     "badge": "브라우저 미리보기",

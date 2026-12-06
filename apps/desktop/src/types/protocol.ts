@@ -368,6 +368,7 @@ export interface AppSettings {
   overlay_mode: OverlayMode;
   peek_notifications: boolean;
   peek_on_status_change: boolean;
+  show_collapsed_quota_ring: boolean;
   desktop_notifications: boolean;
   sound_effects: boolean;
   launch_at_login: boolean;
