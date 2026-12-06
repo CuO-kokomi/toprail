@@ -307,6 +307,7 @@
     "recent_history": "최근 번역",
     "engine_label": "엔진",
     "engines": {
+      "free_instant": "무료 즉시 번역 (설정 불필요)",
       "open_ai_compatible": "OpenAI 호환",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "지우기",
     "placement_inline": "아일랜드 내부",
     "placement_overlay": "중앙 창",
-    "switch_to_cli": "로컬 CLI 사용"
+    "switch_to_cli": "로컬 CLI 사용",
+    "free_instant_note": "API 키 없이 바로 작동합니다 (Google + MyMemory 자동 폴백).",
+    "switch_to_free": "무료 즉시 사용",
+    "preset_label": "제공자 프리셋"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "시스템 기본값",
     "editor_label": "기본 에디터",
     "editor_auto": "시스템 기본값",
-    "reset_widgets": "기본 위젯으로 복원"
+    "reset_widgets": "기본 위젯으로 복원",
+    "shortcuts_hint": "전역 단축키 (시스템 전체 적용)",
+    "shortcut_translator_label": "번역기 열기",
+    "shortcut_selection_label": "선택 텍스트 / 클립보드 번역",
+    "shortcut_palette_label": "스포트라이트 팔레트 전환"
   },
   "demo": {
     "badge": "브라우저 미리보기",

@@ -35,6 +35,8 @@ export default function App() {
     applyHudEvent,
     applyCostUpdate,
     applyMonitorUpdate,
+    applyClipboardUpdate,
+    applyOpenOverlayTab,
     setHovered,
     setOverlayTab,
     applySettingsUpdate,
@@ -69,6 +71,12 @@ export default function App() {
         onOpenOverlay: (tab) => {
           setOverlayTab(tab);
         },
+        onOpenOverlayTab: (payload) => {
+          applyOpenOverlayTab(payload);
+        },
+        onClipboardUpdated: (clipboard) => {
+          applyClipboardUpdate(clipboard);
+        },
         onSettingsUpdated: (next) => {
           void applySettingsUpdate(next);
         },
@@ -96,10 +104,12 @@ export default function App() {
       unlisten?.();
     };
   }, [
+    applyClipboardUpdate,
     applyCostUpdate,
     applyFleetUpdate,
     applyHudEvent,
     applyMonitorUpdate,
+    applyOpenOverlayTab,
     applySettingsUpdate,
     hydrate,
     setHovered,

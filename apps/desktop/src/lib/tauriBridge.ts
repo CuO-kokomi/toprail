@@ -37,6 +37,7 @@ import type {
   InstallReport,
   ListeningPort,
   MonitorMetrics,
+  OpenOverlayTabPayload,
   OverlayTab,
   QuestionAnswer,
   QuickLaunchSlot,
@@ -121,6 +122,8 @@ export interface BridgeEventHandlers {
   onHoverChanged?: (inside: boolean) => void;
   onMonitorChanged?: (metrics: MonitorMetrics) => void;
   onOpenOverlay?: (tab: OverlayTab) => void;
+  onOpenOverlayTab?: (payload: OpenOverlayTabPayload) => void;
+  onClipboardUpdated?: (clipboard: ClipboardState) => void;
   onSettingsUpdated?: (settings: AppSettings) => void;
   onHudContextAction?: (action: string) => void;
 }
@@ -173,13 +176,21 @@ export const tauriBridge = {
     return invoke<void>('update_active_rect', { rect }).catch(() => undefined);
   },
 
-  toggleOverlayWindow(visible: boolean, tab?: OverlayTab): Promise<void> {
+  toggleOverlayWindow(
+    visible: boolean,
+    tab?: OverlayTab,
+    options?: { draftText?: string | null; autoRun?: boolean; focusInput?: boolean },
+  ): Promise<void> {
     if (!isTauriRuntime()) {
       return Promise.resolve();
     }
-    return invoke<void>('toggle_overlay_window', { visible, tab: tab ?? null }).catch(
-      () => undefined,
-    );
+    return invoke<void>('toggle_overlay_window', {
+      visible,
+      tab: tab ?? null,
+      draftText: options?.draftText ?? null,
+      autoRun: options?.autoRun ?? null,
+      focusInput: options?.focusInput ?? null,
+    }).catch(() => undefined);
   },
 
   showHudContextMenu(labels: ContextMenuLabels): Promise<void> {
@@ -478,7 +489,18 @@ export const tauriBridge = {
     });
   },
 
-  copyText(text: string): Promise<boolean> {
+  writeClipboardText(text: string): Promise<boolean> {
+    if (isTauriRuntime()) {
+      return invoke<boolean>('write_clipboard_text', { text }).catch(() => {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          return navigator.clipboard
+            .writeText(text)
+            .then(() => true)
+            .catch(() => false);
+        }
+        return false;
+      });
+    }
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       return navigator.clipboard
         .writeText(text)
@@ -488,7 +510,19 @@ export const tauriBridge = {
     return Promise.resolve(true);
   },
 
+  copyText(text: string): Promise<boolean> {
+    return this.writeClipboardText(text);
+  },
+
   readClipboardText(): Promise<string> {
+    if (isTauriRuntime()) {
+      return invoke<string>('read_clipboard_text').catch(() => {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+          return navigator.clipboard.readText().catch(() => '');
+        }
+        return '';
+      });
+    }
     if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
       return navigator.clipboard.readText().catch(() => '');
     }
@@ -631,6 +665,8 @@ export const tauriBridge = {
       register<boolean>('toprail://hover-changed', handlers.onHoverChanged),
       register<MonitorMetrics>('toprail://monitor-changed', handlers.onMonitorChanged),
       register<OverlayTab>('toprail://open-overlay', handlers.onOpenOverlay),
+      register<OpenOverlayTabPayload>('toprail://open-overlay-tab', handlers.onOpenOverlayTab),
+      register<ClipboardState>('toprail://clipboard-updated', handlers.onClipboardUpdated),
       register<AppSettings>('toprail://settings-updated', handlers.onSettingsUpdated),
       register<string>('toprail://hud-context-action', handlers.onHudContextAction),
     ]);

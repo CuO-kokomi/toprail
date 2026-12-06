@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, type MouseEvent } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Activity,
   History,
@@ -8,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { tauriBridge } from '@/lib/tauriBridge';
+import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { OverlayTab } from '@/types/protocol';
 import { CostDashboardView } from '@/views/CostDashboardView';
@@ -60,6 +61,18 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
 
   const isPreview = Boolean(onClosePreview);
 
+  const handleHeaderMouseDown = (ev: MouseEvent<HTMLElement>) => {
+    if (ev.button !== 0 || isPreview || !isTauriRuntime()) {
+      return;
+    }
+    const target = ev.target as HTMLElement | null;
+    if (target?.closest('button, a, input, textarea, select, [data-no-drag="true"]')) {
+      return;
+    }
+    ev.preventDefault();
+    void getCurrentWindow().startDragging().catch(() => undefined);
+  };
+
   return (
     <div
       className={`flex w-full h-full items-center justify-center ${isPreview ? 'p-3' : 'p-0'}`}
@@ -70,8 +83,12 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
         }`}
       >
         {/* Spotlight Header & Tab Switcher */}
-        <header className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-white/10 shrink-0">
-          <div className="flex items-center gap-2 shrink-0">
+        <header
+          data-tauri-drag-region
+          onMouseDown={handleHeaderMouseDown}
+          className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-white/10 shrink-0 cursor-grab active:cursor-grabbing select-none"
+        >
+          <div className="flex items-center gap-2 shrink-0 pointer-events-none">
             <span className="w-2.5 h-2.5 rounded-full bg-[var(--toprail-accent)]" />
             <span className="text-[13px] font-bold tracking-tight text-white">
               {t('overlay.title')}
@@ -85,8 +102,9 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
                 <button
                   key={id}
                   type="button"
+                  data-no-drag="true"
                   onClick={() => setOverlayTab(id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold transition-colors shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold transition-colors shrink-0 cursor-pointer ${
                     active
                       ? 'bg-[var(--toprail-accent)] text-slate-950'
                       : 'bg-white/[0.06] text-white/70 hover:bg-white/12 hover:text-white'
@@ -101,10 +119,11 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
 
           <button
             type="button"
+            data-no-drag="true"
             onClick={handleClose}
             aria-label={t('overlay.close')}
             title={t('overlay.shortcut_hint')}
-            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75 hover:text-white transition-colors shrink-0"
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75 hover:text-white transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>

@@ -8,17 +8,20 @@ use chrono::Utc;
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tokio::sync::mpsc;
 use toprail_adapters::{AntigravityAdapter, ClaudeCodeAdapter};
 use toprail_core::{
     AgentId, GlassTheme, NormalizedAgentEvent, OverlayMode, PlacementMode, RawHookEvent,
     SessionState,
 };
+use toprail_platform::clipboard_guard;
 use toprail_platform::windowing::{HudEnvelope, NativeWindowHandle};
 use toprail_server::pending::PendingBroker;
 use toprail_server::{start_server_with_statusline, ServerConfig, StatuslineEvent};
+use toprail_widgets::{ClipboardIngestOutcome, ClipboardMetadata};
 
-use crate::state::{save_settings_to_disk, AppState, OverlayTab};
+use crate::state::{save_settings_to_disk, AppState, OpenOverlayTabPayload, OverlayTab};
 
 /// Event names mirrored 1:1 in `apps/desktop/src/lib/tauriBridge.ts`.
 pub const EVENT_FLEET_UPDATED: &str = "toprail://fleet-updated";
@@ -27,6 +30,8 @@ pub const EVENT_COST_UPDATED: &str = "toprail://cost-updated";
 pub const EVENT_HOVER_CHANGED: &str = "toprail://hover-changed";
 pub const EVENT_MONITOR_CHANGED: &str = "toprail://monitor-changed";
 pub const EVENT_OPEN_OVERLAY: &str = "toprail://open-overlay";
+pub const EVENT_OPEN_OVERLAY_TAB: &str = "toprail://open-overlay-tab";
+pub const EVENT_CLIPBOARD_UPDATED: &str = "toprail://clipboard-updated";
 pub const EVENT_SETTINGS_UPDATED: &str = "toprail://settings-updated";
 pub const EVENT_HUD_CONTEXT_ACTION: &str = "toprail://hud-context-action";
 
@@ -169,18 +174,231 @@ pub fn open_or_toggle_overlay(
     visible: bool,
     tab: Option<OverlayTab>,
 ) -> Result<(), String> {
-    if let Some(tab) = tab {
-        let _ = app.emit(EVENT_OPEN_OVERLAY, tab);
+    let payload = tab.map(|t| OpenOverlayTabPayload {
+        tab: t,
+        draft_text: None,
+        auto_run: false,
+        focus_input: t == OverlayTab::Translator,
+    });
+    open_or_toggle_overlay_with_payload(app, visible, payload)
+}
+
+/// Shows or hides the secondary `overlay` window with optional tab + translator draft payload.
+/// Centers the overlay only on its very first open so user-dragged positions are preserved.
+pub fn open_or_toggle_overlay_with_payload(
+    app: &AppHandle,
+    visible: bool,
+    payload: Option<OpenOverlayTabPayload>,
+) -> Result<(), String> {
+    if let Some(ref p) = payload {
+        if let Some(state) = app.try_state::<Arc<AppState>>() {
+            if let Ok(mut guard) = state.last_overlay_tab.lock() {
+                *guard = p.tab;
+            }
+        }
+        let _ = app.emit(EVENT_OPEN_OVERLAY, p.tab);
+        let _ = app.emit(EVENT_OPEN_OVERLAY_TAB, p);
     }
+
     if let Some(win) = app.get_webview_window("overlay") {
         if visible {
+            let should_center = app
+                .try_state::<Arc<AppState>>()
+                .map(|st| {
+                    st.overlay_positioned
+                        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                        .is_ok()
+                })
+                .unwrap_or(false);
+            if should_center {
+                let _ = win.center();
+            }
             win.show().map_err(|e| e.to_string())?;
-            win.set_focus().map_err(|e| e.to_string())?;
+            let _ = win.unminimize();
+            let _ = win.set_focus();
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                if let Some(handle) = extract_native_handle(&win) {
+                    let wm = Arc::clone(&state.window_manager);
+                    let win_clone = win.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        if let Err(err) = wm.activate_and_focus_window(handle) {
+                            tracing::debug!(error = %err, "activate_and_focus_window failed");
+                        }
+                        let _ = win_clone.set_focus();
+                    });
+                }
+            }
         } else {
             win.hide().map_err(|e| e.to_string())?;
         }
     }
     Ok(())
+}
+
+/// Registers (or unregisters) system-wide global keyboard shortcuts from `AppSettings`.
+/// Any OS registration conflict is logged cleanly as a warning without panicking.
+pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
+    let gs = app.global_shortcut();
+    if let Err(err) = gs.unregister_all() {
+        tracing::warn!(error = %err, "failed to clear existing global shortcuts");
+    }
+
+    let (enabled, translator_sc, selection_sc, palette_sc) = state
+        .settings
+        .lock()
+        .map(|s| {
+            (
+                s.global_shortcuts_enabled,
+                s.translator_shortcut.trim().to_string(),
+                s.selection_translate_shortcut.trim().to_string(),
+                s.palette_shortcut.trim().to_string(),
+            )
+        })
+        .unwrap_or((false, String::new(), String::new(), String::new()));
+
+    if !enabled {
+        tracing::info!("global keyboard shortcuts disabled in settings");
+        return;
+    }
+
+    let mut registered = Vec::<String>::new();
+
+    if !translator_sc.is_empty() {
+        match gs.on_shortcut(translator_sc.as_str(), |app_handle, _shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let already_on_translator = app_handle.get_webview_window("overlay").is_some_and(|w| {
+                w.is_visible().unwrap_or(false)
+                    && w.is_focused().unwrap_or(false)
+                    && app_handle
+                        .try_state::<Arc<AppState>>()
+                        .and_then(|st| st.last_overlay_tab.lock().ok().map(|t| *t))
+                        == Some(OverlayTab::Translator)
+            });
+            if already_on_translator {
+                let _ = open_or_toggle_overlay(app_handle, false, None);
+            } else {
+                let _ = open_or_toggle_overlay_with_payload(
+                    app_handle,
+                    true,
+                    Some(OpenOverlayTabPayload {
+                        tab: OverlayTab::Translator,
+                        draft_text: None,
+                        auto_run: false,
+                        focus_input: true,
+                    }),
+                );
+            }
+        }) {
+            Ok(()) => {
+                tracing::info!(shortcut = %translator_sc, "registered translator global shortcut");
+                registered.push(translator_sc.to_ascii_lowercase());
+            }
+            Err(err) => {
+                tracing::warn!(shortcut = %translator_sc, error = %err, "could not register translator global shortcut");
+            }
+        }
+    }
+
+    if !selection_sc.is_empty() && !registered.contains(&selection_sc.to_ascii_lowercase()) {
+        match gs.on_shortcut(selection_sc.as_str(), |app_handle, _shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            // Read AXSelectedText while the user's source app is still frontmost (zero nag if untrusted),
+            // falling back cleanly to the native OS clipboard.
+            let draft_text = clipboard_guard::read_selection_or_clipboard_text();
+            let has_text = draft_text.as_deref().is_some_and(|s| !s.trim().is_empty());
+            let _ = open_or_toggle_overlay_with_payload(
+                app_handle,
+                true,
+                Some(OpenOverlayTabPayload {
+                    tab: OverlayTab::Translator,
+                    draft_text,
+                    auto_run: has_text,
+                    focus_input: !has_text,
+                }),
+            );
+        }) {
+            Ok(()) => {
+                tracing::info!(shortcut = %selection_sc, "registered selection-translate global shortcut");
+                registered.push(selection_sc.to_ascii_lowercase());
+            }
+            Err(err) => {
+                tracing::warn!(shortcut = %selection_sc, error = %err, "could not register selection-translate global shortcut");
+            }
+        }
+    }
+
+    if !palette_sc.is_empty() && !registered.contains(&palette_sc.to_ascii_lowercase()) {
+        match gs.on_shortcut(palette_sc.as_str(), |app_handle, _shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let is_visible = app_handle
+                .get_webview_window("overlay")
+                .is_some_and(|w| w.is_visible().unwrap_or(false));
+            if is_visible {
+                let _ = open_or_toggle_overlay(app_handle, false, None);
+            } else {
+                let _ = open_or_toggle_overlay(app_handle, true, None);
+            }
+        }) {
+            Ok(()) => {
+                tracing::info!(shortcut = %palette_sc, "registered palette global shortcut");
+            }
+            Err(err) => {
+                tracing::warn!(shortcut = %palette_sc, error = %err, "could not register palette global shortcut");
+            }
+        }
+    }
+}
+
+/// Captures a single clipboard snapshot through OS concealment + password-manager + SecretScrubber
+/// guards and emits `toprail://clipboard-updated` whenever state changes.
+pub fn snapshot_clipboard_once(app: &AppHandle, state: &AppState) -> bool {
+    let active = state
+        .clipboard
+        .lock()
+        .map(|c| c.state().enabled && !c.state().paused)
+        .unwrap_or(false);
+    if !active {
+        return false;
+    }
+
+    let mut inspection = clipboard_guard::inspect_current_clipboard();
+    if inspection.source_app.is_none() {
+        inspection.source_app = clipboard_guard::frontmost_app_name();
+    }
+    let meta = ClipboardMetadata {
+        is_concealed: inspection.is_concealed,
+        is_transient: inspection.is_transient,
+        source_app: inspection.source_app.clone(),
+    };
+
+    // Never read OS clipboard bytes when concealment markers or excluded password managers match.
+    let text = if clipboard_guard::should_skip_clipboard(&inspection, &[]) {
+        None
+    } else {
+        clipboard_guard::read_clipboard_text().ok().flatten()
+    };
+
+    let updated_state = state.clipboard.lock().ok().and_then(|mut clip| {
+        let outcome = clip.observe_with_metadata(text, &meta);
+        match outcome {
+            ClipboardIngestOutcome::Stored
+            | ClipboardIngestOutcome::PromotedDuplicate
+            | ClipboardIngestOutcome::SkippedSecret { .. } => Some(clip.state().clone()),
+            _ => None,
+        }
+    });
+
+    if let Some(snapshot) = updated_state {
+        let _ = app.emit(EVENT_CLIPBOARD_UPDATED, &snapshot);
+        return true;
+    }
+    false
 }
 
 /// Attaches `ToprailWindowManager` to the native `hud` & `overlay` window handles and relays OS hover events.
@@ -512,6 +730,49 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
         loop {
             interval.tick().await;
             trigger_agy_cli_usage_if_needed(&app_agy, &state_agy, false);
+        }
+    });
+
+    // 4c. Opt-in privacy-guarded clipboard history watcher (600ms, zero-cost when disabled/paused or unchanged).
+    let app_clip = app.clone();
+    let state_clip = Arc::clone(&state);
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_millis(600));
+        let mut last_change_count: Option<i64> = None;
+        let mut was_active = false;
+        loop {
+            interval.tick().await;
+            let active = state_clip
+                .clipboard
+                .lock()
+                .map(|c| c.state().enabled && !c.state().paused)
+                .unwrap_or(false);
+            if !active {
+                was_active = false;
+                last_change_count = None;
+                continue;
+            }
+
+            let count = clipboard_guard::clipboard_change_count();
+            let should_observe = if !was_active {
+                was_active = true;
+                last_change_count = count;
+                true
+            } else if count.is_none() || count != last_change_count {
+                last_change_count = count;
+                true
+            } else {
+                false
+            };
+
+            if should_observe {
+                let app_for_snap = app_clip.clone();
+                let state_for_snap = Arc::clone(&state_clip);
+                let _ = tokio::task::spawn_blocking(move || {
+                    snapshot_clipboard_once(&app_for_snap, &state_for_snap);
+                })
+                .await;
+            }
         }
     });
 

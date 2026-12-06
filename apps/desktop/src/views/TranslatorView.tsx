@@ -24,13 +24,14 @@ interface ViewProps {
 }
 
 const ENGINES: readonly TranslationEngineKind[] = [
-  'local_agent_cli',
-  'ollama_local',
+  'free_instant',
   'open_ai_compatible',
   'anthropic_api',
   'gemini_api',
+  'ollama_local',
   'deep_l',
   'libre_translate',
+  'local_agent_cli',
 ];
 
 const LANG_OPTIONS = [
@@ -46,16 +47,31 @@ const LANG_OPTIONS = [
   'ru',
 ] as const;
 
-const LOCAL_CLI_PRESETS = ['claude', 'codex', 'gemini', 'opencode'] as const;
+const LOCAL_CLI_PRESETS = ['local_claude', 'local_codex', 'local_gemini'] as const;
+
+const OPENAI_COMPAT_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  baseUrl: string;
+  model: string;
+  needsKey: boolean;
+}> = [
+  { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', needsKey: true },
+  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', needsKey: true },
+  { id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini', needsKey: true },
+  { id: 'lm_studio', label: 'LM Studio', baseUrl: 'http://localhost:1234/v1', model: 'local-model', needsKey: false },
+];
 
 interface StoredTranslatorPrefs {
   engine: TranslationEngineKind;
+  openAiPreset: string;
   cliPreset: string;
   baseUrls: Partial<Record<TranslationEngineKind, string>>;
   models: Partial<Record<TranslationEngineKind, string>>;
 }
 
-const PREFS_STORAGE_KEY = 'toprail_translator_prefs_v1';
+const PREFS_STORAGE_KEY_V1 = 'toprail_translator_prefs_v1';
+const PREFS_STORAGE_KEY = 'toprail_translator_prefs_v2';
 
 function loadPrefs(): StoredTranslatorPrefs {
   try {
@@ -64,18 +80,37 @@ function loadPrefs(): StoredTranslatorPrefs {
       const parsed = JSON.parse(raw) as Partial<StoredTranslatorPrefs>;
       return {
         engine:
-          parsed.engine && ENGINES.includes(parsed.engine) ? parsed.engine : 'local_agent_cli',
-        cliPreset: parsed.cliPreset || 'claude',
+          parsed.engine && ENGINES.includes(parsed.engine) ? parsed.engine : 'free_instant',
+        openAiPreset: parsed.openAiPreset || 'openai',
+        cliPreset: parsed.cliPreset || 'local_claude',
         baseUrls: parsed.baseUrls ?? {},
         models: parsed.models ?? {},
       };
+    }
+    // Migrate custom baseUrls/models from v1 while upgrading default engine to zero-config free_instant.
+    const legacyRaw = localStorage.getItem(PREFS_STORAGE_KEY_V1);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw) as Partial<StoredTranslatorPrefs>;
+      const migrated: StoredTranslatorPrefs = {
+        engine: 'free_instant',
+        openAiPreset: 'openai',
+        cliPreset:
+          legacy.cliPreset && legacy.cliPreset.startsWith('local_')
+            ? legacy.cliPreset
+            : 'local_claude',
+        baseUrls: legacy.baseUrls ?? {},
+        models: legacy.models ?? {},
+      };
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(migrated));
+      return migrated;
     }
   } catch {
     // ignore storage errors in restricted contexts
   }
   return {
-    engine: 'local_agent_cli',
-    cliPreset: 'claude',
+    engine: 'free_instant',
+    openAiPreset: 'openai',
+    cliPreset: 'local_claude',
     baseUrls: {},
     models: {},
   };
@@ -89,10 +124,16 @@ function savePrefs(prefs: StoredTranslatorPrefs) {
   }
 }
 
-function presetIdForEngine(engine: TranslationEngineKind, cliPreset: string): string {
+function presetIdForEngine(
+  engine: TranslationEngineKind,
+  cliPreset: string,
+  openAiPreset = 'openai',
+): string {
   switch (engine) {
+    case 'free_instant':
+      return 'instant_free';
     case 'open_ai_compatible':
-      return 'openai';
+      return openAiPreset || 'openai';
     case 'anthropic_api':
       return 'anthropic';
     case 'gemini_api':
@@ -104,46 +145,54 @@ function presetIdForEngine(engine: TranslationEngineKind, cliPreset: string): st
     case 'libre_translate':
       return 'libretranslate';
     case 'local_agent_cli':
-      return cliPreset || 'claude';
+      return cliPreset || 'local_claude';
   }
 }
 
-function engineNeedsApiKey(engine: TranslationEngineKind): boolean {
+function engineNeedsApiKey(engine: TranslationEngineKind, openAiPreset = 'openai'): boolean {
+  if (engine === 'open_ai_compatible') {
+    const found = OPENAI_COMPAT_PRESETS.find((p) => p.id === openAiPreset);
+    return found ? found.needsKey : true;
+  }
   return (
-    engine === 'open_ai_compatible' ||
     engine === 'anthropic_api' ||
     engine === 'gemini_api' ||
     engine === 'deep_l'
   );
 }
 
-function defaultBaseUrlHint(engine: TranslationEngineKind): string {
+function defaultBaseUrlHint(engine: TranslationEngineKind, openAiPreset = 'openai'): string {
   switch (engine) {
+    case 'free_instant':
+      return '';
     case 'ollama_local':
-      return 'http://127.0.0.1:11434';
+      return 'http://localhost:11434/v1';
     case 'open_ai_compatible':
-      return 'https://api.openai.com/v1';
+      return (
+        OPENAI_COMPAT_PRESETS.find((p) => p.id === openAiPreset)?.baseUrl ??
+        'https://api.openai.com/v1'
+      );
     case 'anthropic_api':
       return 'https://api.anthropic.com';
     case 'gemini_api':
       return 'https://generativelanguage.googleapis.com';
     case 'deep_l':
-      return 'https://api-free.deepl.com';
+      return 'https://api-free.deepl.com/v2';
     case 'libre_translate':
-      return 'http://127.0.0.1:5000';
+      return 'http://localhost:5000';
     case 'local_agent_cli':
       return '';
   }
 }
 
-function defaultModelHint(engine: TranslationEngineKind): string {
+function defaultModelHint(engine: TranslationEngineKind, openAiPreset = 'openai'): string {
   switch (engine) {
     case 'ollama_local':
       return 'qwen2.5:7b';
     case 'open_ai_compatible':
-      return 'gpt-4o-mini';
+      return OPENAI_COMPAT_PRESETS.find((p) => p.id === openAiPreset)?.model ?? 'gpt-4o-mini';
     case 'anthropic_api':
-      return 'claude-haiku-4-5';
+      return 'claude-3-5-haiku-latest';
     case 'gemini_api':
       return 'gemini-2.5-flash';
     default:
@@ -153,7 +202,7 @@ function defaultModelHint(engine: TranslationEngineKind): string {
 
 function looksChinese(text: string): boolean {
   const cjk = text.match(/[\u4e00-\u9fff]/g)?.length ?? 0;
-  return cjk >= 2 && cjk / Math.max(1, text.replace(/\s+/g, '').length) > 0.2;
+  return cjk >= 1 && cjk / Math.max(1, text.replace(/\s+/g, '').length) >= 0.2;
 }
 
 function looksJapanese(text: string): boolean {
@@ -172,6 +221,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     translating,
     translationError,
     translatorDraft,
+    translatorFocusSeq,
     translate,
     setTranslatorDraft,
     clearTranslationError,
@@ -205,20 +255,21 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
   const [keySavedFlash, setKeySavedFlash] = useState(false);
 
   const engine = prefs.engine;
-  const presetId = presetIdForEngine(engine, prefs.cliPreset);
+  const presetId = presetIdForEngine(engine, prefs.cliPreset, prefs.openAiPreset);
+  const needsKey = engineNeedsApiKey(engine, prefs.openAiPreset);
 
-  // Auto-focus source textarea cleanly when opened (unless config drawer is open).
+  // Auto-focus source textarea cleanly when opened or re-triggered via global shortcut (Alt+A).
   useEffect(() => {
     if (configOpen) return;
     const id = requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
     return () => cancelAnimationFrame(id);
-  }, [configOpen]);
+  }, [configOpen, translatorFocusSeq]);
 
-  // Query OS keyring presence whenever active engine changes.
+  // Query OS keyring presence whenever active engine or preset changes.
   useEffect(() => {
-    if (!engineNeedsApiKey(engine)) {
+    if (!needsKey) {
       setHasKey(true);
       return;
     }
@@ -229,7 +280,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [engine, presetId]);
+  }, [needsKey, presetId]);
 
   const updatePrefs = useCallback((updater: (prev: StoredTranslatorPrefs) => StoredTranslatorPrefs) => {
     setPrefs((prev) => {
@@ -271,7 +322,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       const text = (overrideText ?? sourceText).trim();
       if (!text) return;
       const activeEngine = overrideEngine ?? engine;
-      const activePreset = presetIdForEngine(activeEngine, prefs.cliPreset);
+      const activePreset = presetIdForEngine(activeEngine, prefs.cliPreset, prefs.openAiPreset);
       const effTarget = resolveEffectiveTarget(text);
       if (effTarget !== targetLang) {
         setTargetLang(effTarget);
@@ -288,9 +339,23 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       if (res) {
         setOutputText(res.translated_text);
         setDetectedLang(res.detected_source_lang);
+        if (res.target_lang && res.target_lang !== targetLang) {
+          setTargetLang(res.target_lang);
+        }
       }
     },
-    [engine, prefs.baseUrls, prefs.cliPreset, prefs.models, resolveEffectiveTarget, sourceLang, sourceText, targetLang, translate],
+    [
+      engine,
+      prefs.baseUrls,
+      prefs.cliPreset,
+      prefs.models,
+      prefs.openAiPreset,
+      resolveEffectiveTarget,
+      sourceLang,
+      sourceText,
+      targetLang,
+      translate,
+    ],
   );
 
   // Consume any draft injected by TranslatorWidget's "Paste & Translate" button.
@@ -426,7 +491,9 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             value={engine}
             onChange={(e) => {
               const next = e.target.value as TranslationEngineKind;
+              const nextPreset = presetIdForEngine(next, prefs.cliPreset, prefs.openAiPreset);
               updatePrefs((prev) => ({ ...prev, engine: next }));
+              void updateSettings({ translator_preset: nextPreset });
               clearTranslationError();
             }}
             aria-label={t('translator.engine_label')}
@@ -477,7 +544,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             }`}
           >
             <Settings2 className="w-3.5 h-3.5" />
-            {engineNeedsApiKey(engine) && !hasKey && (
+            {needsKey && !hasKey && (
               <span className="absolute top-0.5 end-0.5 w-1.5 h-1.5 rounded-full bg-amber-400" />
             )}
           </button>
@@ -495,34 +562,64 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         </div>
       </div>
 
-      {/* Collapsible inline Engine / BYOK Keyring / Ollama / Local CLI config panel */}
+      {/* Collapsible inline Engine / Free Instant / BYOK Keyring / Ollama / Local CLI config panel */}
       {configOpen && (
         <div
           data-translator-config="true"
           className="rounded-xl bg-white/[0.06] border border-white/12 p-2.5 flex flex-wrap items-end gap-2 shrink-0 text-[11px]"
         >
-          {engine === 'local_agent_cli' ? (
+          {engine === 'free_instant' ? (
+            <div className="flex items-center gap-2 text-[11px] text-emerald-200/90 py-0.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+              <span>{t('translator.free_instant_note')}</span>
+            </div>
+          ) : engine === 'local_agent_cli' ? (
             <label className="flex flex-col gap-1 min-w-[140px]">
               <span className="text-[10px] font-semibold text-white/55">
                 {t('translator.cli_tool_label')}
               </span>
               <select
                 value={prefs.cliPreset}
-                onChange={(e) =>
-                  updatePrefs((prev) => ({ ...prev, cliPreset: e.target.value }))
-                }
+                onChange={(e) => {
+                  const cliPreset = e.target.value;
+                  updatePrefs((prev) => ({ ...prev, cliPreset }));
+                  void updateSettings({ translator_preset: cliPreset });
+                }}
                 className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white outline-none"
               >
                 {LOCAL_CLI_PRESETS.map((cli) => (
                   <option key={cli} value={cli} className="bg-slate-900">
-                    {cli}
+                    {cli.replace(/^local_/, '')}
                   </option>
                 ))}
               </select>
             </label>
           ) : (
             <>
-              {engineNeedsApiKey(engine) && (
+              {engine === 'open_ai_compatible' && (
+                <label className="flex flex-col gap-1 min-w-[125px]">
+                  <span className="text-[10px] font-semibold text-white/55">
+                    {t('translator.preset_label')}
+                  </span>
+                  <select
+                    value={prefs.openAiPreset}
+                    onChange={(e) => {
+                      const nextPreset = e.target.value;
+                      updatePrefs((prev) => ({ ...prev, openAiPreset: nextPreset }));
+                      void updateSettings({ translator_preset: nextPreset });
+                    }}
+                    className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white outline-none"
+                  >
+                    {OPENAI_COMPAT_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id} className="bg-slate-900">
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {needsKey && (
                 <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-white/60">
@@ -576,12 +673,12 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                       baseUrls: { ...prev.baseUrls, [engine]: e.target.value },
                     }))
                   }
-                  placeholder={defaultBaseUrlHint(engine)}
+                  placeholder={defaultBaseUrlHint(engine, prefs.openAiPreset)}
                   className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
                 />
               </label>
 
-              {defaultModelHint(engine) && (
+              {defaultModelHint(engine, prefs.openAiPreset) && (
                 <label className="flex flex-col gap-1 min-w-[130px]">
                   <span className="text-[10px] font-semibold text-white/55">
                     {t('translator.model_label')}
@@ -595,7 +692,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                         models: { ...prev.models, [engine]: e.target.value },
                       }))
                     }
-                    placeholder={defaultModelHint(engine)}
+                    placeholder={defaultModelHint(engine, prefs.openAiPreset)}
                     className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
                   />
                 </label>
@@ -697,11 +794,26 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                   >
                     {t('translator.engine_settings')}
                   </button>
+                  {engine !== 'free_instant' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updatePrefs((prev) => ({ ...prev, engine: 'free_instant' }));
+                        void updateSettings({ translator_preset: 'instant_free' });
+                        clearTranslationError();
+                        void runTranslate(sourceText, 'free_instant');
+                      }}
+                      className="px-2 py-0.5 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 text-emerald-100 text-[10px] font-semibold"
+                    >
+                      {t('translator.switch_to_free')}
+                    </button>
+                  )}
                   {engine !== 'local_agent_cli' && (
                     <button
                       type="button"
                       onClick={() => {
                         updatePrefs((prev) => ({ ...prev, engine: 'local_agent_cli' }));
+                        void updateSettings({ translator_preset: prefs.cliPreset });
                         clearTranslationError();
                         void runTranslate(sourceText, 'local_agent_cli');
                       }}

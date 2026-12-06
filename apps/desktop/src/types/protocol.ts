@@ -373,6 +373,11 @@ export interface AppSettings {
   launch_at_login: boolean;
   clipboard_opt_in: boolean;
   global_shortcuts_opt_in: boolean;
+  global_shortcuts_enabled: boolean;
+  translator_shortcut: string;
+  selection_translate_shortcut: string;
+  palette_shortcut: string;
+  translator_preset: string;
   preferred_terminal: string | null;
   preferred_editor: string | null;
   hud_monitor_id: string | null;
@@ -523,6 +528,7 @@ export interface ClipboardState {
 }
 
 export type TranslationEngineKind =
+  | 'free_instant'
   | 'open_ai_compatible'
   | 'anthropic_api'
   | 'gemini_api'
@@ -625,6 +631,13 @@ export interface MonitorMetrics {
 }
 
 export type OverlayTab = 'sessions' | 'cost' | 'translator' | 'doctor' | 'settings';
+
+export interface OpenOverlayTabPayload {
+  tab: OverlayTab;
+  draftText?: string | null;
+  autoRun?: boolean;
+  focusInput?: boolean;
+}
 
 export interface ContextMenuLocaleOption {
   code: string;

@@ -497,6 +497,75 @@ pub fn inspect_clipboard_concealment() -> ClipboardInspection {
     }
 }
 
+pub fn clipboard_change_count() -> Option<i64> {
+    None
+}
+
+pub fn read_clipboard_text() -> Result<Option<String>, PlatformError> {
+    let candidates: &[(&str, &[&str])] = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        &[
+            ("wl-paste", &["--no-newline"]),
+            ("xclip", &["-o", "-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--output"]),
+        ]
+    } else {
+        &[
+            ("xclip", &["-o", "-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--output"]),
+            ("wl-paste", &["--no-newline"]),
+        ]
+    };
+
+    for (bin, args) in candidates {
+        if let Ok(out) = std::process::Command::new(bin).args(*args).output() {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout).into_owned();
+                return Ok(if text.is_empty() { None } else { Some(text) });
+            }
+        }
+    }
+    Ok(None)
+}
+
+pub fn write_clipboard_text(text: &str) -> Result<(), PlatformError> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let candidates: &[(&str, &[&str])] = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        &[
+            ("wl-copy", &[]),
+            ("xclip", &["-i", "-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--input"]),
+        ]
+    } else {
+        &[
+            ("xclip", &["-i", "-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--input"]),
+            ("wl-copy", &[]),
+        ]
+    };
+
+    for (bin, args) in candidates {
+        if let Ok(mut child) = std::process::Command::new(bin)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(text.as_bytes());
+            }
+            if child.wait().map(|s| s.success()).unwrap_or(false) {
+                return Ok(());
+            }
+        }
+    }
+    Err(PlatformError::Failed {
+        detail: "linux_clipboard_helper_unavailable".into(),
+    })
+}
+
 pub fn frontmost_app_name() -> Option<String> {
     let (conn, screen_num) = x11rb::connect(None).ok()?;
     let root = conn.setup().roots.get(screen_num)?.root;

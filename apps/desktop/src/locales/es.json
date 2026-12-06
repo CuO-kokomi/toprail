@@ -307,6 +307,7 @@
     "recent_history": "Traducciones recientes",
     "engine_label": "Motor",
     "engines": {
+      "free_instant": "Gratis Instantáneo (Sin config)",
       "open_ai_compatible": "Compatible OpenAI",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "Limpiar",
     "placement_inline": "En la isla",
     "placement_overlay": "Ventana centrada",
-    "switch_to_cli": "Usar CLI local"
+    "switch_to_cli": "Usar CLI local",
+    "free_instant_note": "Funciona de inmediato sin clave API (Google + respaldo MyMemory).",
+    "switch_to_free": "Usar Gratis Instantáneo",
+    "preset_label": "Preajuste de proveedor"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "Predeterminada del sistema",
     "editor_label": "Editor preferido",
     "editor_auto": "Predeterminado del sistema",
-    "reset_widgets": "Restaurar widgets por defecto"
+    "reset_widgets": "Restaurar widgets por defecto",
+    "shortcuts_hint": "Atajos globales (activos en todo el sistema)",
+    "shortcut_translator_label": "Abrir traductor",
+    "shortcut_selection_label": "Traducir selección / portapapeles",
+    "shortcut_palette_label": "Alternar paleta Spotlight"
   },
   "demo": {
     "badge": "Vista previa web",

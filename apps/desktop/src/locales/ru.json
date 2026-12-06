@@ -307,6 +307,7 @@
     "recent_history": "Недавние переводы",
     "engine_label": "Движок",
     "engines": {
+      "free_instant": "Бесплатный мгновенный (без настройки)",
       "open_ai_compatible": "OpenAI-совместимый",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "Очистить",
     "placement_inline": "В островке",
     "placement_overlay": "Окно по центру",
-    "switch_to_cli": "Локальный CLI"
+    "switch_to_cli": "Локальный CLI",
+    "free_instant_note": "Работает сразу без API-ключа (Google + резервный MyMemory).",
+    "switch_to_free": "Использовать бесплатный",
+    "preset_label": "Пресет провайдера"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "Системный по умолчанию",
     "editor_label": "Предпочитаемый редактор",
     "editor_auto": "Системный по умолчанию",
-    "reset_widgets": "Сбросить виджеты"
+    "reset_widgets": "Сбросить виджеты",
+    "shortcuts_hint": "Глобальные горячие клавиши (по всей системе)",
+    "shortcut_translator_label": "Открыть переводчик",
+    "shortcut_selection_label": "Перевести выделение / буфер",
+    "shortcut_palette_label": "Показать/скрыть палитру"
   },
   "demo": {
     "badge": "Превью в браузере",

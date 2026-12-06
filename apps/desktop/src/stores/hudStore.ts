@@ -25,6 +25,7 @@ import type {
   InstallReport,
   ListeningPort,
   MonitorMetrics,
+  OpenOverlayTabPayload,
   OverlayTab,
   QuestionAnswer,
   QuickLaunchSlot,
@@ -98,6 +99,7 @@ interface HudStoreState {
   translating: boolean;
   translationError: string | null;
   translatorDraft: { text: string; autoRun: boolean } | null;
+  translatorFocusSeq: number;
   quickLaunchSlots: QuickLaunchSlot[];
   doctorReport: DoctorReport | null;
   installPreview: InstallReport | null;
@@ -110,7 +112,11 @@ interface HudStoreState {
   setHovered: (hovered: boolean) => void;
   setInlineMode: (mode: InlineIslandMode) => void;
   setOverlayTab: (tab: OverlayTab) => void;
-  openFeatureView: (tab: OverlayTab, forceInline?: boolean) => Promise<void>;
+  openFeatureView: (
+    tab: OverlayTab,
+    forceInline?: boolean,
+    options?: { draftText?: string | null; autoRun?: boolean; focusInput?: boolean },
+  ) => Promise<void>;
   closeInlineMode: () => void;
   reportActiveRect: (rect: ActiveRect) => void;
   triggerCompletionFlash: () => void;
@@ -149,6 +155,7 @@ interface HudStoreState {
   toggleClipboardPin: (id: string) => Promise<void>;
   translate: (req: TranslationRequest) => Promise<TranslationResult | null>;
   setTranslatorDraft: (draft: { text: string; autoRun: boolean } | null) => void;
+  requestTranslatorFocus: () => void;
   clearTranslationError: () => void;
   saveQuickLaunchSlots: (slots: QuickLaunchSlot[]) => Promise<void>;
   launchQuickSlot: (slot: QuickLaunchSlot) => Promise<void>;
@@ -165,6 +172,8 @@ interface HudStoreState {
   applyHudEvent: (event: HudEvent) => void;
   applyCostUpdate: (costSummary: CostSummary) => void;
   applyMonitorUpdate: (metrics: MonitorMetrics) => void;
+  applyClipboardUpdate: (clipboard: ClipboardState) => void;
+  applyOpenOverlayTab: (payload: OpenOverlayTabPayload) => void;
 
   // Browser preview simulators (no-op in Tauri unless called)
   simulateApproval: () => void;
@@ -213,6 +222,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   translating: false,
   translationError: null,
   translatorDraft: null,
+  translatorFocusSeq: 0,
   quickLaunchSlots: [],
   doctorReport: null,
   installPreview: null,
@@ -359,15 +369,25 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   setInlineMode: (inlineMode) => set({ inlineMode, expanded: true }),
   setOverlayTab: (overlayTab) => set({ overlayTab }),
 
-  openFeatureView: async (tab, forceInline = false) => {
+  openFeatureView: async (tab, forceInline = false, options) => {
     const { settings } = get();
     set({ overlayTab: tab });
     if (!forceInline && settings.overlay_mode === 'centered_overlay' && tauriBridge.isTauri()) {
-      await tauriBridge.toggleOverlayWindow(true, tab);
+      await tauriBridge.toggleOverlayWindow(true, tab, options);
       if (!get().locked) {
         set({ expanded: false, inlineMode: 'widgets' });
       }
       return;
+    }
+    if (options?.draftText !== undefined) {
+      set({
+        translatorDraft: options.draftText
+          ? { text: options.draftText, autoRun: Boolean(options.autoRun) }
+          : null,
+      });
+    }
+    if (options?.focusInput) {
+      set((state) => ({ translatorFocusSeq: state.translatorFocusSeq + 1 }));
     }
     set({ expanded: true, inlineMode: tab });
   },
@@ -615,6 +635,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   },
 
   setTranslatorDraft: (translatorDraft) => set({ translatorDraft }),
+  requestTranslatorFocus: () =>
+    set((state) => ({ translatorFocusSeq: state.translatorFocusSeq + 1 })),
   clearTranslationError: () => set({ translationError: null }),
 
   saveQuickLaunchSlots: async (slots) => {
@@ -693,6 +715,20 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   applyCostUpdate: (costSummary) => set({ costSummary }),
 
   applyMonitorUpdate: (monitorMetrics) => set({ monitorMetrics }),
+
+  applyClipboardUpdate: (clipboard) => set({ clipboard }),
+
+  applyOpenOverlayTab: (payload) =>
+    set((state) => ({
+      overlayTab: payload.tab,
+      translatorDraft:
+        payload.draftText !== undefined && payload.draftText !== null && payload.draftText.trim()
+          ? { text: payload.draftText, autoRun: Boolean(payload.autoRun) }
+          : state.translatorDraft,
+      translatorFocusSeq: payload.focusInput
+        ? state.translatorFocusSeq + 1
+        : state.translatorFocusSeq,
+    })),
 
   simulateApproval: () => {
     const approval = createDemoApproval();

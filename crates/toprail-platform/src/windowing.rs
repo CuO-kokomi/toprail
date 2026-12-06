@@ -239,6 +239,10 @@ pub trait PlatformWindowOps: Send + Sync {
         Ok(())
     }
 
+    fn activate_and_focus_window(&self, _handle: NativeWindowHandle) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
     fn start_hover_tracking(&self, on_hover: HoverCallback) -> Result<(), PlatformError>;
 
     fn stop_hover_tracking(&self);
@@ -327,6 +331,13 @@ impl ToprailWindowManager {
         theme: GlassTheme,
     ) -> Result<(), PlatformError> {
         self.backend.configure_overlay_window(handle, theme)
+    }
+
+    pub fn activate_and_focus_window(
+        &self,
+        handle: NativeWindowHandle,
+    ) -> Result<(), PlatformError> {
+        self.backend.activate_and_focus_window(handle)
     }
 
     pub fn start_hover_tracking(&self, on_hover: HoverCallback) -> Result<(), PlatformError> {

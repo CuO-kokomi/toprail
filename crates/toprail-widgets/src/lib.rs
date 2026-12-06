@@ -23,6 +23,7 @@ pub use quick_launch::{
 pub use sysinfo::SystemStatsService;
 pub use timer::{CountdownPreset, FocusTimerService, PomodoroPreset, TimerAlert};
 pub use translator::{
-    builtin_provider_presets, detect_language, ChunkCallback, HttpTranslateEngine,
-    LocalAgentCliEngine, LocalCliKind, ProviderPreset, TranslateEngine, TranslatorService,
+    builtin_provider_presets, detect_language, parse_google_translate_response,
+    parse_mymemory_response, ChunkCallback, HttpTranslateEngine, LocalAgentCliEngine, LocalCliKind,
+    ProviderPreset, TranslateEngine, TranslatorService,
 };

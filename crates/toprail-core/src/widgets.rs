@@ -183,13 +183,14 @@ pub struct ClipboardState {
 }
 
 // ============================================================================
-// Developer Translator (BYOK / Local Ollama / Local CLI — ZERO Vocab/ECDICT)
+// Developer Translator (Zero-Config Free / BYOK / Local Ollama / Local CLI)
 // ============================================================================
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TranslationEngineKind {
     #[default]
+    FreeInstant,
     OpenAiCompatible,
     AnthropicApi,
     GeminiApi,

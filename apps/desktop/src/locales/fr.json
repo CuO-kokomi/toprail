@@ -307,6 +307,7 @@
     "recent_history": "Traductions récentes",
     "engine_label": "Moteur",
     "engines": {
+      "free_instant": "Gratuit Instantané (Sans config)",
       "open_ai_compatible": "Compatible OpenAI",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "Effacer",
     "placement_inline": "Dans l’îlot",
     "placement_overlay": "Fenêtre centrée",
-    "switch_to_cli": "Utiliser CLI locale"
+    "switch_to_cli": "Utiliser CLI locale",
+    "free_instant_note": "Fonctionne immédiatement sans clé API (Google + repli MyMemory).",
+    "switch_to_free": "Utiliser Gratuit Instantané",
+    "preset_label": "Préréglage fournisseur"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "Par défaut du système",
     "editor_label": "Éditeur préféré",
     "editor_auto": "Par défaut du système",
-    "reset_widgets": "Réinitialiser les widgets"
+    "reset_widgets": "Réinitialiser les widgets",
+    "shortcuts_hint": "Raccourcis globaux (actifs dans tout le système)",
+    "shortcut_translator_label": "Ouvrir le traducteur",
+    "shortcut_selection_label": "Traduire sélection / presse-papiers",
+    "shortcut_palette_label": "Afficher/masquer la palette"
   },
   "demo": {
     "badge": "Aperçu navigateur",

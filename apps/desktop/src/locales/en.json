@@ -307,6 +307,7 @@
     "recent_history": "Recent Translations",
     "engine_label": "Engine",
     "engines": {
+      "free_instant": "Free Instant (Zero-Config)",
       "open_ai_compatible": "OpenAI-Compatible",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "Clear",
     "placement_inline": "Inline Island",
     "placement_overlay": "Centered Window",
-    "switch_to_cli": "Use Local CLI"
+    "switch_to_cli": "Use Local CLI",
+    "free_instant_note": "Works immediately out of the box with no API key required (Google + MyMemory fallback).",
+    "switch_to_free": "Use Free Instant",
+    "preset_label": "Provider Preset"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "System Default",
     "editor_label": "Preferred Editor",
     "editor_auto": "System Default",
-    "reset_widgets": "Reset Default Widgets"
+    "reset_widgets": "Reset Default Widgets",
+    "shortcuts_hint": "Global Hotkeys (active system-wide)",
+    "shortcut_translator_label": "Open Translator",
+    "shortcut_selection_label": "Translate Selection / Clipboard",
+    "shortcut_palette_label": "Toggle Spotlight Palette"
   },
   "demo": {
     "badge": "Browser Preview",

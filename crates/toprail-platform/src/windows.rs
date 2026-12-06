@@ -18,8 +18,8 @@ use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
-    RegisterClipboardFormatW,
+    CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable,
+    OpenClipboard, RegisterClipboardFormatW,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -395,6 +395,63 @@ pub fn inspect_clipboard_concealment() -> ClipboardInspection {
         is_transient: false,
         source_app: frontmost_app_name(),
         matched_marker,
+    }
+}
+
+pub fn clipboard_change_count() -> Option<i64> {
+    Some(i64::from(unsafe { GetClipboardSequenceNumber() }))
+}
+
+pub fn read_clipboard_text() -> Result<Option<String>, PlatformError> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Get-Clipboard -Raw",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(PlatformError::Io)?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(&out.stdout)
+        .trim_end_matches(&['\r', '\n'][..])
+        .to_string();
+    if text.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(text))
+    }
+}
+
+pub fn write_clipboard_text(text: &str) -> Result<(), PlatformError> {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut child = std::process::Command::new("clip.exe")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(PlatformError::Io)?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(text.as_bytes())
+            .map_err(PlatformError::Io)?;
+    }
+    let status = child.wait().map_err(PlatformError::Io)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(PlatformError::Failed {
+            detail: "windows_clip_write_failed".into(),
+        })
     }
 }
 

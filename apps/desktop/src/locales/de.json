@@ -307,6 +307,7 @@
     "recent_history": "Letzte Übersetzungen",
     "engine_label": "Engine",
     "engines": {
+      "free_instant": "Kostenlos Sofort (Ohne Einrichtung)",
       "open_ai_compatible": "OpenAI-kompatibel",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "Leeren",
     "placement_inline": "In der Island",
     "placement_overlay": "Zentriertes Fenster",
-    "switch_to_cli": "Lokale CLI nutzen"
+    "switch_to_cli": "Lokale CLI nutzen",
+    "free_instant_note": "Funktioniert sofort ohne API-Schlüssel (Google + MyMemory-Fallback).",
+    "switch_to_free": "Kostenlos Sofort nutzen",
+    "preset_label": "Anbieter-Vorlage"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "Systemstandard",
     "editor_label": "Bevorzugter Editor",
     "editor_auto": "Systemstandard",
-    "reset_widgets": "Standard-Widgets herstellen"
+    "reset_widgets": "Standard-Widgets herstellen",
+    "shortcuts_hint": "Globale Tastenkürzel (systemweit aktiv)",
+    "shortcut_translator_label": "Übersetzer öffnen",
+    "shortcut_selection_label": "Auswahl / Zwischenablage übersetzen",
+    "shortcut_palette_label": "Spotlight-Palette umschalten"
   },
   "demo": {
     "badge": "Browser-Vorschau",

@@ -307,6 +307,7 @@
     "recent_history": "最近翻译",
     "engine_label": "翻译引擎",
     "engines": {
+      "free_instant": "免费即用（免配置）",
       "open_ai_compatible": "OpenAI 兼容接口",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "清空",
     "placement_inline": "灵动岛内",
     "placement_overlay": "居中浮窗",
-    "switch_to_cli": "切到本地 CLI"
+    "switch_to_cli": "切到本地 CLI",
+    "free_instant_note": "开箱即用，无需 API Key（Google + MyMemory 自动回退）。",
+    "switch_to_free": "切换免费即用",
+    "preset_label": "服务商预设"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "跟随系统默认",
     "editor_label": "首选编辑器",
     "editor_auto": "跟随系统默认",
-    "reset_widgets": "恢复默认组件"
+    "reset_widgets": "恢复默认组件",
+    "shortcuts_hint": "全局快捷键（系统级生效）",
+    "shortcut_translator_label": "打开翻译器",
+    "shortcut_selection_label": "划词 / 剪贴板翻译",
+    "shortcut_palette_label": "切换悬浮面板"
   },
   "demo": {
     "badge": "浏览器预览",

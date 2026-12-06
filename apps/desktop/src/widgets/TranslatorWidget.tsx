@@ -13,17 +13,18 @@ export function TranslatorWidget(chrome: WidgetChromeProps) {
 
   const handleOpenTranslator = () => {
     setTranslatorDraft(null);
-    void openFeatureView('translator');
+    void openFeatureView('translator', false, { focusInput: true });
   };
 
   const handlePasteTranslate = async () => {
     const text = (await tauriBridge.readClipboardText()).trim();
     if (text) {
       setTranslatorDraft({ text, autoRun: true });
+      await openFeatureView('translator', false, { draftText: text, autoRun: true });
     } else {
       setTranslatorDraft(null);
+      await openFeatureView('translator', false, { focusInput: true });
     }
-    await openFeatureView('translator');
   };
 
   return (

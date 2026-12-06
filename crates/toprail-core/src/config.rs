@@ -110,6 +110,22 @@ fn default_true() -> bool {
     true
 }
 
+pub fn default_translator_preset() -> String {
+    "instant_free".to_string()
+}
+
+pub fn default_translator_shortcut() -> String {
+    "Alt+A".to_string()
+}
+
+pub fn default_selection_translate_shortcut() -> String {
+    "Alt+D".to_string()
+}
+
+pub fn default_palette_shortcut() -> String {
+    "CommandOrControl+Shift+K".to_string()
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlacementMode {
@@ -136,8 +152,7 @@ pub enum GlassTheme {
 
 /// User-persisted application preferences.
 ///
-/// Privacy-sensitive features (`clipboard_opt_in`, `global_shortcuts_opt_in`)
-/// default strictly to `false`.
+/// Privacy-sensitive clipboard history (`clipboard_opt_in`) defaults strictly to `false`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub struct AppSettings {
@@ -153,7 +168,18 @@ pub struct AppSettings {
     pub sound_effects: bool,
     pub launch_at_login: bool,
     pub clipboard_opt_in: bool,
+    #[serde(default)]
     pub global_shortcuts_opt_in: bool,
+    #[serde(default = "default_true")]
+    pub global_shortcuts_enabled: bool,
+    #[serde(default = "default_translator_shortcut")]
+    pub translator_shortcut: String,
+    #[serde(default = "default_selection_translate_shortcut")]
+    pub selection_translate_shortcut: String,
+    #[serde(default = "default_palette_shortcut")]
+    pub palette_shortcut: String,
+    #[serde(default = "default_translator_preset")]
+    pub translator_preset: String,
     pub preferred_terminal: Option<String>,
     pub preferred_editor: Option<String>,
     pub hud_monitor_id: Option<String>,
@@ -191,12 +217,30 @@ impl Default for AppSettings {
             sound_effects: false,
             launch_at_login: false,
             clipboard_opt_in: false,
-            global_shortcuts_opt_in: false,
+            global_shortcuts_opt_in: true,
+            global_shortcuts_enabled: true,
+            translator_shortcut: default_translator_shortcut(),
+            selection_translate_shortcut: default_selection_translate_shortcut(),
+            palette_shortcut: default_palette_shortcut(),
+            translator_preset: default_translator_preset(),
             preferred_terminal: None,
             preferred_editor: None,
             hud_monitor_id: None,
             active_widgets,
         }
+    }
+}
+
+impl AppSettings {
+    /// Upgrades legacy `settings.json` configs whose `translator_preset` was `"openai"` (old default)
+    /// when the user has not saved an OpenAI API key, routing them seamlessly to `"instant_free"`.
+    pub fn upgrade_legacy_translator_preset(&mut self, has_openai_key: bool) -> bool {
+        let preset = self.translator_preset.trim();
+        if preset.is_empty() || (preset.eq_ignore_ascii_case("openai") && !has_openai_key) {
+            self.translator_preset = default_translator_preset();
+            return true;
+        }
+        false
     }
 }
 
@@ -296,5 +340,52 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&disabled).expect("encode"))
                 .expect("decode");
         assert!(!roundtrip.peek_on_status_change);
+    }
+
+    #[test]
+    fn app_settings_defaults_shortcuts_and_upgrades_legacy_translator_preset() {
+        let mut legacy_value = serde_json::to_value(AppSettings::default()).expect("serialize");
+        let obj = legacy_value.as_object_mut().expect("settings object");
+        for key in [
+            "global_shortcuts_enabled",
+            "translator_shortcut",
+            "selection_translate_shortcut",
+            "palette_shortcut",
+            "translator_preset",
+        ] {
+            obj.remove(key);
+        }
+
+        let decoded: AppSettings =
+            serde_json::from_value(legacy_value).expect("deserialize legacy AppSettings");
+        assert!(decoded.global_shortcuts_enabled);
+        assert_eq!(decoded.translator_shortcut, "Alt+A");
+        assert_eq!(decoded.selection_translate_shortcut, "Alt+D");
+        assert_eq!(decoded.palette_shortcut, "CommandOrControl+Shift+K");
+        assert_eq!(decoded.translator_preset, "instant_free");
+
+        // Legacy explicit "openai" without saved API key upgrades seamlessly to "instant_free".
+        let mut legacy_openai = AppSettings {
+            translator_preset: "openai".to_string(),
+            ..AppSettings::default()
+        };
+        assert!(legacy_openai.upgrade_legacy_translator_preset(false));
+        assert_eq!(legacy_openai.translator_preset, "instant_free");
+
+        // Explicit "openai" WITH saved API key is preserved.
+        let mut byok_openai = AppSettings {
+            translator_preset: "openai".to_string(),
+            ..AppSettings::default()
+        };
+        assert!(!byok_openai.upgrade_legacy_translator_preset(true));
+        assert_eq!(byok_openai.translator_preset, "openai");
+
+        // Other presets (e.g., ollama) are preserved regardless of OpenAI key.
+        let mut ollama = AppSettings {
+            translator_preset: "ollama".to_string(),
+            ..AppSettings::default()
+        };
+        assert!(!ollama.upgrade_legacy_translator_preset(false));
+        assert_eq!(ollama.translator_preset, "ollama");
     }
 }

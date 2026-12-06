@@ -18,6 +18,7 @@ use toprail_core::{
     ResumeOptions, SessionFleetState, SessionHistoryEntry, SessionSearchQuery, SystemStatsSnapshot,
     TranslationEngineKind, TranslationRequest, TranslationResult,
 };
+use toprail_platform::clipboard_guard;
 use toprail_platform::keyring;
 use toprail_platform::launcher::{launch_target, validate_launch_url};
 use toprail_platform::terminal::{focus_session_terminal, spawn_resume_in_terminal, TerminalApp};
@@ -25,13 +26,15 @@ use toprail_platform::WindowingCapability;
 use toprail_widgets::{HttpTranslateEngine, LocalAgentCliEngine, LocalCliKind, PortMonitorService};
 
 use crate::runtime::{
-    emit_fleet_snapshot, open_or_toggle_overlay, quit_app_cleanly, refresh_history_and_cost,
-    trigger_agy_cli_usage_if_needed, trigger_claude_cli_usage_if_needed, EVENT_SETTINGS_UPDATED,
+    emit_fleet_snapshot, open_or_toggle_overlay, open_or_toggle_overlay_with_payload,
+    quit_app_cleanly, refresh_history_and_cost, snapshot_clipboard_once, sync_global_shortcuts,
+    trigger_agy_cli_usage_if_needed, trigger_claude_cli_usage_if_needed, EVENT_CLIPBOARD_UPDATED,
+    EVENT_SETTINGS_UPDATED,
 };
 use crate::state::{
     resolve_hook_binary_path, save_quick_launch_to_disk, save_settings_to_disk, AppState,
     DockerContainerAction, DoctorCheckItem, DoctorCheckStatus, DoctorReport, FocusTimerCommand,
-    OverlayTab,
+    OpenOverlayTabPayload, OverlayTab,
 };
 
 // ============================================================================
@@ -51,18 +54,39 @@ pub fn get_app_settings(state: State<'_, Arc<AppState>>) -> Result<AppSettings, 
 pub fn update_app_settings(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
-    settings: AppSettings,
+    mut settings: AppSettings,
 ) -> Result<AppSettings, String> {
-    {
+    settings.global_shortcuts_opt_in = settings.global_shortcuts_enabled;
+    let (prev_clipboard_opt_in, shortcuts_changed) = {
         let mut guard = state
             .settings
             .lock()
             .map_err(|_| "settings_lock_poisoned".to_string())?;
+        let prev_clip = guard.clipboard_opt_in;
+        let sc_changed = guard.global_shortcuts_enabled != settings.global_shortcuts_enabled
+            || guard.translator_shortcut != settings.translator_shortcut
+            || guard.selection_translate_shortcut != settings.selection_translate_shortcut
+            || guard.palette_shortcut != settings.palette_shortcut;
         *guard = settings.clone();
-    }
+        (prev_clip, sc_changed)
+    };
 
     if let Ok(mut clip) = state.clipboard.lock() {
         clip.set_enabled(settings.clipboard_opt_in);
+    }
+
+    if settings.clipboard_opt_in && !prev_clipboard_opt_in {
+        // Immediately snapshot current clipboard through OS concealment + SecretScrubber guard.
+        let _ = snapshot_clipboard_once(&app, &state);
+    }
+    if settings.clipboard_opt_in != prev_clipboard_opt_in {
+        if let Ok(clip) = state.clipboard.lock() {
+            let _ = app.emit(EVENT_CLIPBOARD_UPDATED, clip.state());
+        }
+    }
+
+    if shortcuts_changed {
+        sync_global_shortcuts(&app, &state);
     }
 
     let wm = Arc::clone(&state.window_manager);
@@ -118,8 +142,25 @@ pub fn toggle_overlay_window(
     app: AppHandle,
     visible: bool,
     tab: Option<OverlayTab>,
+    draft_text: Option<String>,
+    auto_run: Option<bool>,
+    focus_input: Option<bool>,
 ) -> Result<(), String> {
-    open_or_toggle_overlay(&app, visible, tab)
+    if draft_text.is_some() || auto_run.is_some() || focus_input.is_some() {
+        let target_tab = tab.unwrap_or(OverlayTab::Translator);
+        open_or_toggle_overlay_with_payload(
+            &app,
+            visible,
+            Some(OpenOverlayTabPayload {
+                tab: target_tab,
+                draft_text,
+                auto_run: auto_run.unwrap_or(false),
+                focus_input: focus_input.unwrap_or(target_tab == OverlayTab::Translator),
+            }),
+        )
+    } else {
+        open_or_toggle_overlay(&app, visible, tab)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -631,6 +672,20 @@ pub fn toggle_clipboard_pin(
 }
 
 #[tauri::command]
+pub fn read_clipboard_text() -> Result<String, String> {
+    clipboard_guard::read_clipboard_text()
+        .map(|opt| opt.unwrap_or_default())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn write_clipboard_text(text: String) -> Result<bool, String> {
+    clipboard_guard::write_clipboard_text(&text)
+        .map(|()| true)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_translation_history(
     state: State<'_, Arc<AppState>>,
 ) -> Result<Vec<TranslationResult>, String> {
@@ -641,12 +696,52 @@ pub async fn get_translation_history(
 #[tauri::command]
 pub async fn translate_text(
     state: State<'_, Arc<AppState>>,
-    request: TranslationRequest,
+    mut request: TranslationRequest,
 ) -> Result<TranslationResult, String> {
+    let (ui_locale, saved_preset) = state
+        .settings
+        .lock()
+        .map(|s| (s.locale.clone(), s.translator_preset.clone()))
+        .unwrap_or_else(|_| ("en".to_string(), "instant_free".to_string()));
+
+    let fallback_target = if ui_locale.eq_ignore_ascii_case("en") || ui_locale.trim().is_empty() {
+        "zh-CN".to_string()
+    } else {
+        ui_locale
+    };
+
     let mut svc = state.translator.lock().await;
+    svc.set_fallback_target_lang(fallback_target);
+
+    // Seamless backward-compat upgrade: if request targets legacy default "openai" with no custom
+    // base_url and no saved OpenAI key while saved preset is "instant_free", route to FreeInstant.
+    if request.engine == TranslationEngineKind::OpenAiCompatible
+        && request
+            .preset_id
+            .as_deref()
+            .unwrap_or("openai")
+            .eq_ignore_ascii_case("openai")
+        && request
+            .base_url
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .is_empty()
+        && saved_preset.eq_ignore_ascii_case("instant_free")
+        && !keyring::has_secret("translator:openai").unwrap_or(false)
+    {
+        request.engine = TranslationEngineKind::FreeInstant;
+        request.preset_id = Some("instant_free".to_string());
+    }
 
     // Register requested engine dynamically using Toprail's own scoped keyring (`dev.toprail.app`).
     match request.engine {
+        TranslationEngineKind::FreeInstant => {
+            let engine =
+                HttpTranslateEngine::new(TranslationEngineKind::FreeInstant, None, None, None)
+                    .map_err(|e| e.to_string())?;
+            svc.register_engine(Arc::new(engine));
+        }
         TranslationEngineKind::LocalAgentCli => {
             let cli_kind = LocalCliKind::from_preset_id(request.preset_id.as_deref())
                 .unwrap_or(LocalCliKind::Claude);
@@ -656,6 +751,7 @@ pub async fn translate_text(
             let account = format!(
                 "translator:{}",
                 request.preset_id.as_deref().unwrap_or(match other {
+                    TranslationEngineKind::FreeInstant => "instant_free",
                     TranslationEngineKind::OpenAiCompatible => "openai",
                     TranslationEngineKind::AnthropicApi => "anthropic",
                     TranslationEngineKind::GeminiApi => "gemini",

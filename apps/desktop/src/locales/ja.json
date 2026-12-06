@@ -307,6 +307,7 @@
     "recent_history": "最近の翻訳",
     "engine_label": "エンジン",
     "engines": {
+      "free_instant": "無料即時（設定不要）",
       "open_ai_compatible": "OpenAI 互換",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "クリア",
     "placement_inline": "アイランド内",
     "placement_overlay": "中央ウィンドウ",
-    "switch_to_cli": "ローカル CLI を使用"
+    "switch_to_cli": "ローカル CLI を使用",
+    "free_instant_note": "APIキー不要ですぐに使えます（Google + MyMemory自動フォールバック）。",
+    "switch_to_free": "無料即時を使う",
+    "preset_label": "プロバイダープリセット"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "システム既定",
     "editor_label": "使用するエディタ",
     "editor_auto": "システム既定",
-    "reset_widgets": "既定ウィジェットに戻す"
+    "reset_widgets": "既定ウィジェットに戻す",
+    "shortcuts_hint": "グローバルショートカット（システム全体で有効）",
+    "shortcut_translator_label": "翻訳を開く",
+    "shortcut_selection_label": "選択テキスト / クリップボード翻訳",
+    "shortcut_palette_label": "パレットを切り替え"
   },
   "demo": {
     "badge": "ブラウザプレビュー",

@@ -19,6 +19,15 @@ pub const MAX_TRANSLATION_HISTORY: usize = 30;
 /// Default HTTP request timeout for BYOK / local LLM translation APIs.
 pub const DEFAULT_TRANSLATE_HTTP_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Fast HTTP request timeout for zero-config free instant translation endpoints so fallback triggers promptly.
+pub const FREE_INSTANT_HTTP_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// Google Translate public zero-key endpoint.
+pub const FREE_INSTANT_GOOGLE_URL: &str = "https://translate.googleapis.com/translate_a/single";
+
+/// MyMemory public zero-key fallback endpoint.
+pub const FREE_INSTANT_MYMEMORY_URL: &str = "https://api.mymemory.translated.net/get";
+
 /// Streaming callback invoked with incremental translated text deltas.
 pub type ChunkCallback = Arc<dyn Fn(&str) + Send + Sync>;
 
@@ -52,9 +61,17 @@ pub struct ProviderPreset {
     pub supports_streaming: bool,
 }
 
-/// Global BYOK, local Ollama/LM Studio, and opt-in local agent CLI presets.
+/// Global zero-config free, BYOK, local Ollama/LM Studio, and opt-in local agent CLI presets.
 pub fn builtin_provider_presets() -> Vec<ProviderPreset> {
     vec![
+        ProviderPreset {
+            id: "instant_free".into(),
+            engine: TranslationEngineKind::FreeInstant,
+            base_url: Some("https://translate.googleapis.com".into()),
+            default_model: None,
+            requires_api_key: false,
+            supports_streaming: false,
+        },
         ProviderPreset {
             id: "openai".into(),
             engine: TranslationEngineKind::OpenAiCompatible,
@@ -271,7 +288,14 @@ pub fn resolve_language_pair(
     let target = if target.is_empty() { "en" } else { target };
 
     if let Some(src) = detected_source.as_deref() {
-        if languages_equivalent(src, target) {
+        // In auto-detect mode, never translate Chinese into any Chinese variant (zh / zh-CN / zh-TW).
+        let same_lang =
+            if explicit_source.is_none() && is_chinese_lang(src) && is_chinese_lang(target) {
+                true
+            } else {
+                languages_equivalent(src, target)
+            };
+        if same_lang {
             let reversed = choose_reverse_target(src, fallback_target);
             return ResolvedLanguagePair {
                 detected_source,
@@ -286,6 +310,13 @@ pub fn resolve_language_pair(
         effective_target: target.to_string(),
         auto_reversed: false,
     }
+}
+
+fn is_chinese_lang(code: &str) -> bool {
+    matches!(
+        code.trim().to_ascii_lowercase().as_str(),
+        "zh" | "zh-cn" | "zh-tw" | "zh-hans" | "zh-hant" | "zh-sg" | "zh-hk"
+    )
 }
 
 fn languages_equivalent(a: &str, b: &str) -> bool {
@@ -597,10 +628,7 @@ impl HttpTranslateEngine {
         base_url: Option<String>,
         default_model: Option<String>,
     ) -> Result<Self, CoreError> {
-        let client = reqwest::Client::builder()
-            .timeout(DEFAULT_TRANSLATE_HTTP_TIMEOUT)
-            .build()
-            .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+        let client = build_translate_http_client()?;
 
         let default_base_url = base_url
             .filter(|s| !s.trim().is_empty())
@@ -888,6 +916,105 @@ impl HttpTranslateEngine {
         emit_chunk(&on_chunk, &text);
         Ok(text)
     }
+
+    async fn translate_free_instant(
+        &self,
+        req: &TranslationRequest,
+        source_lang: Option<&str>,
+        target_lang: &str,
+        on_chunk: Option<ChunkCallback>,
+    ) -> Result<(String, Option<String>), CoreError> {
+        self.translate_free_instant_with_endpoints(
+            req,
+            source_lang,
+            target_lang,
+            FREE_INSTANT_GOOGLE_URL,
+            FREE_INSTANT_MYMEMORY_URL,
+            on_chunk,
+        )
+        .await
+    }
+
+    /// Zero-config free translation via Google Translate public endpoint with automatic
+    /// fallback to MyMemory when Google fails, times out, or returns an empty response.
+    pub async fn translate_free_instant_with_endpoints(
+        &self,
+        req: &TranslationRequest,
+        source_lang: Option<&str>,
+        target_lang: &str,
+        google_url: &str,
+        mymemory_url: &str,
+        on_chunk: Option<ChunkCallback>,
+    ) -> Result<(String, Option<String>), CoreError> {
+        let sl = map_google_source_lang(source_lang);
+        let tl = map_google_target_lang(target_lang);
+
+        let google_res: Result<(String, Option<String>), CoreError> = async {
+            let builder = self
+                .client
+                .get(google_url)
+                .timeout(FREE_INSTANT_HTTP_TIMEOUT)
+                .header(
+                    reqwest::header::USER_AGENT,
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+                )
+                .query(&[
+                    ("client", "gtx"),
+                    ("sl", sl.as_str()),
+                    ("tl", tl.as_str()),
+                    ("dt", "t"),
+                    ("q", req.text.as_str()),
+                ]);
+            let resp = send_checked(builder).await?;
+            let val: Value = resp
+                .json()
+                .await
+                .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+            parse_google_translate_response(&val).ok_or_else(|| {
+                CoreError::Io(std::io::Error::other(
+                    "google_translate_empty_or_invalid_response",
+                ))
+            })
+        }
+        .await;
+
+        match google_res {
+            Ok((translated, detected)) => {
+                emit_chunk(&on_chunk, &translated);
+                Ok((translated, detected))
+            }
+            Err(google_err) => {
+                tracing::warn!(
+                    error = %google_err,
+                    "FreeInstant Google Translate request failed; falling back to MyMemory"
+                );
+                let mm_src = resolve_mymemory_source_lang(source_lang, &req.text, target_lang);
+                let mm_tgt = map_mymemory_lang(target_lang);
+                let langpair = format!("{mm_src}|{mm_tgt}");
+                let mm_builder = self
+                    .client
+                    .get(mymemory_url)
+                    .timeout(FREE_INSTANT_HTTP_TIMEOUT)
+                    .query(&[("q", req.text.as_str()), ("langpair", langpair.as_str())]);
+                let mm_resp = send_checked(mm_builder).await.map_err(|mm_err| {
+                    CoreError::Io(std::io::Error::other(format!(
+                        "free_instant_failed: google={google_err}; mymemory={mm_err}"
+                    )))
+                })?;
+                let mm_val: Value = mm_resp
+                    .json()
+                    .await
+                    .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))?;
+                let translated = parse_mymemory_response(&mm_val).map_err(|mm_err| {
+                    CoreError::Io(std::io::Error::other(format!(
+                        "free_instant_failed: google={google_err}; mymemory={mm_err}"
+                    )))
+                })?;
+                emit_chunk(&on_chunk, &translated);
+                Ok((translated, Some(mm_src)))
+            }
+        }
+    }
 }
 
 #[async_trait]
@@ -907,10 +1034,28 @@ impl TranslateEngine for HttpTranslateEngine {
             });
         }
 
+        if self.kind == TranslationEngineKind::FreeInstant {
+            let (raw_output, detected) = self
+                .translate_free_instant(req, req.source_lang.as_deref(), &req.target_lang, on_chunk)
+                .await?;
+            let cleaned = clean_translation_output(&raw_output);
+            return Ok(TranslationResult {
+                id: Uuid::new_v4().to_string(),
+                source_text: req.text.clone(),
+                translated_text: cleaned,
+                detected_source_lang: detected.or_else(|| req.source_lang.clone()),
+                target_lang: req.target_lang.clone(),
+                engine: self.kind,
+                model: None,
+                created_at: Utc::now(),
+            });
+        }
+
         let (base_url, model) = self.resolve_endpoint(req)?;
         let resolved_model = model.clone().unwrap_or_default();
 
         let raw_output = match self.kind {
+            TranslationEngineKind::FreeInstant => unreachable!("handled above"),
             TranslationEngineKind::OpenAiCompatible | TranslationEngineKind::OllamaLocal => {
                 if resolved_model.is_empty() {
                     return Err(CoreError::InvalidConfig {
@@ -988,6 +1133,90 @@ impl TranslateEngine for HttpTranslateEngine {
             model,
             created_at: Utc::now(),
         })
+    }
+}
+
+fn build_translate_http_client() -> Result<reqwest::Client, CoreError> {
+    let mut builder = reqwest::Client::builder().timeout(DEFAULT_TRANSLATE_HTTP_TIMEOUT);
+
+    // Honor custom CA bundles (corporate / local HTTPS proxies) with rustls-tls.
+    for env_key in ["SSL_CERT_FILE", "CURL_CA_BUNDLE"] {
+        if let Ok(path) = std::env::var(env_key) {
+            if let Ok(bytes) = std::fs::read(&path) {
+                if let Ok(certs) = reqwest::Certificate::from_pem_bundle(&bytes) {
+                    for cert in certs {
+                        builder = builder.add_root_certificate(cert);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    // On macOS GUI launches without proxy env vars, respect macOS System HTTPS/HTTP proxy
+    // (e.g., Clash / Surge / V2Ray) so zero-config translation works seamlessly.
+    #[cfg(target_os = "macos")]
+    {
+        let has_env_proxy = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
+            .iter()
+            .any(|k| std::env::var(k).ok().is_some_and(|v| !v.trim().is_empty()));
+        if !has_env_proxy {
+            if let Some(proxy_url) = detect_macos_system_http_proxy() {
+                if let Ok(proxy) = reqwest::Proxy::https(&proxy_url) {
+                    let proxy = proxy.no_proxy(reqwest::NoProxy::from_string(
+                        "localhost,127.0.0.1,::1,.local",
+                    ));
+                    builder = builder.proxy(proxy);
+                }
+            }
+        }
+    }
+
+    builder
+        .build()
+        .map_err(|e| CoreError::Io(std::io::Error::other(e.to_string())))
+}
+
+#[cfg(target_os = "macos")]
+fn detect_macos_system_http_proxy() -> Option<String> {
+    let out = std::process::Command::new("/usr/sbin/scutil")
+        .arg("--proxy")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut https_enable = false;
+    let mut https_host = String::new();
+    let mut https_port = String::new();
+    let mut http_enable = false;
+    let mut http_host = String::new();
+    let mut http_port = String::new();
+
+    for line in text.lines() {
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        let key = k.trim();
+        let val = v.trim();
+        match key {
+            "HTTPSEnable" => https_enable = val == "1",
+            "HTTPSProxy" => https_host = val.to_string(),
+            "HTTPSPort" => https_port = val.to_string(),
+            "HTTPEnable" => http_enable = val == "1",
+            "HTTPProxy" => http_host = val.to_string(),
+            "HTTPPort" => http_port = val.to_string(),
+            _ => {}
+        }
+    }
+
+    if https_enable && !https_host.is_empty() && !https_port.is_empty() {
+        Some(format!("http://{https_host}:{https_port}"))
+    } else if http_enable && !http_host.is_empty() && !http_port.is_empty() {
+        Some(format!("http://{http_host}:{http_port}"))
+    } else {
+        None
     }
 }
 
@@ -1069,6 +1298,7 @@ fn validate_http_base_url(url: &str) -> Result<(), CoreError> {
 
 fn default_base_url_for(kind: TranslationEngineKind) -> &'static str {
     match kind {
+        TranslationEngineKind::FreeInstant => "https://translate.googleapis.com",
         TranslationEngineKind::OpenAiCompatible => "https://api.openai.com/v1",
         TranslationEngineKind::AnthropicApi => "https://api.anthropic.com",
         TranslationEngineKind::GeminiApi => "https://generativelanguage.googleapis.com",
@@ -1085,9 +1315,132 @@ fn default_model_for(kind: TranslationEngineKind) -> Option<&'static str> {
         TranslationEngineKind::AnthropicApi => Some("claude-3-5-haiku-latest"),
         TranslationEngineKind::GeminiApi => Some("gemini-2.5-flash"),
         TranslationEngineKind::OllamaLocal => Some("qwen2.5:7b"),
-        TranslationEngineKind::DeepL
+        TranslationEngineKind::FreeInstant
+        | TranslationEngineKind::DeepL
         | TranslationEngineKind::LibreTranslate
         | TranslationEngineKind::LocalAgentCli => None,
+    }
+}
+
+/// Parses Google Translate `translate_a/single?client=gtx&dt=t` nested JSON array into
+/// `(translated_text, detected_source_lang)`.
+pub fn parse_google_translate_response(val: &Value) -> Option<(String, Option<String>)> {
+    let segments = val.get(0)?.as_array()?;
+    let mut combined = String::new();
+    for seg in segments {
+        if let Some(chunk) = seg.get(0).and_then(Value::as_str) {
+            combined.push_str(chunk);
+        }
+    }
+    if combined.trim().is_empty() {
+        return None;
+    }
+    let detected = val
+        .get(2)
+        .and_then(Value::as_str)
+        .map(normalize_detected_lang)
+        .filter(|s| !s.is_empty());
+    Some((combined, detected))
+}
+
+/// Parses MyMemory `/get` JSON payload into the translated text string.
+pub fn parse_mymemory_response(val: &Value) -> Result<String, CoreError> {
+    if let Some(status_val) = val.get("responseStatus") {
+        let ok = status_val
+            .as_u64()
+            .map(|n| n == 200)
+            .or_else(|| status_val.as_str().map(|s| s.trim() == "200"))
+            .unwrap_or(true);
+        if !ok {
+            let detail = val
+                .get("responseDetails")
+                .and_then(Value::as_str)
+                .unwrap_or("mymemory_error");
+            return Err(CoreError::Io(std::io::Error::other(format!(
+                "mymemory_status_error: {detail}"
+            ))));
+        }
+    }
+
+    let raw = val
+        .pointer("/responseData/translatedText")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let decoded = unescape_basic_html(raw).trim().to_string();
+    if decoded.is_empty() {
+        return Err(CoreError::Io(std::io::Error::other(
+            "mymemory_empty_response",
+        )));
+    }
+    Ok(decoded)
+}
+
+fn unescape_basic_html(s: &str) -> String {
+    s.replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+fn normalize_detected_lang(code: &str) -> String {
+    match code.trim().to_ascii_lowercase().as_str() {
+        "zh" | "zh-cn" | "zh-hans" | "zh-sg" => "zh-CN".into(),
+        "zh-tw" | "zh-hant" | "zh-hk" => "zh-TW".into(),
+        "en" | "en-us" | "en-gb" => "en".into(),
+        "pt" | "pt-br" | "pt-pt" => "pt-BR".into(),
+        other => other.to_string(),
+    }
+}
+
+fn map_google_source_lang(code: Option<&str>) -> String {
+    match code.map(str::trim).filter(|s| !s.is_empty()) {
+        None => "auto".into(),
+        Some(s) if s.eq_ignore_ascii_case("auto") => "auto".into(),
+        Some(s) => map_google_target_lang(s),
+    }
+}
+
+fn map_google_target_lang(code: &str) -> String {
+    match code.trim().to_ascii_lowercase().as_str() {
+        "zh" | "zh-cn" | "zh-hans" => "zh-CN".into(),
+        "zh-tw" | "zh-hant" => "zh-TW".into(),
+        "en" | "en-us" | "en-gb" => "en".into(),
+        "pt" | "pt-br" => "pt".into(),
+        other => other.to_string(),
+    }
+}
+
+fn map_mymemory_lang(code: &str) -> String {
+    match code.trim().to_ascii_lowercase().as_str() {
+        "zh" | "zh-cn" | "zh-hans" => "zh-CN".into(),
+        "zh-tw" | "zh-hant" => "zh-TW".into(),
+        "en" | "en-us" | "en-gb" => "en".into(),
+        "pt" | "pt-br" => "pt-BR".into(),
+        other => other.to_string(),
+    }
+}
+
+fn resolve_mymemory_source_lang(
+    source_lang: Option<&str>,
+    text: &str,
+    target_lang: &str,
+) -> String {
+    if let Some(src) = source_lang
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"))
+    {
+        return map_mymemory_lang(src);
+    }
+    if let Some(detected) = detect_language(text) {
+        return map_mymemory_lang(detected);
+    }
+    if languages_equivalent(target_lang, "en") {
+        "zh-CN".into()
+    } else {
+        "en".into()
     }
 }
 
@@ -1573,10 +1926,16 @@ impl TranslatorService {
         }
     }
 
-    /// Registers default local-ready engines (Ollama local + opt-in-disabled Local CLI).
+    /// Registers default zero-config & local-ready engines (`FreeInstant`, Ollama local,
+    /// LibreTranslate, and opt-in-disabled Local CLI).
     /// BYOK cloud engines can be registered once the user supplies an API key from keyring.
     pub fn with_local_defaults() -> Self {
         let mut svc = Self::new();
+        if let Ok(free) =
+            HttpTranslateEngine::new(TranslationEngineKind::FreeInstant, None, None, None)
+        {
+            svc.register_engine(Arc::new(free));
+        }
         if let Ok(ollama) =
             HttpTranslateEngine::new(TranslationEngineKind::OllamaLocal, None, None, None)
         {
@@ -2036,5 +2395,191 @@ mod tests {
 
         assert_eq!(result.translated_text, "Hallo Welt");
         assert_eq!(*chunks.lock().unwrap(), vec!["Hallo ", "Welt"]);
+    }
+
+    #[test]
+    fn instant_free_is_first_default_preset_and_parses_google_and_mymemory() {
+        let presets = builtin_provider_presets();
+        assert_eq!(presets[0].id, "instant_free");
+        assert_eq!(presets[0].engine, TranslationEngineKind::FreeInstant);
+        assert!(!presets[0].requires_api_key);
+        assert_eq!(
+            TranslationEngineKind::default(),
+            TranslationEngineKind::FreeInstant
+        );
+
+        let google_json = json!([
+            [
+                ["你好，", "Hello, ", null, null, 1],
+                ["世界！", "world!", null, null, 1]
+            ],
+            null,
+            "en"
+        ]);
+        let (text, detected) =
+            parse_google_translate_response(&google_json).expect("google response");
+        assert_eq!(text, "你好，世界！");
+        assert_eq!(detected.as_deref(), Some("en"));
+
+        let mm_json = json!({
+            "responseData": { "translatedText": "Hello &amp; &quot;world&quot;&#39;s" },
+            "responseStatus": 200
+        });
+        assert_eq!(
+            parse_mymemory_response(&mm_json).expect("mymemory ok"),
+            "Hello & \"world\"'s"
+        );
+
+        let mm_err = json!({
+            "responseData": { "translatedText": "" },
+            "responseStatus": 403,
+            "responseDetails": "MYMEMORY WARNING"
+        });
+        assert!(parse_mymemory_response(&mm_err).is_err());
+    }
+
+    #[test]
+    fn cjk_auto_flip_never_translates_chinese_to_chinese_when_auto() {
+        for tgt in ["zh", "zh-CN", "zh-TW"] {
+            let pair = resolve_language_pair("你好世界", None, tgt, "en");
+            assert_eq!(pair.effective_target, "en", "target={tgt}");
+            assert!(pair.auto_reversed, "target={tgt}");
+        }
+
+        // English input with English target flips to zh-CN when fallback is en/empty.
+        let en_pair = resolve_language_pair("Hello world", Some("auto"), "en", "en");
+        assert_eq!(en_pair.effective_target, "zh-CN");
+        assert!(en_pair.auto_reversed);
+
+        // Explicit zh-CN -> zh-TW is preserved when source is NOT auto.
+        let explicit = resolve_language_pair("你好世界", Some("zh-CN"), "zh-TW", "en");
+        assert_eq!(explicit.effective_target, "zh-TW");
+        assert!(!explicit.auto_reversed);
+    }
+
+    #[tokio::test]
+    async fn free_instant_uses_google_and_falls_back_to_mymemory_on_failure() {
+        use tokio::io::AsyncReadExt;
+
+        // 1. Primary Google mock returns 503 error; fallback MyMemory mock returns 200 JSON.
+        let google_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let google_addr = google_listener.local_addr().unwrap();
+        let mm_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mm_addr = mm_listener.local_addr().unwrap();
+
+        let google_srv = tokio::spawn(async move {
+            let (mut sock, _) = google_listener.accept().await.unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = sock.read(&mut buf).await;
+            let resp = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = sock.write_all(resp.as_bytes()).await;
+        });
+
+        let mm_srv = tokio::spawn(async move {
+            let (mut sock, _) = mm_listener.accept().await.unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = sock.read(&mut buf).await;
+            let body = r#"{"responseData":{"translatedText":"你好世界"},"responseStatus":200}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        });
+
+        let engine =
+            HttpTranslateEngine::new(TranslationEngineKind::FreeInstant, None, None, None).unwrap();
+        let req = TranslationRequest {
+            text: "Hello world".into(),
+            source_lang: None,
+            target_lang: "zh-CN".into(),
+            engine: TranslationEngineKind::FreeInstant,
+            preset_id: Some("instant_free".into()),
+            base_url: None,
+            model: None,
+        };
+
+        let (translated, detected) = engine
+            .translate_free_instant_with_endpoints(
+                &req,
+                None,
+                "zh-CN",
+                &format!("http://{google_addr}/translate_a/single"),
+                &format!("http://{mm_addr}/get"),
+                None,
+            )
+            .await
+            .expect("should fall back to MyMemory");
+        let _ = google_srv.await;
+        let _ = mm_srv.await;
+
+        assert_eq!(translated, "你好世界");
+        assert_eq!(detected.as_deref(), Some("en"));
+    }
+
+    #[tokio::test]
+    #[ignore = "live network smoke test against Google Translate / MyMemory"]
+    async fn live_free_instant_smoke_translates_both_directions() {
+        let mut svc = TranslatorService::with_local_defaults();
+        svc.set_fallback_target_lang("zh-CN");
+
+        // 1. English -> Chinese
+        let en_to_zh = svc
+            .translate(&TranslationRequest {
+                text: "Hello world".into(),
+                source_lang: None,
+                target_lang: "zh-CN".into(),
+                engine: TranslationEngineKind::FreeInstant,
+                preset_id: Some("instant_free".into()),
+                base_url: None,
+                model: None,
+            })
+            .await
+            .expect("live EN -> ZH translation should succeed");
+        println!(
+            "[smoke EN->ZH] detected={:?} target={} out={:?}",
+            en_to_zh.detected_source_lang, en_to_zh.target_lang, en_to_zh.translated_text
+        );
+        assert_eq!(en_to_zh.target_lang, "zh-CN");
+        assert!(
+            en_to_zh
+                .translated_text
+                .chars()
+                .any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c)),
+            "expected Chinese characters in {:?}",
+            en_to_zh.translated_text
+        );
+
+        // 2. Chinese -> auto-flips to English even when requested target is zh-CN
+        let zh_to_en = svc
+            .translate(&TranslationRequest {
+                text: "你好世界".into(),
+                source_lang: None,
+                target_lang: "zh-CN".into(),
+                engine: TranslationEngineKind::FreeInstant,
+                preset_id: Some("instant_free".into()),
+                base_url: None,
+                model: None,
+            })
+            .await
+            .expect("live ZH -> EN auto-flip translation should succeed");
+        println!(
+            "[smoke ZH->EN] detected={:?} target={} out={:?}",
+            zh_to_en.detected_source_lang, zh_to_en.target_lang, zh_to_en.translated_text
+        );
+        assert_eq!(zh_to_en.target_lang, "en");
+        assert!(
+            zh_to_en
+                .translated_text
+                .to_ascii_lowercase()
+                .contains("hello")
+                || zh_to_en
+                    .translated_text
+                    .to_ascii_lowercase()
+                    .contains("world"),
+            "expected English translation in {:?}",
+            zh_to_en.translated_text
+        );
     }
 }

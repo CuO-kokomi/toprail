@@ -63,6 +63,18 @@ pub enum OverlayTab {
     Settings,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenOverlayTabPayload {
+    pub tab: OverlayTab,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_text: Option<String>,
+    #[serde(default)]
+    pub auto_run: bool,
+    #[serde(default)]
+    pub focus_input: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DockerContainerAction {
@@ -102,6 +114,8 @@ pub struct AppState {
     pub agy_cli_last_attempt: Mutex<Option<DateTime<Utc>>>,
     pub agy_cli_in_flight: AtomicBool,
     pub hud_was_expanded: AtomicBool,
+    pub overlay_positioned: AtomicBool,
+    pub last_overlay_tab: Mutex<OverlayTab>,
     pub cost_summary: Mutex<CostSummary>,
     pub settings: Mutex<AppSettings>,
     pub window_manager: Arc<ToprailWindowManager>,
@@ -125,7 +139,18 @@ impl Default for AppState {
 impl AppState {
     pub fn new() -> Self {
         let cfg_dir = config_dir();
-        let settings = load_settings_from_disk(&cfg_dir).unwrap_or_default();
+        let mut settings = load_settings_from_disk(&cfg_dir).unwrap_or_default();
+        if settings.translator_preset.eq_ignore_ascii_case("openai")
+            || settings.translator_preset.trim().is_empty()
+        {
+            let has_openai_key =
+                toprail_platform::keyring::has_secret("translator:openai").unwrap_or(false);
+            if settings.upgrade_legacy_translator_preset(has_openai_key) {
+                tracing::info!(
+                    "upgraded legacy translator_preset='openai' (no API key) to 'instant_free'"
+                );
+            }
+        }
 
         let db_path = cfg_dir.join("sessions.db");
         let session_index = SessionIndex::open(&db_path).unwrap_or_else(|err| {
@@ -160,6 +185,8 @@ impl AppState {
             agy_cli_last_attempt: Mutex::new(None),
             agy_cli_in_flight: AtomicBool::new(false),
             hud_was_expanded: AtomicBool::new(false),
+            overlay_positioned: AtomicBool::new(false),
+            last_overlay_tab: Mutex::new(OverlayTab::Sessions),
             cost_summary: Mutex::new(CostSummary::default()),
             settings: Mutex::new(settings),
             window_manager,

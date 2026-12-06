@@ -21,14 +21,14 @@ use objc2_app_kit::{
     NSApplicationActivationOptions, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSBezierPath,
     NSBitmapImageRep, NSColor, NSDeviceRGBColorSpace, NSEvent, NSEventMask, NSGraphicsContext,
-    NSImage, NSPanel, NSPasteboard, NSRunningApplication, NSScreen, NSStatusWindowLevel,
-    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
-    NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask, NSWorkspace,
-    NSWorkspaceActiveSpaceDidChangeNotification,
+    NSImage, NSPanel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
+    NSStatusWindowLevel, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
+    NSVisualEffectView, NSWindow, NSWindowCollectionBehavior, NSWindowOrderingMode,
+    NSWindowStyleMask, NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
-    NSNotification, NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize,
+    NSNotification, NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize, NSString,
 };
 use objc2_quartz_core::CATransaction;
 use toprail_core::{ActiveRect, BuiltinAppRole, GlassTheme, PlacementMode, SpawnSpec};
@@ -894,6 +894,8 @@ impl PlatformWindowOps for MacOsWindowController {
         window.setHasShadow(false);
         window.invalidateShadow();
         window.setBackgroundColor(Some(&NSColor::clearColor()));
+        window.setMovable(true);
+        window.setMovableByWindowBackground(false);
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
@@ -959,6 +961,21 @@ impl PlatformWindowOps for MacOsWindowController {
             guard.glass_theme = theme;
             guard.overlay_vibrancy_ptr = overlay_vibrancy_ptr;
             guard.overlay_mask_key = overlay_mask_key;
+        }
+        Ok(())
+    }
+
+    fn activate_and_focus_window(&self, handle: NativeWindowHandle) -> Result<(), PlatformError> {
+        let mtm = MainThreadMarker::new().ok_or(PlatformError::MainThreadRequired)?;
+        let app = NSApplication::sharedApplication(mtm);
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+        if let NativeWindowHandle::MacOsNsWindow(ptr) = handle {
+            if !ptr.is_null() {
+                let window: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+                window.setMovable(true);
+                window.makeKeyAndOrderFront(None);
+            }
         }
         Ok(())
     }
@@ -1060,6 +1077,225 @@ pub fn frontmost_app_name() -> Option<String> {
         .bundleIdentifier()
         .or_else(|| front.localizedName())
         .map(|s| s.to_string())
+}
+
+/// Returns the monotonic `NSPasteboard::generalPasteboard().changeCount()` (zero-cost poll check).
+pub fn clipboard_change_count() -> Option<i64> {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    Some(pasteboard.changeCount() as i64)
+}
+
+fn read_pasteboard_string(pasteboard: &NSPasteboard) -> Option<String> {
+    let text = pasteboard.stringForType(unsafe { NSPasteboardTypeString })?;
+    let s = text.to_string();
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
+}
+
+fn write_pasteboard_string(pasteboard: &NSPasteboard, text: &str) -> bool {
+    pasteboard.clearContents();
+    let ns = NSString::from_str(text);
+    pasteboard.setString_forType(&ns, unsafe { NSPasteboardTypeString })
+}
+
+/// Reads plain UTF-8 text from macOS `NSPasteboard::generalPasteboard()`, with safe `pbpaste` fallback.
+pub fn read_clipboard_text() -> Result<Option<String>, PlatformError> {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    if let Some(s) = read_pasteboard_string(&pasteboard) {
+        return Ok(Some(s));
+    }
+    // Check if pasteboard simply has no string type before falling back to pbpaste.
+    let has_string_type = pasteboard
+        .types()
+        .map(|arr| {
+            arr.iter().any(|t| {
+                let name = t.to_string();
+                name == "public.utf8-plain-text" || name == "NSStringPboardType"
+            })
+        })
+        .unwrap_or(false);
+    if !has_string_type {
+        return Ok(None);
+    }
+
+    let out = std::process::Command::new("/usr/bin/pbpaste")
+        .output()
+        .map_err(PlatformError::Io)?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    Ok(if text.is_empty() { None } else { Some(text) })
+}
+
+/// Writes plain UTF-8 text to macOS `NSPasteboard::generalPasteboard()`, with safe `pbcopy` fallback.
+pub fn write_clipboard_text(text: &str) -> Result<(), PlatformError> {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    if write_pasteboard_string(&pasteboard, text) {
+        return Ok(());
+    }
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = std::process::Command::new("/usr/bin/pbcopy")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(PlatformError::Io)?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(text.as_bytes())
+            .map_err(PlatformError::Io)?;
+    }
+    let status = child.wait().map_err(PlatformError::Io)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(PlatformError::Failed {
+            detail: "macos_pbcopy_failed".into(),
+        })
+    }
+}
+
+/// Reads the currently selected text from the focused macOS UI element via Accessibility
+/// (`AXSelectedText`) **ONLY** when `AXIsProcessTrusted()` is already true (never prompts or nags).
+pub fn read_selected_text_if_trusted() -> Option<String> {
+    type CFTypeRef = *const c_void;
+    type CFStringRef = *const c_void;
+    type CFAllocatorRef = *const c_void;
+    type AXUIElementRef = *const c_void;
+    type CFIndex = isize;
+    type CFTypeID = usize;
+    type CFStringEncoding = u32;
+
+    const K_CF_STRING_ENCODING_UTF8: CFStringEncoding = 0x0800_0100;
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXIsProcessTrusted() -> u8;
+        fn AXUIElementCreateSystemWide() -> AXUIElementRef;
+        fn AXUIElementCopyAttributeValue(
+            element: AXUIElementRef,
+            attribute: CFStringRef,
+            value: *mut CFTypeRef,
+        ) -> i32;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFRelease(cf: CFTypeRef);
+        fn CFGetTypeID(cf: CFTypeRef) -> CFTypeID;
+        fn CFStringGetTypeID() -> CFTypeID;
+        fn CFStringCreateWithCString(
+            alloc: CFAllocatorRef,
+            c_str: *const c_char,
+            encoding: CFStringEncoding,
+        ) -> CFStringRef;
+        fn CFStringGetLength(the_string: CFStringRef) -> CFIndex;
+        fn CFStringGetMaximumSizeForEncoding(
+            length: CFIndex,
+            encoding: CFStringEncoding,
+        ) -> CFIndex;
+        fn CFStringGetCString(
+            the_string: CFStringRef,
+            buffer: *mut c_char,
+            buffer_size: CFIndex,
+            encoding: CFStringEncoding,
+        ) -> u8;
+    }
+
+    struct CfGuard(CFTypeRef);
+    impl Drop for CfGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe { CFRelease(self.0) };
+            }
+        }
+    }
+
+    unsafe {
+        if AXIsProcessTrusted() == 0 {
+            return None;
+        }
+
+        let sys_wide = AXUIElementCreateSystemWide();
+        if sys_wide.is_null() {
+            return None;
+        }
+        let _sys_guard = CfGuard(sys_wide);
+
+        let focused_attr_c = CString::new("AXFocusedUIElement").ok()?;
+        let focused_attr = CFStringCreateWithCString(
+            std::ptr::null(),
+            focused_attr_c.as_ptr(),
+            K_CF_STRING_ENCODING_UTF8,
+        );
+        if focused_attr.is_null() {
+            return None;
+        }
+        let _focused_attr_guard = CfGuard(focused_attr);
+
+        let mut focused_elem: CFTypeRef = std::ptr::null();
+        if AXUIElementCopyAttributeValue(sys_wide, focused_attr, &mut focused_elem) != 0
+            || focused_elem.is_null()
+        {
+            return None;
+        }
+        let _focused_elem_guard = CfGuard(focused_elem);
+
+        let selected_attr_c = CString::new("AXSelectedText").ok()?;
+        let selected_attr = CFStringCreateWithCString(
+            std::ptr::null(),
+            selected_attr_c.as_ptr(),
+            K_CF_STRING_ENCODING_UTF8,
+        );
+        if selected_attr.is_null() {
+            return None;
+        }
+        let _selected_attr_guard = CfGuard(selected_attr);
+
+        let mut selected_val: CFTypeRef = std::ptr::null();
+        if AXUIElementCopyAttributeValue(focused_elem, selected_attr, &mut selected_val) != 0
+            || selected_val.is_null()
+        {
+            return None;
+        }
+        let _selected_val_guard = CfGuard(selected_val);
+
+        if CFGetTypeID(selected_val) != CFStringGetTypeID() {
+            return None;
+        }
+
+        let len = CFStringGetLength(selected_val);
+        if len <= 0 {
+            return None;
+        }
+        let max_bytes = CFStringGetMaximumSizeForEncoding(len, K_CF_STRING_ENCODING_UTF8) + 1;
+        if max_bytes <= 1 || max_bytes > 1024 * 1024 {
+            return None;
+        }
+        let mut buf = vec![0u8; max_bytes as usize];
+        if CFStringGetCString(
+            selected_val,
+            buf.as_mut_ptr().cast::<c_char>(),
+            max_bytes,
+            K_CF_STRING_ENCODING_UTF8,
+        ) == 0
+        {
+            return None;
+        }
+        let s = CStr::from_ptr(buf.as_ptr().cast::<c_char>())
+            .to_string_lossy()
+            .into_owned();
+        if s.trim().is_empty() {
+            None
+        } else {
+            Some(s)
+        }
+    }
 }
 
 // ============================================================================
@@ -1367,5 +1603,16 @@ mod tests {
     #[test]
     fn pasteboard_concealment_smoke_runs_without_reading_text() {
         let _inspection = inspect_pasteboard_concealment();
+        assert!(clipboard_change_count().is_some());
+    }
+
+    #[test]
+    fn unique_pasteboard_roundtrips_utf8_without_clobbering_user_clipboard() {
+        let pb = NSPasteboard::pasteboardWithUniqueName();
+        let before = pb.changeCount();
+        let sample = "Hello Toprail — 你好世界 🚀";
+        assert!(write_pasteboard_string(&pb, sample));
+        assert!(pb.changeCount() > before);
+        assert_eq!(read_pasteboard_string(&pb).as_deref(), Some(sample));
     }
 }

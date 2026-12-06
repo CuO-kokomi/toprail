@@ -48,6 +48,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
           <div className="flex items-center gap-1">
             <button
               type="button"
+              data-no-drag="true"
               onClick={() => void setClipboardPaused(!paused)}
               aria-label={paused ? t('clipboard.resume') : t('clipboard.pause')}
               title={paused ? t('clipboard.resume') : t('clipboard.pause')}
@@ -71,6 +72,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
             </button>
             <button
               type="button"
+              data-no-drag="true"
               onClick={() => void clearClipboard()}
               aria-label={t('clipboard.clear_all')}
               title={t('clipboard.clear_all')}
@@ -98,6 +100,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
           </div>
           <button
             type="button"
+            data-no-drag="true"
             onClick={() => void setClipboardOptIn(true)}
             className="w-full py-1 px-2 rounded-full bg-emerald-400/90 hover:bg-emerald-300 text-slate-950 text-[10px] font-bold transition-colors whitespace-nowrap"
           >
@@ -111,6 +114,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
               <Search className="w-2.5 h-2.5 text-white/40 absolute start-2 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
+                data-no-drag="true"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('clipboard.search_placeholder')}
@@ -143,6 +147,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
                 >
                   <button
                     type="button"
+                    data-no-drag="true"
                     onClick={() => void handleCopy(item.id, item.text)}
                     title={t('clipboard.copy_item')}
                     className="flex-1 min-w-0 text-start"
@@ -156,6 +161,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
                   ) : (
                     <button
                       type="button"
+                      data-no-drag="true"
                       onClick={() => void toggleClipboardPin(item.id)}
                       aria-label={item.pinned ? t('clipboard.unpin_item') : t('clipboard.pin_item')}
                       className={`p-0.5 rounded shrink-0 transition-colors ${

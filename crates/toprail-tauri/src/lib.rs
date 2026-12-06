@@ -39,6 +39,7 @@ pub fn run() {
             if let Err(err) = runtime::setup_system_tray(&handle) {
                 tracing::warn!(error = %err, "failed to initialize Toprail system tray");
             }
+            runtime::sync_global_shortcuts(&handle, &state_for_setup);
             runtime::start_background_services(handle, Arc::clone(&state_for_setup));
             Ok(())
         })
@@ -90,6 +91,8 @@ pub fn run() {
             commands::set_clipboard_paused,
             commands::clear_clipboard_history,
             commands::toggle_clipboard_pin,
+            commands::read_clipboard_text,
+            commands::write_clipboard_text,
             commands::get_translation_history,
             commands::translate_text,
             commands::set_translator_api_key,

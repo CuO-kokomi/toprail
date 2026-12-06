@@ -307,6 +307,7 @@
     "recent_history": "近期翻譯",
     "engine_label": "翻譯引擎",
     "engines": {
+      "free_instant": "免費即用（免設定）",
       "open_ai_compatible": "OpenAI 相容介面",
       "anthropic_api": "Anthropic API",
       "gemini_api": "Gemini API",
@@ -342,7 +343,10 @@
     "clear_input": "清除",
     "placement_inline": "動態島內",
     "placement_overlay": "置中浮窗",
-    "switch_to_cli": "改用本機 CLI"
+    "switch_to_cli": "改用本機 CLI",
+    "free_instant_note": "開箱即用，無需 API Key（Google + MyMemory 自動備援）。",
+    "switch_to_free": "切換免費即用",
+    "preset_label": "服務商預設"
   },
   "quick_launch": {
     "roles": {
@@ -489,7 +493,11 @@
     "terminal_auto": "跟隨系統預設",
     "editor_label": "偏好編輯器",
     "editor_auto": "跟隨系統預設",
-    "reset_widgets": "重設預設元件"
+    "reset_widgets": "重設預設元件",
+    "shortcuts_hint": "全域快捷鍵（全系統生效）",
+    "shortcut_translator_label": "開啟翻譯器",
+    "shortcut_selection_label": "選取文字 / 剪貼簿翻譯",
+    "shortcut_palette_label": "切換懸浮面板"
   },
   "demo": {
     "badge": "瀏覽器預覽",

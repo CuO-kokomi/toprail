@@ -132,6 +132,94 @@ pub fn frontmost_app_name() -> Option<String> {
     }
 }
 
+/// Returns the OS pasteboard change counter when supported (zero-cost polling check).
+pub fn clipboard_change_count() -> Option<i64> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::clipboard_change_count()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows::clipboard_change_count()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        crate::linux::clipboard_change_count()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        None
+    }
+}
+
+/// Reads plain UTF-8 text from the native OS clipboard.
+pub fn read_clipboard_text() -> Result<Option<String>, crate::PlatformError> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::read_clipboard_text()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows::read_clipboard_text()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        crate::linux::read_clipboard_text()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        Err(crate::PlatformError::Unsupported)
+    }
+}
+
+/// Writes plain UTF-8 text to the native OS clipboard.
+pub fn write_clipboard_text(text: &str) -> Result<(), crate::PlatformError> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::write_clipboard_text(text)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows::write_clipboard_text(text)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        crate::linux::write_clipboard_text(text)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = text;
+        Err(crate::PlatformError::Unsupported)
+    }
+}
+
+/// Reads the currently selected text from the focused desktop control when the process is
+/// already Accessibility-trusted (never prompts or blocks if untrusted).
+pub fn read_selected_text_if_trusted() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::read_selected_text_if_trusted()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// Reads the currently selected text (if Accessibility is already granted), falling back
+/// cleanly to the native OS clipboard text.
+pub fn read_selection_or_clipboard_text() -> Option<String> {
+    if let Some(selected) = read_selected_text_if_trusted() {
+        if !selected.trim().is_empty() {
+            return Some(selected);
+        }
+    }
+    read_clipboard_text()
+        .ok()
+        .flatten()
+        .filter(|s| !s.trim().is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

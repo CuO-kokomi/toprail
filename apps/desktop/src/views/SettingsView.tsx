@@ -1,4 +1,5 @@
-import { Check, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Keyboard, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { WIDGET_CATALOG } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
@@ -64,6 +65,36 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
   } = useHudStore();
 
   const enabledSet = new Set(settings.active_widgets.filter((w) => w.enabled).map((w) => w.id));
+  const [translatorSc, setTranslatorSc] = useState(settings.translator_shortcut);
+  const [selectionSc, setSelectionSc] = useState(settings.selection_translate_shortcut);
+  const [paletteSc, setPaletteSc] = useState(settings.palette_shortcut);
+
+  useEffect(() => {
+    setTranslatorSc(settings.translator_shortcut);
+    setSelectionSc(settings.selection_translate_shortcut);
+    setPaletteSc(settings.palette_shortcut);
+  }, [
+    settings.translator_shortcut,
+    settings.selection_translate_shortcut,
+    settings.palette_shortcut,
+  ]);
+
+  const commitShortcuts = () => {
+    const nextTranslator = translatorSc.trim() || 'Alt+A';
+    const nextSelection = selectionSc.trim() || 'Alt+D';
+    const nextPalette = paletteSc.trim() || 'CommandOrControl+Shift+K';
+    if (
+      nextTranslator !== settings.translator_shortcut ||
+      nextSelection !== settings.selection_translate_shortcut ||
+      nextPalette !== settings.palette_shortcut
+    ) {
+      void updateSettings({
+        translator_shortcut: nextTranslator,
+        selection_translate_shortcut: nextSelection,
+        palette_shortcut: nextPalette,
+      });
+    }
+  };
 
   return (
     <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
@@ -230,10 +261,85 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
             <ToggleRow
               label={t('settings_view.shortcuts_opt_in_label')}
               description={t('settings_view.shortcuts_opt_in_desc')}
-              checked={settings.global_shortcuts_opt_in}
-              onChange={(val) => void updateSettings({ global_shortcuts_opt_in: val })}
+              checked={settings.global_shortcuts_enabled}
+              testId="global_shortcuts_enabled"
+              onChange={(val) =>
+                void updateSettings({
+                  global_shortcuts_enabled: val,
+                  global_shortcuts_opt_in: val,
+                })
+              }
             />
           </div>
+
+          {settings.global_shortcuts_enabled && (
+            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/85">
+                  <Keyboard className="w-3.5 h-3.5 text-[var(--toprail-accent)]" />
+                  <span>{t('settings_view.shortcuts_hint')}</span>
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold text-white/55">
+                    {t('settings_view.shortcut_translator_label')}
+                  </span>
+                  <input
+                    type="text"
+                    value={translatorSc}
+                    onChange={(e) => setTranslatorSc(e.target.value)}
+                    onBlur={commitShortcuts}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder="Alt+A"
+                    className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[11px] font-mono text-white outline-none focus:border-white/30"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold text-white/55">
+                    {t('settings_view.shortcut_selection_label')}
+                  </span>
+                  <input
+                    type="text"
+                    value={selectionSc}
+                    onChange={(e) => setSelectionSc(e.target.value)}
+                    onBlur={commitShortcuts}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder="Alt+D"
+                    className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[11px] font-mono text-white outline-none focus:border-white/30"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold text-white/55">
+                    {t('settings_view.shortcut_palette_label')}
+                  </span>
+                  <input
+                    type="text"
+                    value={paletteSc}
+                    onChange={(e) => setPaletteSc(e.target.value)}
+                    onBlur={commitShortcuts}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder="CommandOrControl+Shift+K"
+                    className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[11px] font-mono text-white outline-none focus:border-white/30"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Environment */}

@@ -163,6 +163,44 @@ impl ClipboardWidgetService {
         self.ingest_at(text, meta, Utc::now())
     }
 
+    /// Observes a clipboard change using OS concealment metadata BEFORE text is even read.
+    /// When `meta` marks the pasteboard as concealed, transient, or from an excluded password
+    /// manager, `text` may be `None` so secret bytes are never read while still incrementing the
+    /// scrubbed counter.
+    pub fn observe_with_metadata(
+        &mut self,
+        text: Option<String>,
+        meta: &ClipboardMetadata,
+    ) -> ClipboardIngestOutcome {
+        let now = Utc::now();
+        self.purge_expired_at(now);
+
+        if !self.state.enabled {
+            return ClipboardIngestOutcome::IgnoredDisabled;
+        }
+        if self.state.paused {
+            return ClipboardIngestOutcome::IgnoredPaused;
+        }
+        if meta.is_concealed || meta.is_transient {
+            self.record_skip(SecretRuleKind::OsConcealedMarker);
+            return ClipboardIngestOutcome::SkippedSecret {
+                rule: SecretRuleKind::OsConcealedMarker,
+            };
+        }
+        if let Some(app) = meta.source_app.as_deref() {
+            if self.is_excluded_app(app) {
+                self.record_skip(SecretRuleKind::ExcludedApp);
+                return ClipboardIngestOutcome::SkippedSecret {
+                    rule: SecretRuleKind::ExcludedApp,
+                };
+            }
+        }
+        let Some(text) = text else {
+            return ClipboardIngestOutcome::IgnoredEmpty;
+        };
+        self.ingest_at(text, meta, now)
+    }
+
     /// Deterministic timestamp variant of [`Self::ingest_with_metadata`] for TTL expiry tests.
     pub fn ingest_at(
         &mut self,
@@ -532,5 +570,59 @@ mod tests {
         clip.ingest_at("final".into(), &meta, t0 + chrono::Duration::seconds(130));
         clip.clear_all();
         assert!(clip.state().items.is_empty());
+    }
+
+    #[test]
+    fn observe_with_metadata_skips_concealed_without_reading_text_and_ingests_normal() {
+        let mut clip = ClipboardWidgetService::default();
+        clip.set_enabled(true);
+
+        // Concealed pasteboard: text is None (never read from OS), counter still increments.
+        let concealed_res = clip.observe_with_metadata(
+            None,
+            &ClipboardMetadata {
+                is_concealed: true,
+                is_transient: false,
+                source_app: Some("com.apple.Terminal".into()),
+            },
+        );
+        assert_eq!(
+            concealed_res,
+            ClipboardIngestOutcome::SkippedSecret {
+                rule: SecretRuleKind::OsConcealedMarker,
+            }
+        );
+        assert_eq!(clip.scrubbed_count(), 1);
+        assert!(clip.state().items.is_empty());
+
+        // Excluded password manager: text is None (never read from OS).
+        let excluded_res = clip.observe_with_metadata(
+            None,
+            &ClipboardMetadata {
+                is_concealed: false,
+                is_transient: false,
+                source_app: Some("com.1password.1password".into()),
+            },
+        );
+        assert_eq!(
+            excluded_res,
+            ClipboardIngestOutcome::SkippedSecret {
+                rule: SecretRuleKind::ExcludedApp,
+            }
+        );
+        assert_eq!(clip.scrubbed_count(), 2);
+
+        // Normal text is ingested cleanly.
+        let normal_res = clip.observe_with_metadata(
+            Some("cargo test --workspace".into()),
+            &ClipboardMetadata {
+                is_concealed: false,
+                is_transient: false,
+                source_app: Some("com.apple.Terminal".into()),
+            },
+        );
+        assert_eq!(normal_res, ClipboardIngestOutcome::Stored);
+        assert_eq!(clip.state().items.len(), 1);
+        assert_eq!(clip.state().items[0].text, "cargo test --workspace");
     }
 }
