@@ -356,7 +356,9 @@
     "ollama_pick_detected": "Lista detectada",
     "ollama_model_placeholder": "Nombre del modelo de Ollama…",
     "invalid_base_url_hint": "Formato de URL base no válido. Usa una dirección http(s):// o restablece la predeterminada.",
-    "reset_base_url_retry": "Restablecer URL y reintentar"
+    "reset_base_url_retry": "Restablecer URL y reintentar",
+    "inline_placeholder": "Escribe y pulsa Enter…",
+    "new_input": "Limpiar y escribir"
   },
   "quick_launch": {
     "roles": {

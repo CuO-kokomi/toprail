@@ -356,7 +356,9 @@
     "ollama_pick_detected": "감지된 목록",
     "ollama_model_placeholder": "Ollama 모델 이름 입력…",
     "invalid_base_url_hint": "기본 URL 형식이 잘못되었습니다. http(s):// 주소를 입력하거나 기본값으로 재설정하세요.",
-    "reset_base_url_retry": "기본 URL 재설정 및 재시도"
+    "reset_base_url_retry": "기본 URL 재설정 및 재시도",
+    "inline_placeholder": "입력 후 Enter로 번역…",
+    "new_input": "지우고 새로 입력"
   },
   "quick_launch": {
     "roles": {

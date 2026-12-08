@@ -356,7 +356,9 @@
     "ollama_pick_detected": "Detected list",
     "ollama_model_placeholder": "Enter Ollama model name…",
     "invalid_base_url_hint": "Invalid Base URL format. Use an http(s):// endpoint or reset to the default address.",
-    "reset_base_url_retry": "Reset Base URL & Retry"
+    "reset_base_url_retry": "Reset Base URL & Retry",
+    "inline_placeholder": "Type & press Enter…",
+    "new_input": "Clear & type new text"
   },
   "quick_launch": {
     "roles": {

@@ -153,6 +153,7 @@ impl Default for InteractiveRegionState {
                 wants_keyboard: false,
                 expanded: false,
                 corner_radius: 17.0,
+                top_ear_radius: 10.0,
                 square_top_corners: true,
                 vibrancy_enabled: false,
             },
@@ -465,6 +466,7 @@ mod tests {
             wants_keyboard: false,
             expanded: false,
             corner_radius: 21.0,
+            top_ear_radius: 10.0,
             square_top_corners: true,
             vibrancy_enabled: false,
         };
@@ -483,6 +485,7 @@ mod tests {
             wants_keyboard: false,
             expanded: false,
             corner_radius: 21.0,
+            top_ear_radius: 10.0,
             square_top_corners: true,
             vibrancy_enabled: false,
         };
@@ -517,6 +520,7 @@ mod tests {
             wants_keyboard: false,
             expanded: true,
             corner_radius: 34.0,
+            top_ear_radius: 12.0,
             square_top_corners: true,
             vibrancy_enabled: true,
         };

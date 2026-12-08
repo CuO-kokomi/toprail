@@ -266,6 +266,8 @@ pub struct ActiveRect {
     #[serde(default = "default_corner_radius")]
     pub corner_radius: f64,
     #[serde(default)]
+    pub top_ear_radius: f64,
+    #[serde(default)]
     pub square_top_corners: bool,
     #[serde(default)]
     pub vibrancy_enabled: bool,
@@ -305,6 +307,7 @@ mod tests {
         }"#;
         let legacy: ActiveRect = serde_json::from_str(legacy_json).expect("legacy ActiveRect");
         assert_eq!(legacy.corner_radius, 21.0);
+        assert_eq!(legacy.top_ear_radius, 0.0);
         assert!(!legacy.square_top_corners);
         assert!(!legacy.vibrancy_enabled);
 
@@ -316,6 +319,7 @@ mod tests {
             wants_keyboard: true,
             expanded: true,
             corner_radius: 34.0,
+            top_ear_radius: 12.0,
             square_top_corners: true,
             vibrancy_enabled: true,
         };

@@ -2,6 +2,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -44,6 +45,7 @@ import type { TitleAlignment } from '@/components/WidgetCard';
 import { WidgetManagerDrawer } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
 import { formatElapsedCompact } from '@/lib/format';
+import { buildFlushEarBorderPath, buildFlushEarSilhouettePath } from '@/lib/hudShape';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { ActiveRect, ContextMenuLabels, OverlayTab, WidgetId } from '@/types/protocol';
@@ -69,8 +71,11 @@ const NATURAL_WIDGET_STRIP_HEIGHT_PX =
 const COLLAPSED_FLUSH_HEIGHT_PX = 34;
 const COLLAPSED_FLOATING_HEIGHT_PX = 36;
 const COLLAPSED_PEEK_HEIGHT_PX = 24;
+const COLLAPSED_BODY_WIDTH_PX = 260;
+const FLUSH_COLLAPSED_EAR_RADIUS_PX = 10;
+const FLUSH_EXPANDED_EAR_RADIUS_PX = 12;
 const MAX_ENVELOPE_INNER_WIDTH_PX = 1720;
-const FLUSH_TOP_TUCK_PX = 4;
+const MAC_FLUSH_TOP_OFFSET_PX = 5;
 const FALLBACK_MENU_WIDTH_PX = 212;
 const FALLBACK_MENU_HEIGHT_PX = 380;
 const FALLBACK_SUBMENU_WIDTH_PX = 152;
@@ -126,6 +131,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   } = useHudStore();
 
   const islandRef = useRef<HTMLDivElement | null>(null);
+  const borderSvgRef = useRef<SVGSVGElement | null>(null);
+  const borderPathRef = useRef<SVGPathElement | null>(null);
+  const borderGradId = useId();
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekRetractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baselinePeekKeyRef = useRef<string | null>(null);
@@ -136,6 +144,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [draggingId, setDraggingId] = useState<WidgetId | null>(null);
   const [removeReady, setRemoveReady] = useState(false);
   const [statusPeeking, setStatusPeeking] = useState(false);
+  const [hudInputFocused, setHudInputFocused] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const [langSubmenuOpen, setLangSubmenuOpen] = useState(false);
@@ -289,7 +298,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const wantsKeyboard =
     expanded &&
-    (inlineMode === 'sessions' ||
+    (hudInputFocused ||
+      inlineMode === 'sessions' ||
       inlineMode === 'translator' ||
       inlineMode === 'settings' ||
       inlineMode === 'question' ||
@@ -297,16 +307,39 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       inlineMode === 'cost' ||
       settings.clipboard_opt_in);
 
+  // Release inline keyboard focus cleanly when the island collapses or another OS app takes focus.
+  useEffect(() => {
+    if (!expanded) {
+      setHudInputFocused(false);
+    }
+  }, [expanded]);
+
+  useEffect(() => {
+    const onWindowBlur = () => setHudInputFocused(false);
+    window.addEventListener('blur', onWindowBlur);
+    return () => window.removeEventListener('blur', onWindowBlur);
+  }, []);
+
   const inTauri = isTauriRuntime();
+  const isMacPlatform =
+    typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
   const isFlush = settings.placement === 'flush_top';
-  const flushTopTuck = isFlush && inTauri ? FLUSH_TOP_TUCK_PX : 0;
+  // On macOS Tauri, HudEnvelope::FLUSH_TOP_TUCK positions the window 5pt above screen.frame.maxY.
+  // Offsetting the island container by 5px aligns y=0 of the concave top ears right on the
+  // physical top edge of the display so the full 10px/12px outward flare is visible with zero cut-off.
+  const macFlushTopOffset = isFlush && inTauri && isMacPlatform ? MAC_FLUSH_TOP_OFFSET_PX : 0;
+  const topEarRadius = isFlush
+    ? expanded
+      ? FLUSH_EXPANDED_EAR_RADIUS_PX
+      : FLUSH_COLLAPSED_EAR_RADIUS_PX
+    : 0;
+  const expandedEarRadius = isFlush ? FLUSH_EXPANDED_EAR_RADIUS_PX : 0;
 
   // Dynamic island sizing purely from active widget count (zero pagination arrows, zero clipping):
-  // - Every widget card is locked to a crisp 170×170 (1:1) natural aspect ratio.
-  // - 2–8 cards fit at 100% native scale on a 1470pt MacBook (8 cards = 1440px <= 1454px).
-  // - 2–9 cards fit at 100% native scale on 1728pt / 1920pt / 2560pt displays (9 cards = 1618px <= 1720px).
-  // - If N natural cards exceed the current screen width (e.g. 9 cards on 1470pt), uniformly scale
-  //   both width and height by fitScale so every card keeps its exact 1:1 aspect ratio.
+  // - Every widget card is locked to a crisp 170×160 natural size inside `bodyWidth`.
+  // - In flush_top mode, total silhouette width = `bodyWidth + 2 * earR` so inner content sits
+  //   strictly inside `bodyWidth` while still fitting 8 full-size cards on a 1470pt MacBook
+  //   (1440 + 24 = 1464 <= 1470) and 9 full-size cards on wide displays (1618 + 24 = 1642 <= 1768).
   const widgetCount = Math.max(2, activeWidgets.length);
   const cardGap = widgetCount >= 8 ? 8 : 10;
   const padX = widgetCount >= 8 ? 12 : 16;
@@ -317,10 +350,12 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     inTauri && monitorMetrics
       ? Math.min(viewportWidth, monitorMetrics.width_logical)
       : viewportWidth;
-  const maxExpandedWidth = Math.max(
-    360,
-    Math.min(MAX_ENVELOPE_INNER_WIDTH_PX, hostWidth - 16),
-  );
+  const maxExpandedWidth = isFlush
+    ? Math.max(
+        340,
+        Math.min(MAX_ENVELOPE_INNER_WIDTH_PX, hostWidth - 4 - expandedEarRadius * 2),
+      )
+    : Math.max(360, Math.min(MAX_ENVELOPE_INNER_WIDTH_PX, hostWidth - 16));
 
   const fitScale =
     naturalWidgetsWidth > maxExpandedWidth ? maxExpandedWidth / naturalWidgetsWidth : 1;
@@ -339,12 +374,28 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       : 18;
   const squareTopCorners = isFlush;
 
-  // Sync exact ActiveRect geometry & native vibrancy mask metadata to Tauri backend
-  // on every mount, mode switch, resize, and spring morph frame.
+  // Sync exact ActiveRect geometry, live SVG concave-ear silhouette, and native vibrancy mask
+  // metadata to Tauri backend on every mount, mode switch, resize, and spring morph frame.
   const syncActiveRect = useCallback(() => {
     const el = islandRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+
+    // Update live concave-ear CSS clipPath & open-top SVG border path synchronously with frame geometry.
+    if (squareTopCorners && rect.width > 2 && rect.height > 2) {
+      const clipD = buildFlushEarSilhouettePath(rect.width, rect.height, cornerRadius, topEarRadius);
+      const borderD = buildFlushEarBorderPath(rect.width, rect.height, cornerRadius, topEarRadius);
+      el.style.clipPath = `path("${clipD}")`;
+      if (borderSvgRef.current) {
+        borderSvgRef.current.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+      }
+      if (borderPathRef.current) {
+        borderPathRef.current.setAttribute('d', borderD);
+      }
+    } else {
+      el.style.clipPath = '';
+    }
+
     const next: ActiveRect = {
       x: Math.round(rect.left),
       y: Math.round(rect.top),
@@ -353,6 +404,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       wants_keyboard: wantsKeyboard,
       expanded,
       corner_radius: cornerRadius,
+      top_ear_radius: topEarRadius,
       square_top_corners: squareTopCorners,
       vibrancy_enabled: expanded,
     };
@@ -366,6 +418,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       prev.wants_keyboard === next.wants_keyboard &&
       prev.expanded === next.expanded &&
       prev.corner_radius === next.corner_radius &&
+      prev.top_ear_radius === next.top_ear_radius &&
       prev.square_top_corners === next.square_top_corners &&
       prev.vibrancy_enabled === next.vibrancy_enabled
     ) {
@@ -373,7 +426,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     }
     lastReportedRectRef.current = next;
     reportActiveRect(next);
-  }, [cornerRadius, expanded, reportActiveRect, squareTopCorners, wantsKeyboard]);
+  }, [cornerRadius, expanded, reportActiveRect, squareTopCorners, topEarRadius, wantsKeyboard]);
 
   useEffect(() => {
     syncActiveRect();
@@ -412,7 +465,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         setExpanded(true);
       }
     } else {
-      if (locked || draggingId !== null || menuOpen || inlineMode !== 'widgets') {
+      if (
+        locked ||
+        draggingId !== null ||
+        menuOpen ||
+        inlineMode !== 'widgets' ||
+        hudInputFocused
+      ) {
         return;
       }
       if (collapseTimerRef.current) {
@@ -422,7 +481,18 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         setExpanded(false);
       }, 120);
     }
-  }, [draggingId, expanded, hovered, inTauri, inlineMode, locked, menuOpen, pendingApproval, setExpanded]);
+  }, [
+    draggingId,
+    expanded,
+    hovered,
+    hudInputFocused,
+    inTauri,
+    inlineMode,
+    locked,
+    menuOpen,
+    pendingApproval,
+    setExpanded,
+  ]);
 
   // Global keyboard shortcuts inside the island: Y / N / A for approvals, Esc to dismiss inline view.
   useEffect(() => {
@@ -434,6 +504,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         target instanceof HTMLSelectElement;
 
       if (ev.key === 'Escape') {
+        if (isTyping && target instanceof HTMLElement) {
+          target.blur();
+          setHudInputFocused(false);
+          return;
+        }
         if (menuOpen) {
           setMenuOpen(false);
           setLangSubmenuOpen(false);
@@ -604,8 +679,14 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const handleMouseLeave = () => {
     setHovered(false);
-    // Keep open when locked, dragging, quick-menu open, or inside an interactive modal/form view.
-    if (locked || draggingId !== null || menuOpen || inlineMode !== 'widgets') {
+    // Keep open when locked, dragging, quick-menu open, typing inside a widget, or in inline view.
+    if (
+      locked ||
+      draggingId !== null ||
+      menuOpen ||
+      inlineMode !== 'widgets' ||
+      hudInputFocused
+    ) {
       return;
     }
     cancelPendingCollapse();
@@ -678,7 +759,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     settings.peek_on_status_change &&
     (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
 
-  const expandedWidth = useMemo(() => {
+  const expandedBodyWidth = useMemo(() => {
     if (inlineMode === 'question') return Math.min(740, maxExpandedWidth);
     if (inlineMode === 'add_widgets') return Math.min(640, maxExpandedWidth);
     if (inlineMode !== 'widgets') return Math.min(860, maxExpandedWidth);
@@ -686,25 +767,41 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, [inlineMode, maxExpandedWidth, scaledWidgetsWidth]);
 
   const expandedHeight = useMemo(() => {
-    if (inlineMode === 'question') return 220 + flushTopTuck;
-    if (inlineMode === 'add_widgets') return 226 + flushTopTuck;
-    if (inlineMode !== 'widgets') return 344 + flushTopTuck;
-    return scaledWidgetsHeight + flushTopTuck;
-  }, [flushTopTuck, inlineMode, scaledWidgetsHeight]);
+    if (inlineMode === 'question') return 220;
+    if (inlineMode === 'add_widgets') return 226;
+    if (inlineMode !== 'widgets') return 344;
+    return scaledWidgetsHeight;
+  }, [inlineMode, scaledWidgetsHeight]);
 
   const collapsedBaseHeight = isFlush ? COLLAPSED_FLUSH_HEIGHT_PX : COLLAPSED_FLOATING_HEIGHT_PX;
-  const collapsedHeight =
-    (showPeekLine ? collapsedBaseHeight + COLLAPSED_PEEK_HEIGHT_PX : collapsedBaseHeight) +
-    flushTopTuck;
-  const targetWidth = expanded ? expandedWidth : 260;
+  const collapsedHeight = showPeekLine
+    ? collapsedBaseHeight + COLLAPSED_PEEK_HEIGHT_PX
+    : collapsedBaseHeight;
+  const targetBodyWidth = expanded ? expandedBodyWidth : COLLAPSED_BODY_WIDTH_PX;
+  const targetWidth = targetBodyWidth + topEarRadius * 2;
   const targetHeight = expanded ? expandedHeight : collapsedHeight;
+
+  const initialClipPathD = useMemo(
+    () =>
+      isFlush
+        ? buildFlushEarSilhouettePath(targetWidth, targetHeight, cornerRadius, topEarRadius)
+        : '',
+    [cornerRadius, isFlush, targetHeight, targetWidth, topEarRadius],
+  );
+  const initialBorderPathD = useMemo(
+    () =>
+      isFlush
+        ? buildFlushEarBorderPath(targetWidth, targetHeight, cornerRadius, topEarRadius)
+        : '',
+    [cornerRadius, isFlush, targetHeight, targetWidth, topEarRadius],
+  );
 
   const borderRadiusStyle = isFlush
     ? {
         borderTopLeftRadius: 0,
         borderTopRightRadius: 0,
-        borderBottomLeftRadius: cornerRadius,
-        borderBottomRightRadius: cornerRadius,
+        borderBottomLeftRadius: 0,
+        borderBottomRightRadius: 0,
       }
     : {
         borderTopLeftRadius: cornerRadius,
@@ -862,13 +959,16 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   return (
     <div
+      style={macFlushTopOffset > 0 ? { paddingTop: macFlushTopOffset } : undefined}
       className={`flex flex-col items-center w-full h-full pointer-events-none ${
         isFlush || inTauri ? 'pt-0' : 'pt-2.5'
       }`}
     >
       <motion.div
         ref={islandRef}
+        initial={false}
         data-flush-top={isFlush ? 'true' : 'false'}
+        data-top-ear-radius={topEarRadius}
         data-hud-expanded={expanded ? 'true' : 'false'}
         data-peek-active={showPeekLine ? 'true' : 'false'}
         animate={{
@@ -881,16 +981,94 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         onAnimationComplete={syncActiveRect}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
+        onPointerDownCapture={(e) => {
+          const el = e.target as HTMLElement | null;
+          if (el?.closest('input, textarea, [contenteditable="true"]')) {
+            setHudInputFocused(true);
+          }
+        }}
+        onFocusCapture={(e) => {
+          const el = e.target as HTMLElement | null;
+          if (el?.closest('input, textarea, [contenteditable="true"]')) {
+            setHudInputFocused(true);
+          }
+        }}
+        onBlurCapture={() => {
+          requestAnimationFrame(() => {
+            const active = document.activeElement as HTMLElement | null;
+            const stillTyping = Boolean(
+              active &&
+                islandRef.current?.contains(active) &&
+                active.closest('input, textarea, [contenteditable="true"]'),
+            );
+            setHudInputFocused(stillTyping);
+          });
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
           openContextMenuAt(e.clientX, e.clientY);
         }}
-        style={{ paddingTop: flushTopTuck }}
+        style={isFlush && initialClipPathD ? { clipPath: `path("${initialClipPathD}")` } : undefined}
         className={`pointer-events-auto relative overflow-hidden ${
           expanded ? 'toprail-glass' : 'toprail-pill-glass'
-        } ${completionFlash && !expanded ? 'toprail-completion-glow' : ''}`}
+        } ${completionFlash && !expanded && !isFlush ? 'toprail-completion-glow' : ''}`}
       >
+        {/* Crisp open-top SVG hairline following concave ears + vertical sides + rounded bottom (zero top edge line) */}
+        {isFlush && (
+          <svg
+            ref={borderSvgRef}
+            data-flush-ear-border="true"
+            viewBox={`0 0 ${targetWidth} ${targetHeight}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full z-30 overflow-visible"
+          >
+            <defs>
+              <linearGradient id={borderGradId} x1="0" y1="0" x2="0" y2="1">
+                {completionFlash && !expanded ? (
+                  <>
+                    <stop offset="0%" stopColor="rgba(52, 211, 153, 0.0)" />
+                    <stop offset="16%" stopColor="rgba(52, 211, 153, 0.95)" />
+                    <stop offset="100%" stopColor="rgba(52, 211, 153, 0.95)" />
+                  </>
+                ) : expanded ? (
+                  <>
+                    <stop offset="0%" stopColor="rgba(255, 255, 255, 0.0)" />
+                    <stop offset="14%" stopColor="rgba(255, 255, 255, 0.14)" />
+                    <stop offset="52%" stopColor="rgba(255, 255, 255, 0.08)" />
+                    <stop offset="100%" stopColor="rgba(255, 255, 255, 0.04)" />
+                  </>
+                ) : (
+                  <>
+                    <stop offset="0%" stopColor="rgba(255, 255, 255, 0.0)" />
+                    <stop offset="22%" stopColor="rgba(255, 255, 255, 0.10)" />
+                    <stop offset="100%" stopColor="rgba(255, 255, 255, 0.08)" />
+                  </>
+                )}
+              </linearGradient>
+            </defs>
+            <path
+              ref={borderPathRef}
+              d={initialBorderPathD}
+              fill="none"
+              stroke={`url(#${borderGradId})`}
+              strokeWidth={completionFlash && !expanded ? 3 : 2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        )}
+
+        <div
+          style={
+            topEarRadius > 0
+              ? { paddingLeft: topEarRadius, paddingRight: topEarRadius }
+              : undefined
+          }
+          className="relative z-10 flex flex-col w-full h-full box-border"
+        >
         <AnimatePresence mode="wait" initial={false}>
           {!expanded ? (
             <motion.div
@@ -1256,6 +1434,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
             </motion.div>
           )}
         </AnimatePresence>
+        </div>
       </motion.div>
 
       {/* Browser-preview fallback context menu rendered in a top-level fixed portal outside motion.div */}

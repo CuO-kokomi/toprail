@@ -356,7 +356,9 @@
     "ollama_pick_detected": "選擇本機模型",
     "ollama_model_placeholder": "輸入 Ollama 模型名稱…",
     "invalid_base_url_hint": "介面網址格式無效，請輸入有效的 http(s):// 位址，或一鍵重設為預設位址。",
-    "reset_base_url_retry": "重設介面網址並重試"
+    "reset_base_url_retry": "重設介面網址並重試",
+    "inline_placeholder": "輸入文字，Enter 翻譯…",
+    "new_input": "清除並輸入新文字"
   },
   "quick_launch": {
     "roles": {

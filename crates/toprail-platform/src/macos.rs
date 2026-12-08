@@ -112,6 +112,7 @@ struct VibrancyMaskKey {
     width_px: i32,
     height_px: i32,
     radius_px: i32,
+    top_ear_radius_px: i32,
     square_top: bool,
 }
 
@@ -276,16 +277,18 @@ impl MacOsWindowController {
         vev
     }
 
-    /// Renders a concrete Retina-resolution alpha-mask `NSImage` for `NSVisualEffectView.setMaskImage`.
-    /// Using Apple's official `maskImage` API clips macOS's behind-window `CABackdropLayer` cleanly
-    /// without the 90° rectangular corner artifacts left by `CALayer.cornerRadius`.
-    fn build_rounded_mask_image(
+    /// Renders the concrete Retina-resolution `NSBitmapImageRep` alpha mask for
+    /// `NSVisualEffectView.setMaskImage`.
+    /// When `square_top_corners && top_ear_radius > 0.0`, draws the subtle Apple MacBook Notch
+    /// outward concave top-ear silhouette matching the WebView SVG clipPath pixel-for-pixel.
+    fn build_rounded_mask_bitmap(
         width: f64,
         height: f64,
         corner_radius: f64,
         square_top_corners: bool,
+        top_ear_radius: f64,
         scale: f64,
-    ) -> Option<Retained<NSImage>> {
+    ) -> Option<Retained<NSBitmapImageRep>> {
         if width < 1.0 || height < 1.0 {
             return None;
         }
@@ -315,8 +318,76 @@ impl MacOsWindowController {
         NSGraphicsContext::setCurrentContext(Some(&ctx));
 
         NSColor::blackColor().setFill();
-        let r = corner_radius.max(0.0).min((width / 2.0).min(height / 2.0));
-        let path = if square_top_corners && r > 0.0 {
+        let ear_r = if square_top_corners {
+            top_ear_radius
+                .max(0.0)
+                .min((width / 2.0 - 1.0).max(0.0))
+                .min(height / 2.0)
+        } else {
+            0.0
+        };
+        let body_w = (width - 2.0 * ear_r).max(0.0);
+        let r = corner_radius
+            .max(0.0)
+            .min(body_w / 2.0)
+            .min(if ear_r > 0.0 {
+                (height - ear_r).max(0.0)
+            } else {
+                height / 2.0
+            });
+        let path = if square_top_corners && ear_r > 0.0 {
+            let p = NSBezierPath::bezierPath();
+            // Non-flipped AppKit coordinates: y = 0 is bottom, y = height is top.
+            // Top edge: (0, height) -> (width, height)
+            p.moveToPoint(NSPoint::new(0.0, height));
+            p.lineToPoint(NSPoint::new(width, height));
+            // Top-right concave quarter-circle arc (center (width, height - ear_r), radius ear_r):
+            // (width, height) [90°] -> (width - ear_r, height - ear_r) [180°], counter-clockwise.
+            p.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
+                NSPoint::new(width, height - ear_r),
+                ear_r,
+                90.0,
+                180.0,
+                false,
+            );
+            // Right vertical side: (width - ear_r, height - ear_r) -> (width - ear_r, r)
+            p.lineToPoint(NSPoint::new(width - ear_r, r));
+            // Bottom-right convex arc: (width - ear_r, r) -> (width - ear_r - r, 0)
+            if r > 0.0 {
+                p.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
+                    NSPoint::new(width - ear_r - r, r),
+                    r,
+                    0.0,
+                    -90.0,
+                    true,
+                );
+            }
+            // Bottom edge: (width - ear_r - r, 0) -> (ear_r + r, 0)
+            p.lineToPoint(NSPoint::new(ear_r + r, 0.0));
+            // Bottom-left convex arc: (ear_r + r, 0) -> (ear_r, r)
+            if r > 0.0 {
+                p.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
+                    NSPoint::new(ear_r + r, r),
+                    r,
+                    -90.0,
+                    -180.0,
+                    true,
+                );
+            }
+            // Left vertical side: (ear_r, r) -> (ear_r, height - ear_r)
+            p.lineToPoint(NSPoint::new(ear_r, height - ear_r));
+            // Top-left concave quarter-circle arc (center (0, height - ear_r), radius ear_r):
+            // (ear_r, height - ear_r) [0°] -> (0, height) [90°], counter-clockwise.
+            p.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(
+                NSPoint::new(0.0, height - ear_r),
+                ear_r,
+                0.0,
+                90.0,
+                false,
+            );
+            p.closePath();
+            p
+        } else if square_top_corners && r > 0.0 {
             let p = NSBezierPath::bezierPath();
             // Non-flipped AppKit coordinates: y = 0 is bottom, y = height is top.
             p.moveToPoint(NSPoint::new(0.0, height));
@@ -354,17 +425,41 @@ impl MacOsWindowController {
         path.fill();
         NSGraphicsContext::restoreGraphicsState_class();
 
+        Some(rep)
+    }
+
+    /// Renders a concrete Retina-resolution alpha-mask `NSImage` for `NSVisualEffectView.setMaskImage`.
+    /// Using Apple's official `maskImage` API clips macOS's behind-window `CABackdropLayer` cleanly
+    /// without the 90° rectangular corner artifacts left by `CALayer.cornerRadius`.
+    fn build_rounded_mask_image(
+        width: f64,
+        height: f64,
+        corner_radius: f64,
+        square_top_corners: bool,
+        top_ear_radius: f64,
+        scale: f64,
+    ) -> Option<Retained<NSImage>> {
+        let rep = Self::build_rounded_mask_bitmap(
+            width,
+            height,
+            corner_radius,
+            square_top_corners,
+            top_ear_radius,
+            scale,
+        )?;
         let image = NSImage::initWithSize(NSImage::alloc(), NSSize::new(width, height));
         image.addRepresentation(&rep);
         Some(image)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply_vibrancy_mask_image(
         vev: &NSVisualEffectView,
         width: f64,
         height: f64,
         corner_radius: f64,
         square_top_corners: bool,
+        top_ear_radius: f64,
         scale: f64,
         cache_slot: &mut Option<VibrancyMaskKey>,
     ) {
@@ -372,18 +467,29 @@ impl MacOsWindowController {
             return;
         }
         let scale = scale.clamp(1.0, 4.0);
+        let effective_ear = if square_top_corners {
+            top_ear_radius.max(0.0)
+        } else {
+            0.0
+        };
         let key = VibrancyMaskKey {
             width_px: (width * scale).round() as i32,
             height_px: (height * scale).round() as i32,
             radius_px: (corner_radius.max(0.0) * scale).round() as i32,
+            top_ear_radius_px: (effective_ear * scale).round() as i32,
             square_top: square_top_corners,
         };
         if *cache_slot == Some(key) {
             return;
         }
-        if let Some(mask) =
-            Self::build_rounded_mask_image(width, height, corner_radius, square_top_corners, scale)
-        {
+        if let Some(mask) = Self::build_rounded_mask_image(
+            width,
+            height,
+            corner_radius,
+            square_top_corners,
+            effective_ear,
+            scale,
+        ) {
             vev.setMaskImage(Some(&mask));
             if let Some(layer) = vev.layer() {
                 layer.setBorderWidth(0.0);
@@ -435,6 +541,11 @@ impl MacOsWindowController {
                 adj_h,
                 (rect.corner_radius - 0.5).max(0.0),
                 rect.square_top_corners,
+                if rect.square_top_corners {
+                    rect.top_ear_radius.max(0.0)
+                } else {
+                    0.0
+                },
                 scale,
                 mask_cache,
             );
@@ -796,7 +907,12 @@ impl PlatformWindowOps for MacOsWindowController {
         let Some(_mtm) = MainThreadMarker::new() else {
             return Ok(());
         };
-        let window_ptr = self.inner.lock().ok().and_then(|g| g.window_ptr);
+        let (window_ptr, vibrancy_ptr) = self
+            .inner
+            .lock()
+            .ok()
+            .map(|g| (g.window_ptr, g.hud_vibrancy_ptr))
+            .unwrap_or((None, None));
         let Some(ptr) = window_ptr else {
             return Ok(());
         };
@@ -805,6 +921,31 @@ impl PlatformWindowOps for MacOsWindowController {
         if wants_keyboard {
             if !window.isKeyWindow() {
                 window.makeKeyWindow();
+            }
+            // Restore WKWebView as first responder if a prior non-keyboard state cleared it,
+            // so clicking an inline <textarea>/<input> inside the expanded HUD accepts typing
+            // & IME immediately without requiring a second click.
+            let needs_responder = match window.firstResponder() {
+                None => true,
+                Some(resp) => std::ptr::eq(
+                    Retained::as_ptr(&resp).cast::<c_void>(),
+                    (window as *const NSWindow).cast::<c_void>(),
+                ),
+            };
+            if needs_responder {
+                if let Some(content_view) = window.contentView() {
+                    let subviews = content_view.subviews();
+                    for idx in (0..subviews.count()).rev() {
+                        let subview = subviews.objectAtIndex(idx);
+                        let sub_ptr = Retained::as_ptr(&subview) as usize;
+                        if Some(sub_ptr) == vibrancy_ptr {
+                            continue;
+                        }
+                        if window.makeFirstResponder(Some(&subview)) {
+                            break;
+                        }
+                    }
+                }
             }
         } else if prev || window.isKeyWindow() {
             let _ = window.makeFirstResponder(None);
@@ -921,6 +1062,7 @@ impl PlatformWindowOps for MacOsWindowController {
                     bounds.size.height,
                     24.0,
                     false,
+                    0.0,
                     scale,
                     &mut overlay_mask_key,
                 );
@@ -937,6 +1079,7 @@ impl PlatformWindowOps for MacOsWindowController {
                     bounds.size.height,
                     24.0,
                     false,
+                    0.0,
                     scale,
                     &mut overlay_mask_key,
                 );
@@ -1584,19 +1727,131 @@ mod tests {
     #[test]
     fn builds_retina_rounded_mask_image_for_both_corner_modes() {
         let flush_mask =
-            MacOsWindowController::build_rounded_mask_image(760.0, 200.0, 33.5, true, 2.0)
-                .expect("flush-top mask image should render");
+            MacOsWindowController::build_rounded_mask_image(760.0, 200.0, 33.5, true, 12.0, 2.0)
+                .expect("flush-top concave-ear mask image should render");
         assert_eq!(flush_mask.size().width, 760.0);
         assert_eq!(flush_mask.size().height, 200.0);
 
         let floating_mask =
-            MacOsWindowController::build_rounded_mask_image(760.0, 200.0, 33.5, false, 2.0)
+            MacOsWindowController::build_rounded_mask_image(760.0, 200.0, 33.5, false, 0.0, 2.0)
                 .expect("floating rounded mask image should render");
         assert_eq!(floating_mask.size().width, 760.0);
         assert_eq!(floating_mask.size().height, 200.0);
 
         assert!(
-            MacOsWindowController::build_rounded_mask_image(0.0, 200.0, 33.5, false, 2.0).is_none()
+            MacOsWindowController::build_rounded_mask_image(0.0, 200.0, 33.5, false, 0.0, 2.0)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn concave_top_ear_mask_bitmap_has_exact_orientation_and_geometry() {
+        let width = 280.0;
+        let height = 182.0;
+        let bottom_r = 30.0;
+        let ear_r = 12.0;
+        let scale = 2.0;
+
+        let rep = MacOsWindowController::build_rounded_mask_bitmap(
+            width, height, bottom_r, true, ear_r, scale,
+        )
+        .expect("concave top-ear Retina bitmap should render");
+
+        let px_w = rep.pixelsWide();
+        let px_h = rep.pixelsHigh();
+        assert_eq!(px_w, (width * scale) as isize);
+        assert_eq!(px_h, (height * scale) as isize);
+
+        // Helper reading alpha byte [0..255] from top-down Retina bitmap pixel coordinates.
+        let alpha_at = |x_pt: f64, y_from_top_pt: f64| -> u8 {
+            let px = (x_pt * scale).round().clamp(0.0, (px_w - 1) as f64) as isize;
+            let py = (y_from_top_pt * scale)
+                .round()
+                .clamp(0.0, (px_h - 1) as f64) as isize;
+            let color = rep
+                .colorAtX_y(px, py)
+                .expect("bitmap pixel color should be readable");
+            (color.alphaComponent() * 255.0).round() as u8
+        };
+
+        // 1. Top-left outer ear (inside [0..ear_r] at top_edge y=0): must be opaque (proves top-up orientation + outward ear!)
+        //    Note: At x=1pt the mathematical cusp height is only 1^2/(2*12)=0.04pt (<0.1px), while
+        //    from x=ear_r*0.5..ear_r the flared ear fills the top row cleanly, and x=1pt on the
+        //    topmost pixel has non-zero coverage; verify both outer ear body & top-right symmetry.
+        let top_left_ear = alpha_at(ear_r * 0.6, 0.0);
+        assert!(
+            top_left_ear > 200,
+            "top-left outer ear at (x={}, y=0) should be opaque, got alpha={}",
+            ear_r * 0.6,
+            top_left_ear
+        );
+        let top_right_ear = alpha_at(width - ear_r * 0.6, 0.0);
+        assert!(
+            top_right_ear > 200,
+            "top-right outer ear at (x={}, y=0) should be opaque, got alpha={}",
+            width - ear_r * 0.6,
+            top_right_ear
+        );
+
+        // 2. Under left & right ear cutouts (x=1, y=ear_r + 2): must be strictly transparent (alpha == 0).
+        let under_left_ear = alpha_at(1.0, ear_r + 2.0);
+        assert_eq!(
+            under_left_ear,
+            0,
+            "under left ear cutout (x=1, y={}) must be transparent, got alpha={}",
+            ear_r + 2.0,
+            under_left_ear
+        );
+        let under_left_ear_mid = alpha_at(ear_r * 0.6, ear_r + 2.0);
+        assert_eq!(
+            under_left_ear_mid,
+            0,
+            "under left ear mid (x={}, y={}) must be transparent, got alpha={}",
+            ear_r * 0.6,
+            ear_r + 2.0,
+            under_left_ear_mid
+        );
+        let under_right_ear = alpha_at(width - 1.5, ear_r + 2.0);
+        assert_eq!(
+            under_right_ear, 0,
+            "under right ear cutout must be transparent, got alpha={}",
+            under_right_ear
+        );
+
+        // 3. Main body (x = ear_r + 4, y = ear_r + 4): must be opaque (alpha > 200).
+        let main_body = alpha_at(ear_r + 4.0, ear_r + 4.0);
+        assert!(
+            main_body > 200,
+            "main body (x={}, y={}) must be opaque, got alpha={}",
+            ear_r + 4.0,
+            ear_r + 4.0,
+            main_body
+        );
+
+        // 4. Bottom-left & bottom-right outside corners (y = bottom_edge): must be transparent (alpha == 0).
+        let bottom_left_outside = alpha_at(1.0, height - 0.5);
+        assert_eq!(
+            bottom_left_outside, 0,
+            "bottom-left outside corner must be transparent, got alpha={}",
+            bottom_left_outside
+        );
+        let bottom_left_under_ear = alpha_at(ear_r * 0.6, height - 0.5);
+        assert_eq!(
+            bottom_left_under_ear, 0,
+            "bottom-left under ear must be transparent (proves mask is NOT upside-down), got alpha={}",
+            bottom_left_under_ear
+        );
+        let bottom_left_curve_outside = alpha_at(ear_r + 2.0, height - 2.0);
+        assert_eq!(
+            bottom_left_curve_outside, 0,
+            "outside bottom-left convex arc must be transparent, got alpha={}",
+            bottom_left_curve_outside
+        );
+        let bottom_right_outside = alpha_at(width - 1.5, height - 0.5);
+        assert_eq!(
+            bottom_right_outside, 0,
+            "bottom-right outside corner must be transparent, got alpha={}",
+            bottom_right_outside
         );
     }
 

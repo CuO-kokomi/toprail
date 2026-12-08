@@ -393,6 +393,7 @@ export interface ActiveRect {
   wants_keyboard: boolean;
   expanded: boolean;
   corner_radius?: number;
+  top_ear_radius?: number;
   square_top_corners?: boolean;
   vibrancy_enabled?: boolean;
 }

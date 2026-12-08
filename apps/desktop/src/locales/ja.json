@@ -356,7 +356,9 @@
     "ollama_pick_detected": "検出一覧から選択",
     "ollama_model_placeholder": "Ollama モデル名を入力…",
     "invalid_base_url_hint": "ベース URL の形式が無効です。http(s):// 形式の URL を入力するか、デフォルトにリセットしてください。",
-    "reset_base_url_retry": "URL をリセットして再試行"
+    "reset_base_url_retry": "URL をリセットして再試行",
+    "inline_placeholder": "入力して Enter で翻訳…",
+    "new_input": "クリアして新規入力"
   },
   "quick_launch": {
     "roles": {
