@@ -103,6 +103,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     inlineMode,
     completionFlash,
     peekVisible,
+    windowingCapability,
     monitorMetrics,
     settings,
     fleet,
@@ -310,6 +311,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, []);
 
   const inTauri = isTauriRuntime();
+  const isWindowsTightHud = inTauri && windowingCapability === 'windows_win32_topmost';
   const isFlush = settings.placement === 'flush_top';
   const topEarRadius = 0;
 
@@ -322,8 +324,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const naturalWidgetsWidth =
     widgetCount * CARD_WIDTH_PX + (widgetCount - 1) * cardGap + padX * 2;
 
-  const hostWidth =
-    inTauri && monitorMetrics
+  const hostWidth = isWindowsTightHud
+    ? (monitorMetrics?.width_logical ?? Math.max(viewportWidth, 1280))
+    : inTauri && monitorMetrics
       ? Math.min(viewportWidth, monitorMetrics.width_logical)
       : viewportWidth;
   const maxExpandedWidth = isFlush
@@ -337,6 +340,32 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     fitScale < 1
       ? Math.ceil(NATURAL_WIDGET_STRIP_HEIGHT_PX * fitScale)
       : NATURAL_WIDGET_STRIP_HEIGHT_PX;
+
+  const showPeekLine =
+    !expanded &&
+    settings.peek_on_status_change &&
+    (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
+
+  const expandedBodyWidth = useMemo(() => {
+    if (inlineMode === 'question') return Math.min(740, maxExpandedWidth);
+    if (inlineMode === 'add_widgets') return Math.min(640, maxExpandedWidth);
+    if (inlineMode !== 'widgets') return Math.min(860, maxExpandedWidth);
+    return scaledWidgetsWidth;
+  }, [inlineMode, maxExpandedWidth, scaledWidgetsWidth]);
+
+  const expandedHeight = useMemo(() => {
+    if (inlineMode === 'question') return 220;
+    if (inlineMode === 'add_widgets') return 226;
+    if (inlineMode !== 'widgets') return 344;
+    return scaledWidgetsHeight;
+  }, [inlineMode, scaledWidgetsHeight]);
+
+  const collapsedBaseHeight = isFlush ? COLLAPSED_FLUSH_HEIGHT_PX : COLLAPSED_FLOATING_HEIGHT_PX;
+  const collapsedHeight = showPeekLine
+    ? collapsedBaseHeight + COLLAPSED_PEEK_HEIGHT_PX
+    : collapsedBaseHeight;
+  const targetWidth = expanded ? expandedBodyWidth : COLLAPSED_BODY_WIDTH_PX;
+  const targetHeight = expanded ? expandedHeight : collapsedHeight;
 
   const cornerRadius = expanded
     ? inlineMode === 'widgets' && fitScale < 1
@@ -352,20 +381,35 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const syncActiveRect = useCallback(() => {
     const el = islandRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
 
-    const next: ActiveRect = {
-      x: Math.round(rect.left),
-      y: Math.round(rect.top),
-      width: Math.round(rect.width),
-      height: Math.round(rect.height),
-      wants_keyboard: wantsKeyboard,
-      expanded,
-      corner_radius: cornerRadius,
-      top_ear_radius: topEarRadius,
-      square_top_corners: squareTopCorners,
-      vibrancy_enabled: expanded,
-    };
+    const next: ActiveRect = isWindowsTightHud
+      ? {
+          x: 0,
+          y: 0,
+          width: Math.ceil(targetWidth),
+          height: Math.ceil(targetHeight),
+          wants_keyboard: wantsKeyboard,
+          expanded,
+          corner_radius: cornerRadius,
+          top_ear_radius: topEarRadius,
+          square_top_corners: squareTopCorners,
+          vibrancy_enabled: expanded,
+        }
+      : (() => {
+          const rect = el.getBoundingClientRect();
+          return {
+            x: Math.round(rect.left),
+            y: Math.round(rect.top),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            wants_keyboard: wantsKeyboard,
+            expanded,
+            corner_radius: cornerRadius,
+            top_ear_radius: topEarRadius,
+            square_top_corners: squareTopCorners,
+            vibrancy_enabled: expanded,
+          };
+        })();
     const prev = lastReportedRectRef.current;
     if (
       prev &&
@@ -384,7 +428,17 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     }
     lastReportedRectRef.current = next;
     reportActiveRect(next);
-  }, [cornerRadius, expanded, reportActiveRect, squareTopCorners, topEarRadius, wantsKeyboard]);
+  }, [
+    cornerRadius,
+    expanded,
+    isWindowsTightHud,
+    reportActiveRect,
+    squareTopCorners,
+    targetHeight,
+    targetWidth,
+    topEarRadius,
+    wantsKeyboard,
+  ]);
 
   const syncActiveRectRef = useRef(syncActiveRect);
   syncActiveRectRef.current = syncActiveRect;
@@ -805,32 +859,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     setExpanded(false);
   }, [inTauri, setExpanded, setLocked]);
 
-  const showPeekLine =
-    !expanded &&
-    settings.peek_on_status_change &&
-    (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
-
-  const expandedBodyWidth = useMemo(() => {
-    if (inlineMode === 'question') return Math.min(740, maxExpandedWidth);
-    if (inlineMode === 'add_widgets') return Math.min(640, maxExpandedWidth);
-    if (inlineMode !== 'widgets') return Math.min(860, maxExpandedWidth);
-    return scaledWidgetsWidth;
-  }, [inlineMode, maxExpandedWidth, scaledWidgetsWidth]);
-
-  const expandedHeight = useMemo(() => {
-    if (inlineMode === 'question') return 220;
-    if (inlineMode === 'add_widgets') return 226;
-    if (inlineMode !== 'widgets') return 344;
-    return scaledWidgetsHeight;
-  }, [inlineMode, scaledWidgetsHeight]);
-
-  const collapsedBaseHeight = isFlush ? COLLAPSED_FLUSH_HEIGHT_PX : COLLAPSED_FLOATING_HEIGHT_PX;
-  const collapsedHeight = showPeekLine
-    ? collapsedBaseHeight + COLLAPSED_PEEK_HEIGHT_PX
-    : collapsedBaseHeight;
-  const targetWidth = expanded ? expandedBodyWidth : COLLAPSED_BODY_WIDTH_PX;
-  const targetHeight = expanded ? expandedHeight : collapsedHeight;
-
   const borderRadiusStyle = {
     borderTopLeftRadius: squareTopCorners ? 0 : cornerRadius,
     borderTopRightRadius: squareTopCorners ? 0 : cornerRadius,
@@ -988,8 +1016,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   return (
     <div
       className={`flex flex-col items-center w-full h-full pointer-events-none ${
-        inTauri || isFlush ? 'pt-0' : 'pt-2.5'
-      }`}
+        isWindowsTightHud ? 'overflow-hidden ' : ''
+      }${inTauri || isFlush ? 'pt-0' : 'pt-2.5'}`}
     >
       <motion.div
         ref={islandRef}

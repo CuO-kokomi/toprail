@@ -1,7 +1,8 @@
 //! Windows platform integration:
 //! - Win32 `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED` with dynamic keyboard gating
+//! - Tightly-sized HUD HWND matching the active Dynamic Island bounds (zero giant Acrylic blur envelope)
 //! - Multi-monitor top-center `y = 0` positioning with per-monitor `GetDpiForMonitor` awareness
-//! - Lightweight 30Hz `GetCursorPos` hit-testing toggling `WS_EX_TRANSPARENT` + hover & monitor-change callbacks
+//! - Lightweight 30Hz `GetCursorPos` vs `GetWindowRect` hover & monitor-change callbacks
 //! - Win32 `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE)` rounded overlay corners & `AttachThreadInput` focus
 //! - Safe Win32 `GlobalLock`/`GlobalUnlock` `CF_UNICODETEXT` clipboard I/O & concealment guard (zero subprocesses)
 //! - Native Windows 10/11 local offline OCR (`Windows.Media.Ocr.OcrEngine`) & `SendInput` Ctrl+C selection capture
@@ -21,13 +22,13 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, GlobalFree, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM, POINT, RECT,
 };
 use windows_sys::Win32::Graphics::Dwm::{
-    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_TRANSIENTWINDOW,
+    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW,
     DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWMWCP_ROUND,
+    DWMWCP_DONOTROUND, DWMWCP_ROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromPoint,
-    MonitorFromWindow, SetWindowRgn, HMONITOR, HRGN, MONITORINFO, MONITOR_DEFAULTTONEAREST, RGN_OR,
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SetWindowRgn, HMONITOR, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
@@ -63,14 +64,18 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::clipboard_guard::ClipboardInspection;
 use crate::windowing::{
-    hit_test_top_origin, FallbackMode, HoverCallback, HudEnvelope, InteractiveRegionState,
-    MonitorChangedCallback, MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
+    FallbackMode, HoverCallback, HudEnvelope, InteractiveRegionState, MonitorChangedCallback,
+    MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
 };
 use crate::{PlatformError, WindowingCapability};
 
 const POLL_INTERVAL_MS: u64 = 33; // ~30 Hz
 const MONITOR_CHECK_INTERVAL_TICKS: u32 = 15; // ~500 ms
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const FLOATING_TOP_GAP_LOGICAL: f64 = 10.0;
+const EXPANDED_HOVER_HYSTERESIS_LOGICAL: f64 = 4.0;
+const MIN_HUD_WIDTH_LOGICAL: f64 = 120.0;
+const MIN_HUD_HEIGHT_LOGICAL: f64 = 30.0;
 
 const WCA_ACCENT_POLICY: u32 = 19;
 const ACCENT_DISABLED: u32 = 0;
@@ -171,67 +176,58 @@ fn set_window_composition_acrylic(hwnd: HWND, enabled: bool, theme: GlassTheme) 
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct HudRegionKey {
-    x1: i32,
-    y1: i32,
-    x2: i32,
-    y2: i32,
-    radius: i32,
-    square_top_corners: bool,
+struct HudVisualKey {
+    expanded: bool,
     vibrancy_active: bool,
+    square_top_corners: bool,
     theme: GlassTheme,
-    empty_rect: bool,
 }
 
-fn compute_hud_region_key(rect: &ActiveRect, scale: f64, theme: GlassTheme) -> HudRegionKey {
-    let vibrancy_active =
-        rect.vibrancy_enabled && rect.expanded && rect.width > 1.0 && rect.height > 1.0;
-    if rect.width <= 1.0 || rect.height <= 1.0 {
-        return HudRegionKey {
-            x1: 0,
-            y1: 0,
-            x2: 0,
-            y2: 0,
-            radius: 0,
-            square_top_corners: rect.square_top_corners,
-            vibrancy_active: false,
-            theme,
-            empty_rect: true,
-        };
-    }
-
-    let scale = scale.clamp(1.0, 4.0);
-    let side_inset = 1_i32;
-    let top_inset = if rect.square_top_corners {
-        0_i32
-    } else {
-        1_i32
-    };
-    let raw_x1 = (rect.x * scale).round() as i32;
-    let raw_y1 = (rect.y * scale).round() as i32;
-    let raw_x2 = ((rect.x + rect.width) * scale).round() as i32;
-    let raw_y2 = ((rect.y + rect.height) * scale).round() as i32;
-
-    let x1 = (raw_x1 + side_inset).max(0);
-    let y1 = (raw_y1 + top_inset).max(0);
-    let x2 = (raw_x2 - side_inset).max(x1 + 1);
-    let y2 = (raw_y2 - side_inset).max(y1 + 1);
-    let w = (x2 - x1).max(1);
-    let h = (y2 - y1).max(1);
-    let raw_r = (rect.corner_radius.max(0.0) * scale).round() as i32;
-    let radius = (raw_r - 1).max(0).min(w / 2).min(h / 2);
-
-    HudRegionKey {
-        x1,
-        y1,
-        x2,
-        y2,
-        radius,
+fn compute_hud_visual_key(rect: &ActiveRect, theme: GlassTheme) -> HudVisualKey {
+    HudVisualKey {
+        expanded: rect.expanded,
+        vibrancy_active: rect.expanded && rect.vibrancy_enabled,
         square_top_corners: rect.square_top_corners,
-        vibrancy_active,
         theme,
-        empty_rect: false,
     }
+}
+
+/// Computes physical-pixel `(x, y, width, height)` for the tightly-fitted Windows HUD HWND,
+/// top-centered on `metrics` at `y = origin_y` (flush) or `origin_y + 10` (floating).
+fn compute_tight_hud_bounds(
+    rect: &ActiveRect,
+    placement: PlacementMode,
+    metrics: &MonitorMetrics,
+) -> (i32, i32, i32, i32) {
+    let scale = metrics.scale_factor.clamp(1.0, 4.0);
+    let max_w = metrics.width_logical.max(MIN_HUD_WIDTH_LOGICAL);
+    let max_h = metrics.height_logical.max(MIN_HUD_HEIGHT_LOGICAL);
+    let w_logical = rect.width.max(MIN_HUD_WIDTH_LOGICAL).min(max_w);
+    let h_logical = rect.height.max(MIN_HUD_HEIGHT_LOGICAL).min(max_h);
+    let x_logical = metrics.origin_x + (metrics.width_logical - w_logical) / 2.0;
+    let top_gap = match placement {
+        PlacementMode::FlushTop => HudEnvelope::FLUSH_TOP_GAP,
+        PlacementMode::FloatingTop => FLOATING_TOP_GAP_LOGICAL,
+    };
+    let y_logical = metrics.origin_y + top_gap;
+
+    let x_px = (x_logical * scale).round() as i32;
+    let y_px = (y_logical * scale).round() as i32;
+    let w_px = (w_logical * scale).round().max(1.0) as i32;
+    let h_px = (h_logical * scale).round().max(1.0) as i32;
+    (x_px, y_px, w_px, h_px)
+}
+
+fn cursor_inside_window_rect(
+    cursor_x: i32,
+    cursor_y: i32,
+    win_rect: &RECT,
+    buffer_px: i32,
+) -> bool {
+    cursor_x >= win_rect.left - buffer_px
+        && cursor_x < win_rect.right + buffer_px
+        && cursor_y >= win_rect.top - buffer_px
+        && cursor_y < win_rect.bottom + buffer_px
 }
 
 #[derive(Default)]
@@ -242,7 +238,8 @@ struct WindowsWindowInner {
     placement: PlacementMode,
     glass_theme: GlassTheme,
     region: InteractiveRegionState,
-    last_hud_region_key: Option<HudRegionKey>,
+    last_hud_bounds: Option<(i32, i32, i32, i32)>,
+    last_hud_visual_key: Option<HudVisualKey>,
     last_monitor: Option<MonitorMetrics>,
     last_monitor_count: i32,
     hover_cb: Option<HoverCallback>,
@@ -347,37 +344,42 @@ impl WindowsWindowController {
         Self::monitor_metrics_from_hmon(hmon)
     }
 
-    fn apply_position_for_metrics(
+    fn apply_tight_bounds_for_metrics(
         hwnd: HWND,
-        envelope: HudEnvelope,
+        rect: &ActiveRect,
         placement: PlacementMode,
         metrics: &MonitorMetrics,
+        bounds_cache: &mut Option<(i32, i32, i32, i32)>,
+        force: bool,
     ) {
-        let scale = metrics.scale_factor;
-        let (x_logical, y_logical) = envelope.compute_top_origin_position(metrics, placement);
-        let w_logical = envelope.total_width().min(metrics.width_logical);
-        let h_logical = envelope.total_height();
-
+        let target = compute_tight_hud_bounds(rect, placement, metrics);
+        if !force && *bounds_cache == Some(target) {
+            return;
+        }
+        let (x_px, y_px, w_px, h_px) = target;
         unsafe {
             SetWindowPos(
                 hwnd,
                 HWND_TOPMOST,
-                (x_logical * scale).round() as i32,
-                (y_logical * scale).round() as i32,
-                (w_logical * scale).round() as i32,
-                (h_logical * scale).round() as i32,
-                SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS,
+                x_px,
+                y_px,
+                w_px,
+                h_px,
+                SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
             );
         }
+        *bounds_cache = Some(target);
     }
 
-    fn apply_position(
+    fn apply_tight_bounds(
         hwnd: HWND,
-        envelope: HudEnvelope,
+        rect: &ActiveRect,
         placement: PlacementMode,
+        bounds_cache: &mut Option<(i32, i32, i32, i32)>,
+        force: bool,
     ) -> MonitorMetrics {
         let metrics = Self::active_monitor_metrics();
-        Self::apply_position_for_metrics(hwnd, envelope, placement, &metrics);
+        Self::apply_tight_bounds_for_metrics(hwnd, rect, placement, &metrics, bounds_cache, force);
         metrics
     }
 
@@ -428,41 +430,8 @@ impl WindowsWindowController {
         }
     }
 
-    /// Safely toggles click-through (`WS_EX_TRANSPARENT`) while ensuring `WS_EX_LAYERED` is
-    /// present whenever click-through is enabled. Uses `SWP_ASYNCWINDOWPOS` so the background
-    /// hit-test thread can never deadlock the UI thread.
-    fn set_click_through(hwnd: HWND, click_through: bool) {
-        if Self::is_menu_active(hwnd) {
-            return;
-        }
-        unsafe {
-            let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            let next = if click_through {
-                cur | ((WS_EX_LAYERED | WS_EX_TRANSPARENT) as isize)
-            } else {
-                cur & !(WS_EX_TRANSPARENT as isize)
-            };
-            if next != cur {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
-                SetWindowPos(
-                    hwnd,
-                    HWND_TOPMOST,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE
-                        | SWP_NOSIZE
-                        | SWP_NOACTIVATE
-                        | SWP_FRAMECHANGED
-                        | SWP_ASYNCWINDOWPOS,
-                );
-            }
-        }
-    }
-
     fn poll_once(inner_arc: &Arc<Mutex<WindowsWindowInner>>) {
-        let (hwnd_raw, rect, prev_inside, hover_cb) = {
+        let (hwnd_raw, expanded, prev_inside, hover_cb) = {
             let Ok(guard) = inner_arc.lock() else {
                 return;
             };
@@ -471,7 +440,7 @@ impl WindowsWindowController {
             };
             (
                 hwnd,
-                guard.region.rect,
+                guard.region.rect.expanded,
                 guard.region.cursor_inside,
                 guard.hover_cb.clone(),
             )
@@ -491,16 +460,13 @@ impl WindowsWindowController {
             }
         }
 
-        let scale = Self::dpi_scale_for_hwnd(hwnd);
-        let inside = hit_test_top_origin(
-            f64::from(cursor.x) / scale,
-            f64::from(cursor.y) / scale,
-            f64::from(win_rect.left) / scale,
-            f64::from(win_rect.top) / scale,
-            &rect,
-        );
-
-        Self::set_click_through(hwnd, !inside);
+        let buffer_px = if expanded {
+            let scale = Self::dpi_scale_for_hwnd(hwnd).clamp(1.0, 4.0);
+            (EXPANDED_HOVER_HYSTERESIS_LOGICAL * scale).round() as i32
+        } else {
+            0
+        };
+        let inside = cursor_inside_window_rect(cursor.x, cursor.y, &win_rect, buffer_px);
 
         if inside != prev_inside {
             if let Ok(mut guard) = inner_arc.lock() {
@@ -538,69 +504,63 @@ impl WindowsWindowController {
         }
     }
 
-    fn apply_hud_region_and_vibrancy(
+    fn apply_hud_backdrop_and_corners(
         hwnd: HWND,
         rect: &ActiveRect,
-        scale: f64,
         theme: GlassTheme,
-        cache_slot: &mut Option<HudRegionKey>,
+        cache_slot: &mut Option<HudVisualKey>,
         force: bool,
     ) {
-        let key = compute_hud_region_key(rect, scale, theme);
+        let key = compute_hud_visual_key(rect, theme);
         if !force && *cache_slot == Some(key) {
             return;
         }
 
-        // Toggle behind-window Acrylic only for the expanded HUD glass; keep collapsed pill pure obsidian.
-        set_window_composition_acrylic(hwnd, key.vibrancy_active, theme);
-
-        unsafe {
-            if key.empty_rect {
-                let _ = SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
-            } else {
-                let hrgn: HRGN = if key.radius <= 0 {
-                    CreateRectRgn(key.x1, key.y1, key.x2 + 1, key.y2 + 1)
-                } else if key.square_top_corners {
-                    let h = (key.y2 - key.y1).max(2);
-                    let top_rgn = CreateRectRgn(key.x1, key.y1, key.x2 + 1, key.y1 + h / 2);
-                    let round_rgn = CreateRoundRectRgn(
-                        key.x1,
-                        key.y1,
-                        key.x2 + 1,
-                        key.y2 + 1,
-                        2 * key.radius,
-                        2 * key.radius,
-                    );
-                    if !top_rgn.is_null() && !round_rgn.is_null() {
-                        let _ = CombineRgn(round_rgn, round_rgn, top_rgn, RGN_OR);
-                        let _ = DeleteObject(top_rgn);
-                        round_rgn
-                    } else {
-                        if !top_rgn.is_null() {
-                            let _ = DeleteObject(top_rgn);
-                        }
-                        if !round_rgn.is_null() {
-                            let _ = DeleteObject(round_rgn);
-                        }
-                        std::ptr::null_mut()
-                    }
+        if key.vibrancy_active {
+            extend_dwm_frame_and_dark_mode(hwnd);
+            let preference: i32 = DWMWCP_ROUND;
+            let backdrop: i32 = DWMSBT_TRANSIENTWINDOW;
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    (&preference as *const i32).cast(),
+                    std::mem::size_of::<i32>() as u32,
+                );
+                let hr = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_SYSTEMBACKDROP_TYPE as u32,
+                    (&backdrop as *const i32).cast(),
+                    std::mem::size_of::<i32>() as u32,
+                );
+                if hr != 0 {
+                    // Windows 10 / pre-22H2 fallback via SetWindowCompositionAttribute Acrylic.
+                    set_window_composition_acrylic(hwnd, true, theme);
                 } else {
-                    CreateRoundRectRgn(
-                        key.x1,
-                        key.y1,
-                        key.x2 + 1,
-                        key.y2 + 1,
-                        2 * key.radius,
-                        2 * key.radius,
-                    )
-                };
-
-                if !hrgn.is_null() {
-                    // SetWindowRgn takes ownership of hrgn on success; only delete on failure.
-                    if SetWindowRgn(hwnd, hrgn, 1) == 0 {
-                        let _ = DeleteObject(hrgn);
-                    }
+                    set_window_composition_acrylic(hwnd, false, theme);
                 }
+            }
+        } else {
+            let backdrop: i32 = DWMSBT_NONE;
+            let preference: i32 = if !key.expanded && key.square_top_corners {
+                DWMWCP_DONOTROUND
+            } else {
+                DWMWCP_ROUND
+            };
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_SYSTEMBACKDROP_TYPE as u32,
+                    (&backdrop as *const i32).cast(),
+                    std::mem::size_of::<i32>() as u32,
+                );
+                set_window_composition_acrylic(hwnd, false, theme);
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    (&preference as *const i32).cast(),
+                    std::mem::size_of::<i32>() as u32,
+                );
             }
         }
 
@@ -608,7 +568,7 @@ impl WindowsWindowController {
     }
 
     fn check_monitor_changes(inner_arc: &Arc<Mutex<WindowsWindowInner>>) {
-        let (hwnd_raw, envelope, placement, rect, glass_theme, prev_monitor, prev_count, cb) = {
+        let (hwnd_raw, placement, rect, glass_theme, prev_monitor, prev_count, cb) = {
             let Ok(guard) = inner_arc.lock() else {
                 return;
             };
@@ -617,7 +577,6 @@ impl WindowsWindowController {
             };
             (
                 hwnd,
-                guard.envelope,
                 guard.placement,
                 guard.region.rect,
                 guard.glass_theme,
@@ -649,20 +608,22 @@ impl WindowsWindowController {
             };
 
         if monitor_changed {
-            Self::apply_position_for_metrics(hwnd, envelope, placement, &current_metrics);
-            let mut rgn_cache = None;
-            Self::apply_hud_region_and_vibrancy(
+            let mut bounds_cache = None;
+            Self::apply_tight_bounds_for_metrics(
                 hwnd,
                 &rect,
-                current_metrics.scale_factor,
-                glass_theme,
-                &mut rgn_cache,
+                placement,
+                &current_metrics,
+                &mut bounds_cache,
                 true,
             );
+            let mut visual_cache = None;
+            Self::apply_hud_backdrop_and_corners(hwnd, &rect, glass_theme, &mut visual_cache, true);
             if let Ok(mut guard) = inner_arc.lock() {
                 guard.last_monitor = Some(current_metrics.clone());
                 guard.last_monitor_count = current_count;
-                guard.last_hud_region_key = rgn_cache;
+                guard.last_hud_bounds = bounds_cache;
+                guard.last_hud_visual_key = visual_cache;
             }
             if let Some(callback) = cb {
                 callback(current_metrics);
@@ -705,25 +666,35 @@ impl PlatformWindowOps for WindowsWindowController {
         let base_flags = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED;
         unsafe {
             let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, cur | (base_flags as isize));
+            let next = (cur | (base_flags as isize)) & !(WS_EX_TRANSPARENT as isize);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+            // Clear any legacy Win32 window region so DWM renders full tight-HUD geometry cleanly.
+            let _ = SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
         }
         extend_dwm_frame_and_dark_mode(hwnd);
-        let metrics = Self::apply_position(hwnd, envelope, placement);
-        let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
 
-        let (initial_rect, glass_theme) = self
+        let (mut initial_rect, glass_theme) = self
             .inner
             .lock()
             .ok()
             .map(|g| (g.region.rect, g.glass_theme))
             .unwrap_or((InteractiveRegionState::default().rect, GlassTheme::Obsidian));
-        let mut rgn_cache = None;
-        Self::apply_hud_region_and_vibrancy(
+        initial_rect.x = 0.0;
+        initial_rect.y = 0.0;
+        initial_rect.square_top_corners =
+            !initial_rect.expanded && matches!(placement, PlacementMode::FlushTop);
+
+        let mut bounds_cache = None;
+        let metrics =
+            Self::apply_tight_bounds(hwnd, &initial_rect, placement, &mut bounds_cache, true);
+        let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
+
+        let mut visual_cache = None;
+        Self::apply_hud_backdrop_and_corners(
             hwnd,
             &initial_rect,
-            metrics.scale_factor,
             glass_theme,
-            &mut rgn_cache,
+            &mut visual_cache,
             true,
         );
 
@@ -731,9 +702,11 @@ impl PlatformWindowOps for WindowsWindowController {
             guard.hwnd = Some(hwnd_raw);
             guard.envelope = envelope;
             guard.placement = placement;
+            guard.region.rect = initial_rect;
             guard.last_monitor = Some(metrics.clone());
             guard.last_monitor_count = mon_count;
-            guard.last_hud_region_key = rgn_cache;
+            guard.last_hud_bounds = bounds_cache;
+            guard.last_hud_visual_key = visual_cache;
         }
         Ok(metrics)
     }
@@ -744,17 +717,16 @@ impl PlatformWindowOps for WindowsWindowController {
                 detail: "window_lock_poisoned".into(),
             })?;
             guard.glass_theme = theme;
-            guard.last_hud_region_key = None;
+            guard.last_hud_visual_key = None;
             (guard.hwnd, guard.overlay_hwnd, guard.region.rect)
         };
 
         if let Some(h) = hud_hwnd_raw {
             let hwnd = h as HWND;
-            let scale = Self::dpi_scale_for_hwnd(hwnd);
-            let mut rgn_cache = None;
-            Self::apply_hud_region_and_vibrancy(hwnd, &rect, scale, theme, &mut rgn_cache, true);
+            let mut visual_cache = None;
+            Self::apply_hud_backdrop_and_corners(hwnd, &rect, theme, &mut visual_cache, true);
             if let Ok(mut guard) = self.inner.lock() {
-                guard.last_hud_region_key = rgn_cache;
+                guard.last_hud_visual_key = visual_cache;
             }
         }
         if let Some(h) = overlay_hwnd_raw {
@@ -835,27 +807,49 @@ impl PlatformWindowOps for WindowsWindowController {
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
         let wants_keyboard = rect.wants_keyboard;
-        let (hwnd_raw, glass_theme, mut rgn_cache) = {
+        let (hwnd_raw, placement, glass_theme, cached_monitor, mut bounds_cache, mut visual_cache) = {
             if let Ok(mut guard) = self.inner.lock() {
                 guard.region.rect = rect;
-                (guard.hwnd, guard.glass_theme, guard.last_hud_region_key)
+                (
+                    guard.hwnd,
+                    guard.placement,
+                    guard.glass_theme,
+                    guard.last_monitor.clone(),
+                    guard.last_hud_bounds,
+                    guard.last_hud_visual_key,
+                )
             } else {
-                (None, GlassTheme::Obsidian, None)
+                (
+                    None,
+                    PlacementMode::FlushTop,
+                    GlassTheme::Obsidian,
+                    None,
+                    None,
+                    None,
+                )
             }
         };
         if let Some(h) = hwnd_raw {
             let hwnd = h as HWND;
-            let scale = Self::dpi_scale_for_hwnd(hwnd);
-            Self::apply_hud_region_and_vibrancy(
+            let metrics = cached_monitor.unwrap_or_else(|| Self::window_monitor_metrics(hwnd));
+            Self::apply_tight_bounds_for_metrics(
                 hwnd,
                 &rect,
-                scale,
+                placement,
+                &metrics,
+                &mut bounds_cache,
+                false,
+            );
+            Self::apply_hud_backdrop_and_corners(
+                hwnd,
+                &rect,
                 glass_theme,
-                &mut rgn_cache,
+                &mut visual_cache,
                 false,
             );
             if let Ok(mut guard) = self.inner.lock() {
-                guard.last_hud_region_key = rgn_cache;
+                guard.last_hud_bounds = bounds_cache;
+                guard.last_hud_visual_key = visual_cache;
             }
         }
         Self::poll_once(&self.inner);
@@ -877,19 +871,26 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError> {
-        let (hwnd_raw, envelope) = {
+        let (hwnd_raw, rect, glass_theme) = {
             let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
             guard.placement = placement;
-            (guard.hwnd, guard.envelope)
+            guard.last_hud_bounds = None;
+            (guard.hwnd, guard.region.rect, guard.glass_theme)
         };
         if let Some(h) = hwnd_raw {
-            let metrics = Self::apply_position(h as HWND, envelope, placement);
+            let hwnd = h as HWND;
+            let mut bounds_cache = None;
+            let metrics = Self::apply_tight_bounds(hwnd, &rect, placement, &mut bounds_cache, true);
+            let mut visual_cache = None;
+            Self::apply_hud_backdrop_and_corners(hwnd, &rect, glass_theme, &mut visual_cache, true);
             let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
             if let Ok(mut guard) = self.inner.lock() {
                 guard.last_monitor = Some(metrics);
                 guard.last_monitor_count = mon_count;
+                guard.last_hud_bounds = bounds_cache;
+                guard.last_hud_visual_key = visual_cache;
             }
         }
         Ok(())
@@ -944,13 +945,12 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn reposition_hud_window(&self) -> Result<Option<MonitorMetrics>, PlatformError> {
-        let (hwnd_raw, envelope, placement, rect, glass_theme, cb) = {
+        let (hwnd_raw, placement, rect, glass_theme, cb) = {
             let guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
             (
                 guard.hwnd,
-                guard.envelope,
                 guard.placement,
                 guard.region.rect,
                 guard.glass_theme,
@@ -961,21 +961,16 @@ impl PlatformWindowOps for WindowsWindowController {
             return Ok(self.current_monitor_metrics());
         };
         let hwnd = h as HWND;
-        let metrics = Self::apply_position(hwnd, envelope, placement);
+        let mut bounds_cache = None;
+        let metrics = Self::apply_tight_bounds(hwnd, &rect, placement, &mut bounds_cache, true);
         let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
-        let mut rgn_cache = None;
-        Self::apply_hud_region_and_vibrancy(
-            hwnd,
-            &rect,
-            metrics.scale_factor,
-            glass_theme,
-            &mut rgn_cache,
-            true,
-        );
+        let mut visual_cache = None;
+        Self::apply_hud_backdrop_and_corners(hwnd, &rect, glass_theme, &mut visual_cache, true);
         if let Ok(mut guard) = self.inner.lock() {
             guard.last_monitor = Some(metrics.clone());
             guard.last_monitor_count = mon_count;
-            guard.last_hud_region_key = rgn_cache;
+            guard.last_hud_bounds = bounds_cache;
+            guard.last_hud_visual_key = visual_cache;
         }
         if let Some(callback) = cb {
             callback(metrics.clone());
@@ -1660,36 +1655,19 @@ mod tests {
     }
 
     #[test]
-    fn hud_region_key_scales_dpi_and_tracks_square_top_and_vibrancy() {
-        let expanded = ActiveRect {
-            x: 100.0,
-            y: 0.0,
-            width: 800.0,
-            height: 182.0,
-            wants_keyboard: false,
-            expanded: true,
-            corner_radius: 24.0,
-            top_ear_radius: 0.0,
-            square_top_corners: false,
-            vibrancy_enabled: true,
+    fn tight_hud_bounds_top_center_and_scale_with_dpi() {
+        let monitor = MonitorMetrics {
+            id: "mon-1".into(),
+            origin_x: 0.0,
+            origin_y: 0.0,
+            width_logical: 1920.0,
+            height_logical: 1080.0,
+            scale_factor: 1.5,
+            has_hardware_notch: false,
+            top_safe_inset: 0.0,
         };
-        let key_1x = compute_hud_region_key(&expanded, 1.0, GlassTheme::Obsidian);
-        let key_15x = compute_hud_region_key(&expanded, 1.5, GlassTheme::Obsidian);
-        assert!(key_1x.vibrancy_active);
-        assert!(!key_1x.empty_rect);
-        assert_eq!(
-            (key_1x.x1, key_1x.y1, key_1x.x2, key_1x.y2),
-            (101, 1, 899, 181)
-        );
-        assert_eq!(key_1x.radius, 23);
-        assert_eq!(
-            (key_15x.x1, key_15x.y1, key_15x.x2, key_15x.y2),
-            (151, 1, 1349, 272)
-        );
-        assert_ne!(key_1x, key_15x);
-
-        let collapsed_flush = ActiveRect {
-            x: 605.0,
+        let collapsed = ActiveRect {
+            x: 0.0,
             y: 0.0,
             width: 260.0,
             height: 34.0,
@@ -1700,18 +1678,51 @@ mod tests {
             square_top_corners: true,
             vibrancy_enabled: false,
         };
-        let flush_key = compute_hud_region_key(&collapsed_flush, 2.0, GlassTheme::Obsidian);
-        assert!(!flush_key.vibrancy_active);
-        assert!(flush_key.square_top_corners);
-        assert_eq!(flush_key.y1, 0, "flush-top square corners keep y1 = 0");
+        // x_logical = (1920 - 260) / 2 = 830 -> * 1.5 = 1245; w = 390, h = 51
+        assert_eq!(
+            compute_tight_hud_bounds(&collapsed, PlacementMode::FlushTop, &monitor),
+            (1245, 0, 390, 51)
+        );
+        // Floating top offset = 10 logical -> 15 physical
+        assert_eq!(
+            compute_tight_hud_bounds(&collapsed, PlacementMode::FloatingTop, &monitor),
+            (1245, 15, 390, 51)
+        );
 
-        let empty = ActiveRect {
-            width: 0.0,
-            height: 0.0,
-            ..collapsed_flush
+        let expanded = ActiveRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1280.0,
+            height: 182.0,
+            wants_keyboard: false,
+            expanded: true,
+            corner_radius: 24.0,
+            top_ear_radius: 0.0,
+            square_top_corners: false,
+            vibrancy_enabled: true,
         };
-        let empty_key = compute_hud_region_key(&empty, 1.0, GlassTheme::Frosted);
-        assert!(empty_key.empty_rect);
-        assert!(!empty_key.vibrancy_active);
+        // x_logical = (1920 - 1280) / 2 = 320 -> * 1.5 = 480; w = 1920, h = 273
+        assert_eq!(
+            compute_tight_hud_bounds(&expanded, PlacementMode::FlushTop, &monitor),
+            (480, 0, 1920, 273)
+        );
+
+        let visual_expanded = compute_hud_visual_key(&expanded, GlassTheme::Obsidian);
+        assert!(visual_expanded.vibrancy_active);
+        assert!(!visual_expanded.square_top_corners);
+
+        let visual_collapsed = compute_hud_visual_key(&collapsed, GlassTheme::Obsidian);
+        assert!(!visual_collapsed.vibrancy_active);
+        assert!(visual_collapsed.square_top_corners);
+
+        let win_rect = RECT {
+            left: 480,
+            top: 0,
+            right: 2400,
+            bottom: 273,
+        };
+        assert!(cursor_inside_window_rect(500, 10, &win_rect, 0));
+        assert!(!cursor_inside_window_rect(476, 10, &win_rect, 0));
+        assert!(cursor_inside_window_rect(476, 10, &win_rect, 6));
     }
 }
