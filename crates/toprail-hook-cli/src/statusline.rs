@@ -192,8 +192,10 @@ fn pipe_to_original_command<W: Write>(
     let mut command = {
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             let mut c = Command::new("cmd");
-            c.args(["/C", cmd]);
+            c.args(["/C", cmd]).creation_flags(CREATE_NO_WINDOW);
             c
         }
         #[cfg(not(windows))]

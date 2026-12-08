@@ -77,13 +77,19 @@ pub fn detect_windowing_capability() -> WindowingCapability {
 /// - On macOS: launches `/usr/sbin/screencapture -i -x <temp_png>` (always deleted via RAII)
 ///   and extracts text via local Apple Vision (`VNRecognizeTextRequest`). Returns `Ok(None)`
 ///   when the user cancels with `Esc` or no text is detected.
-/// - On Windows / Linux: graceful fallback returning `Ok(None)`.
+/// - On Windows: launches a hidden PowerShell helper with a DPI-aware virtual-screen crosshair
+///   overlay and extracts text via local WinRT `Windows.Media.Ocr.OcrEngine`.
+/// - On Linux: graceful fallback returning `Ok(None)`.
 pub fn capture_screen_ocr_text() -> Result<Option<String>, PlatformError> {
     #[cfg(target_os = "macos")]
     {
         macos::capture_screen_ocr_text()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows::capture_screen_ocr_text()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Ok(None)
     }

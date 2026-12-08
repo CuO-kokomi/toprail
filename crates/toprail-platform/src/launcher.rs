@@ -216,6 +216,19 @@ pub fn launch_target(
     for (k, v) in &spec.env {
         cmd.env(k, v);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let lower = spec.program.to_ascii_lowercase();
+        let is_interactive_console = lower.ends_with("powershell.exe")
+            || lower.ends_with("pwsh.exe")
+            || lower == "powershell"
+            || lower == "pwsh";
+        if !is_interactive_console {
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+    }
     cmd.spawn().map_err(PlatformError::Io)?;
     Ok(())
 }

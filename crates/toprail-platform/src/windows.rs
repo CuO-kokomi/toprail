@@ -1,49 +1,72 @@
 //! Windows platform integration:
-//! - Win32 `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE` with dynamic keyboard gating
-//! - Multi-monitor top-center `y = 0` positioning with per-monitor DPI awareness
-//! - Lightweight 30Hz `GetCursorPos` hit-testing toggling `WS_EX_TRANSPARENT` + hover callback
-//! - Win32 `ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory` check
+//! - Win32 `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED` with dynamic keyboard gating
+//! - Multi-monitor top-center `y = 0` positioning with per-monitor `GetDpiForMonitor` awareness
+//! - Lightweight 30Hz `GetCursorPos` hit-testing toggling `WS_EX_TRANSPARENT` + hover & monitor-change callbacks
+//! - Win32 `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE)` rounded overlay corners & `AttachThreadInput` focus
+//! - Safe Win32 `GlobalLock`/`GlobalUnlock` `CF_UNICODETEXT` clipboard I/O & concealment guard (zero subprocesses)
+//! - Native Windows 10/11 local offline OCR (`Windows.Media.Ocr.OcrEngine`) & `SendInput` Ctrl+C selection capture
 //! - ToolHelp32 PPID walker + `EnumWindows` / `SetForegroundWindow` terminal focus
 
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
+use std::os::windows::process::CommandExt;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use toprail_core::{ActiveRect, BuiltinAppRole, PlacementMode, SpawnSpec};
-use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, POINT, RECT};
+use toprail_core::{ActiveRect, BuiltinAppRole, GlassTheme, PlacementMode, SpawnSpec};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GlobalFree, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM, POINT, RECT,
+};
+use windows_sys::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+};
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, GetClipboardData, GetClipboardSequenceNumber, IsClipboardFormatAvailable,
-    OpenClipboard, RegisterClipboardFormatW,
+    CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
+    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
-use windows_sys::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+use windows_sys::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
-use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+use windows_sys::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    SendInput, SetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+    VK_C, VK_CONTROL, VK_LMENU, VK_MENU, VK_RMENU,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT,
+    BringWindowToTop, EnumWindows, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetMenu,
+    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GWL_EXSTYLE,
+    HWND_TOPMOST, SM_CMONITORS, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SW_RESTORE, SW_SHOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 use crate::clipboard_guard::ClipboardInspection;
 use crate::windowing::{
     hit_test_top_origin, FallbackMode, HoverCallback, HudEnvelope, InteractiveRegionState,
-    MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
+    MonitorChangedCallback, MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
 };
 use crate::{PlatformError, WindowingCapability};
 
 const POLL_INTERVAL_MS: u64 = 33; // ~30 Hz
+const MONITOR_CHECK_INTERVAL_TICKS: u32 = 15; // ~500 ms
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Default)]
 struct WindowsWindowInner {
@@ -52,7 +75,9 @@ struct WindowsWindowInner {
     placement: PlacementMode,
     region: InteractiveRegionState,
     last_monitor: Option<MonitorMetrics>,
+    last_monitor_count: i32,
     hover_cb: Option<HoverCallback>,
+    monitor_changed_cb: Option<MonitorChangedCallback>,
 }
 
 /// Windows Win32 Dynamic Island controller implementing [`PlatformWindowOps`].
@@ -77,7 +102,28 @@ impl WindowsWindowController {
         }
     }
 
+    fn dpi_scale_for_monitor(hmon: HMONITOR) -> f64 {
+        if !hmon.is_null() {
+            let mut dpi_x: u32 = 0;
+            let mut dpi_y: u32 = 0;
+            let hr = unsafe { GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) };
+            if hr == 0 && dpi_x > 0 {
+                return f64::from(dpi_x) / 96.0;
+            }
+        }
+        1.0
+    }
+
     fn dpi_scale_for_hwnd(hwnd: HWND) -> f64 {
+        let hmon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+        if !hmon.is_null() {
+            let mut dpi_x: u32 = 0;
+            let mut dpi_y: u32 = 0;
+            let hr = unsafe { GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) };
+            if hr == 0 && dpi_x > 0 {
+                return f64::from(dpi_x) / 96.0;
+            }
+        }
         let dpi = unsafe { GetDpiForWindow(hwnd) };
         if dpi == 0 {
             1.0
@@ -86,21 +132,16 @@ impl WindowsWindowController {
         }
     }
 
-    fn active_monitor_metrics(hwnd: HWND) -> MonitorMetrics {
-        let mut pt = POINT { x: 0, y: 0 };
-        unsafe {
-            let _ = GetCursorPos(&mut pt);
-        }
-        let hmon = unsafe { MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST) };
+    fn monitor_metrics_from_hmon(hmon: HMONITOR) -> MonitorMetrics {
         let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
         info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-        let ok = unsafe { GetMonitorInfoW(hmon, &mut info) != 0 };
-        let scale = Self::dpi_scale_for_hwnd(hwnd);
+        let ok = !hmon.is_null() && unsafe { GetMonitorInfoW(hmon, &mut info) != 0 };
+        let scale = Self::dpi_scale_for_monitor(hmon);
 
         if ok {
             let r = info.rcMonitor;
             MonitorMetrics {
-                id: format!("win32-monitor-{:?}", hmon as usize),
+                id: format!("win32-monitor-{}", hmon as usize),
                 origin_x: f64::from(r.left) / scale,
                 origin_y: f64::from(r.top) / scale,
                 width_logical: f64::from(r.right - r.left) / scale,
@@ -123,14 +164,28 @@ impl WindowsWindowController {
         }
     }
 
-    fn apply_position(
+    fn active_monitor_metrics() -> MonitorMetrics {
+        let mut pt = POINT { x: 0, y: 0 };
+        unsafe {
+            let _ = GetCursorPos(&mut pt);
+        }
+        let hmon = unsafe { MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST) };
+        Self::monitor_metrics_from_hmon(hmon)
+    }
+
+    fn window_monitor_metrics(hwnd: HWND) -> MonitorMetrics {
+        let hmon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+        Self::monitor_metrics_from_hmon(hmon)
+    }
+
+    fn apply_position_for_metrics(
         hwnd: HWND,
         envelope: HudEnvelope,
         placement: PlacementMode,
-    ) -> MonitorMetrics {
-        let metrics = Self::active_monitor_metrics(hwnd);
+        metrics: &MonitorMetrics,
+    ) {
         let scale = metrics.scale_factor;
-        let (x_logical, y_logical) = envelope.compute_top_origin_position(&metrics, placement);
+        let (x_logical, y_logical) = envelope.compute_top_origin_position(metrics, placement);
         let w_logical = envelope.total_width().min(metrics.width_logical);
         let h_logical = envelope.total_height();
 
@@ -142,19 +197,81 @@ impl WindowsWindowController {
                 (y_logical * scale).round() as i32,
                 (w_logical * scale).round() as i32,
                 (h_logical * scale).round() as i32,
-                SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS,
             );
         }
+    }
+
+    fn apply_position(
+        hwnd: HWND,
+        envelope: HudEnvelope,
+        placement: PlacementMode,
+    ) -> MonitorMetrics {
+        let metrics = Self::active_monitor_metrics();
+        Self::apply_position_for_metrics(hwnd, envelope, placement, &metrics);
         metrics
     }
 
-    fn set_ex_style_flag(hwnd: HWND, flag: u32, enable: bool) {
+    /// Returns `true` when a native menu or popup menu is currently active on the HUD thread
+    /// or foreground GUI thread so background hit-testing never deadlocks or dismisses menus.
+    fn is_menu_active(hwnd: HWND) -> bool {
+        unsafe {
+            if !GetMenu(hwnd).is_null() {
+                return true;
+            }
+            let tid = GetWindowThreadProcessId(hwnd, std::ptr::null_mut());
+            let mut gui: GUITHREADINFO = std::mem::zeroed();
+            gui.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+            let menu_mask = GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE;
+            if tid != 0
+                && GetGUIThreadInfo(tid, &mut gui) != 0
+                && ((gui.flags & menu_mask) != 0 || !gui.hwndMenuOwner.is_null())
+            {
+                return true;
+            }
+            let mut fg_gui: GUITHREADINFO = std::mem::zeroed();
+            fg_gui.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+            if GetGUIThreadInfo(0, &mut fg_gui) != 0
+                && ((fg_gui.flags & menu_mask) != 0 || !fg_gui.hwndMenuOwner.is_null())
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn set_ex_style_flag(hwnd: HWND, flag: u32, enable: bool, async_pos: bool) {
         unsafe {
             let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let next = if enable {
                 cur | (flag as isize)
             } else {
                 cur & !(flag as isize)
+            };
+            if next != cur {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+                let mut flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+                if async_pos {
+                    flags |= SWP_ASYNCWINDOWPOS;
+                }
+                SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            }
+        }
+    }
+
+    /// Safely toggles click-through (`WS_EX_TRANSPARENT`) while ensuring `WS_EX_LAYERED` is
+    /// present whenever click-through is enabled. Uses `SWP_ASYNCWINDOWPOS` so the background
+    /// hit-test thread can never deadlock the UI thread.
+    fn set_click_through(hwnd: HWND, click_through: bool) {
+        if Self::is_menu_active(hwnd) {
+            return;
+        }
+        unsafe {
+            let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let next = if click_through {
+                cur | ((WS_EX_LAYERED | WS_EX_TRANSPARENT) as isize)
+            } else {
+                cur & !(WS_EX_TRANSPARENT as isize)
             };
             if next != cur {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
@@ -165,7 +282,11 @@ impl WindowsWindowController {
                     0,
                     0,
                     0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                    SWP_NOMOVE
+                        | SWP_NOSIZE
+                        | SWP_NOACTIVATE
+                        | SWP_FRAMECHANGED
+                        | SWP_ASYNCWINDOWPOS,
                 );
             }
         }
@@ -210,7 +331,7 @@ impl WindowsWindowController {
             &rect,
         );
 
-        Self::set_ex_style_flag(hwnd, WS_EX_TRANSPARENT, !inside);
+        Self::set_click_through(hwnd, !inside);
 
         if inside != prev_inside {
             if let Ok(mut guard) = inner_arc.lock() {
@@ -218,6 +339,57 @@ impl WindowsWindowController {
             }
             if let Some(cb) = hover_cb {
                 cb(inside);
+            }
+        }
+    }
+
+    fn check_monitor_changes(inner_arc: &Arc<Mutex<WindowsWindowInner>>) {
+        let (hwnd_raw, envelope, placement, prev_monitor, prev_count, cb) = {
+            let Ok(guard) = inner_arc.lock() else {
+                return;
+            };
+            let Some(hwnd) = guard.hwnd else {
+                return;
+            };
+            (
+                hwnd,
+                guard.envelope,
+                guard.placement,
+                guard.last_monitor.clone(),
+                guard.last_monitor_count,
+                guard.monitor_changed_cb.clone(),
+            )
+        };
+
+        let hwnd = hwnd_raw as HWND;
+        if Self::is_menu_active(hwnd) {
+            return;
+        }
+
+        let current_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
+        let current_metrics = Self::window_monitor_metrics(hwnd);
+
+        let monitor_changed = prev_count != current_count
+            || match prev_monitor.as_ref() {
+                None => true,
+                Some(prev) => {
+                    prev.id != current_metrics.id
+                        || (prev.origin_x - current_metrics.origin_x).abs() > 0.5
+                        || (prev.origin_y - current_metrics.origin_y).abs() > 0.5
+                        || (prev.width_logical - current_metrics.width_logical).abs() > 0.5
+                        || (prev.height_logical - current_metrics.height_logical).abs() > 0.5
+                        || (prev.scale_factor - current_metrics.scale_factor).abs() > 0.01
+                }
+            };
+
+        if monitor_changed {
+            Self::apply_position_for_metrics(hwnd, envelope, placement, &current_metrics);
+            if let Ok(mut guard) = inner_arc.lock() {
+                guard.last_monitor = Some(current_metrics.clone());
+                guard.last_monitor_count = current_count;
+            }
+            if let Some(callback) = cb {
+                callback(current_metrics);
             }
         }
     }
@@ -254,20 +426,97 @@ impl PlatformWindowOps for WindowsWindowController {
         };
         let hwnd = hwnd_raw as HWND;
 
-        let base_flags = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE;
+        let base_flags = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED;
         unsafe {
             let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, cur | (base_flags as isize));
         }
         let metrics = Self::apply_position(hwnd, envelope, placement);
+        let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
 
         if let Ok(mut guard) = self.inner.lock() {
             guard.hwnd = Some(hwnd_raw);
             guard.envelope = envelope;
             guard.placement = placement;
             guard.last_monitor = Some(metrics.clone());
+            guard.last_monitor_count = mon_count;
         }
         Ok(metrics)
+    }
+
+    fn configure_overlay_window(
+        &self,
+        handle: NativeWindowHandle,
+        _theme: GlassTheme,
+    ) -> Result<(), PlatformError> {
+        let hwnd_raw = match handle {
+            NativeWindowHandle::WindowsHwnd(h) if h != 0 => h,
+            _ => {
+                return Err(PlatformError::InvalidArgument {
+                    detail: "expected_non_zero_windows_hwnd".into(),
+                });
+            }
+        };
+        let hwnd = hwnd_raw as HWND;
+        let preference: i32 = DWMWCP_ROUND;
+        unsafe {
+            // Applies crisp rounded corners on Windows 11; gracefully ignored on Windows 10.
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                (&preference as *const i32).cast(),
+                std::mem::size_of::<i32>() as u32,
+            );
+        }
+        Ok(())
+    }
+
+    fn activate_and_focus_window(&self, handle: NativeWindowHandle) -> Result<(), PlatformError> {
+        let hwnd_raw = match handle {
+            NativeWindowHandle::WindowsHwnd(h) if h != 0 => h,
+            _ => {
+                return Err(PlatformError::InvalidArgument {
+                    detail: "expected_non_zero_windows_hwnd".into(),
+                });
+            }
+        };
+        let hwnd = hwnd_raw as HWND;
+
+        unsafe {
+            if IsIconic(hwnd) != 0 {
+                ShowWindow(hwnd, SW_RESTORE);
+            } else {
+                ShowWindow(hwnd, SW_SHOW);
+            }
+
+            let fg_hwnd = GetForegroundWindow();
+            let fg_tid = if !fg_hwnd.is_null() {
+                GetWindowThreadProcessId(fg_hwnd, std::ptr::null_mut())
+            } else {
+                0
+            };
+            let cur_tid = GetCurrentThreadId();
+            let target_tid = GetWindowThreadProcessId(hwnd, std::ptr::null_mut());
+
+            let attached_fg =
+                fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
+            let attached_target = target_tid != 0
+                && target_tid != cur_tid
+                && target_tid != fg_tid
+                && AttachThreadInput(cur_tid, target_tid, 1) != 0;
+
+            let _ = BringWindowToTop(hwnd);
+            let _ = SetForegroundWindow(hwnd);
+            let _ = SetFocus(hwnd);
+
+            if attached_target {
+                let _ = AttachThreadInput(cur_tid, target_tid, 0);
+            }
+            if attached_fg {
+                let _ = AttachThreadInput(cur_tid, fg_tid, 0);
+            }
+        }
+        Ok(())
     }
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
@@ -283,7 +532,7 @@ impl PlatformWindowOps for WindowsWindowController {
         let hwnd_raw = self.inner.lock().ok().and_then(|g| g.hwnd);
         if let Some(h) = hwnd_raw {
             let hwnd = h as HWND;
-            Self::set_ex_style_flag(hwnd, WS_EX_NOACTIVATE, !wants_keyboard);
+            Self::set_ex_style_flag(hwnd, WS_EX_NOACTIVATE, !wants_keyboard, true);
             if wants_keyboard {
                 unsafe {
                     let _ = SetForegroundWindow(hwnd);
@@ -303,8 +552,10 @@ impl PlatformWindowOps for WindowsWindowController {
         };
         if let Some(h) = hwnd_raw {
             let metrics = Self::apply_position(h as HWND, envelope, placement);
+            let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
             if let Ok(mut guard) = self.inner.lock() {
                 guard.last_monitor = Some(metrics);
+                guard.last_monitor_count = mon_count;
             }
         }
         Ok(())
@@ -322,8 +573,13 @@ impl PlatformWindowOps for WindowsWindowController {
         let handle = thread::Builder::new()
             .name("toprail-win32-hit-test".into())
             .spawn(move || {
+                let mut tick: u32 = 0;
                 while running.load(Ordering::Relaxed) {
                     Self::poll_once(&inner);
+                    tick = tick.wrapping_add(1);
+                    if tick % MONITOR_CHECK_INTERVAL_TICKS == 0 {
+                        Self::check_monitor_changes(&inner);
+                    }
                     thread::sleep(Duration::from_millis(POLL_INTERVAL_MS));
                 }
             })
@@ -347,17 +603,76 @@ impl PlatformWindowOps for WindowsWindowController {
         }
     }
 
+    fn set_monitor_changed_callback(&self, cb: Option<MonitorChangedCallback>) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.monitor_changed_cb = cb;
+        }
+    }
+
+    fn reposition_hud_window(&self) -> Result<Option<MonitorMetrics>, PlatformError> {
+        let (hwnd_raw, envelope, placement, cb) = {
+            let guard = self.inner.lock().map_err(|_| PlatformError::Failed {
+                detail: "window_lock_poisoned".into(),
+            })?;
+            (
+                guard.hwnd,
+                guard.envelope,
+                guard.placement,
+                guard.monitor_changed_cb.clone(),
+            )
+        };
+        let Some(h) = hwnd_raw else {
+            return Ok(self.current_monitor_metrics());
+        };
+        let metrics = Self::apply_position(h as HWND, envelope, placement);
+        let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.last_monitor = Some(metrics.clone());
+            guard.last_monitor_count = mon_count;
+        }
+        if let Some(callback) = cb {
+            callback(metrics.clone());
+        }
+        Ok(Some(metrics))
+    }
+
     fn current_monitor_metrics(&self) -> Option<MonitorMetrics> {
         self.inner.lock().ok().and_then(|g| g.last_monitor.clone())
     }
 }
 
 // ============================================================================
-// Clipboard Concealment & Frontmost App Inspection (Windows)
+// Clipboard Concealment & Pure Win32 UTF-16LE Clipboard I/O (Windows)
 // ============================================================================
 
 fn wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+struct ClipboardGuard;
+
+impl ClipboardGuard {
+    fn open() -> Result<Self, PlatformError> {
+        for attempt in 0..6 {
+            if unsafe { OpenClipboard(std::ptr::null_mut()) != 0 } {
+                return Ok(Self);
+            }
+            if attempt < 5 {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+        Err(PlatformError::Failed {
+            detail: "windows_open_clipboard_failed".into(),
+        })
+    }
+}
+
+impl Drop for ClipboardGuard {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseClipboard();
+        }
+    }
 }
 
 /// Inspects Win32 clipboard concealment formats BEFORE reading clipboard string data.
@@ -375,17 +690,23 @@ pub fn inspect_clipboard_concealment() -> ClipboardInspection {
         is_concealed = true;
         matched_marker = Some("ExcludeClipboardContentFromMonitorProcessing".into());
     } else if history_fmt != 0 && unsafe { IsClipboardFormatAvailable(history_fmt) != 0 } {
-        unsafe {
-            if OpenClipboard(std::ptr::null_mut()) != 0 {
+        if let Ok(_guard) = ClipboardGuard::open() {
+            unsafe {
                 let handle = GetClipboardData(history_fmt);
                 if !handle.is_null() {
-                    let val = *(handle as *const u32);
-                    if val == 0 {
-                        is_concealed = true;
-                        matched_marker = Some("CanIncludeInClipboardHistory=0".into());
+                    let size = GlobalSize(handle);
+                    let ptr = GlobalLock(handle);
+                    if !ptr.is_null() {
+                        if size >= std::mem::size_of::<u32>() {
+                            let val = *(ptr as *const u32);
+                            if val == 0 {
+                                is_concealed = true;
+                                matched_marker = Some("CanIncludeInClipboardHistory=0".into());
+                            }
+                        }
+                        let _ = GlobalUnlock(handle);
                     }
                 }
-                CloseClipboard();
             }
         }
     }
@@ -402,25 +723,35 @@ pub fn clipboard_change_count() -> Option<i64> {
     Some(i64::from(unsafe { GetClipboardSequenceNumber() }))
 }
 
+/// Reads plain text from the Win32 clipboard via native `CF_UNICODETEXT` (UTF-16LE).
+/// Zero subprocesses, <0.1ms latency, lossless Unicode/CJK/emoji fidelity.
 pub fn read_clipboard_text() -> Result<Option<String>, PlatformError> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let out = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "Get-Clipboard -Raw",
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(PlatformError::Io)?;
-    if !out.status.success() {
+    let fmt = u32::from(CF_UNICODETEXT);
+    if unsafe { IsClipboardFormatAvailable(fmt) == 0 } {
         return Ok(None);
     }
-    let text = String::from_utf8_lossy(&out.stdout)
-        .trim_end_matches(&['\r', '\n'][..])
-        .to_string();
+
+    let _guard = ClipboardGuard::open()?;
+    let handle = unsafe { GetClipboardData(fmt) };
+    if handle.is_null() {
+        return Ok(None);
+    }
+
+    let ptr = unsafe { GlobalLock(handle) } as *const u16;
+    if ptr.is_null() {
+        return Ok(None);
+    }
+
+    let text = unsafe {
+        let max_units = GlobalSize(handle) / std::mem::size_of::<u16>();
+        let raw_slice = std::slice::from_raw_parts(ptr, max_units);
+        let len = raw_slice.iter().position(|&c| c == 0).unwrap_or(max_units);
+        String::from_utf16_lossy(&raw_slice[..len])
+    };
+    unsafe {
+        let _ = GlobalUnlock(handle);
+    }
+
     if text.is_empty() {
         Ok(None)
     } else {
@@ -428,30 +759,379 @@ pub fn read_clipboard_text() -> Result<Option<String>, PlatformError> {
     }
 }
 
+/// Writes plain UTF-8 text to the Win32 clipboard via native `CF_UNICODETEXT` (UTF-16LE).
 pub fn write_clipboard_text(text: &str) -> Result<(), PlatformError> {
-    use std::io::Write;
-    use std::os::windows::process::CommandExt;
-    use std::process::Stdio;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut child = std::process::Command::new("clip.exe")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map_err(PlatformError::Io)?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(text.as_bytes())
-            .map_err(PlatformError::Io)?;
+    let wide = wide_null(text);
+    let byte_len = wide.len() * std::mem::size_of::<u16>();
+
+    let _guard = ClipboardGuard::open()?;
+    if unsafe { EmptyClipboard() == 0 } {
+        return Err(PlatformError::Failed {
+            detail: "windows_empty_clipboard_failed".into(),
+        });
     }
-    let status = child.wait().map_err(PlatformError::Io)?;
-    if status.success() {
-        Ok(())
+
+    let hmem = unsafe { GlobalAlloc(GMEM_MOVEABLE, byte_len) };
+    if hmem.is_null() {
+        return Err(PlatformError::Failed {
+            detail: "windows_global_alloc_failed".into(),
+        });
+    }
+
+    let dst = unsafe { GlobalLock(hmem) } as *mut u16;
+    if dst.is_null() {
+        unsafe {
+            let _ = GlobalFree(hmem);
+        }
+        return Err(PlatformError::Failed {
+            detail: "windows_global_lock_failed".into(),
+        });
+    }
+
+    unsafe {
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), dst, wide.len());
+        let _ = GlobalUnlock(hmem);
+    }
+
+    let res = unsafe { SetClipboardData(u32::from(CF_UNICODETEXT), hmem) };
+    if res.is_null() {
+        // Ownership only transfers to Windows when SetClipboardData succeeds.
+        unsafe {
+            let _ = GlobalFree(hmem);
+        }
+        return Err(PlatformError::Failed {
+            detail: "windows_set_clipboard_data_failed".into(),
+        });
+    }
+
+    Ok(())
+}
+
+// ============================================================================
+// Selection Capture (`Alt+D`) & Local WinRT Screenshot OCR (`Alt+S`)
+// ============================================================================
+
+fn key_input(vk: VIRTUAL_KEY, key_up: bool) -> INPUT {
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: 0,
+                dwFlags: if key_up { KEYEVENTF_KEYUP } else { 0 },
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+/// Reads currently selected text from the active Windows application by temporarily releasing
+/// `Alt` modifiers, synthesizing `Ctrl+C` via Win32 `SendInput`, polling `GetClipboardSequenceNumber`
+/// up to 250ms, reading `CF_UNICODETEXT`, and restoring the previous clipboard text.
+///
+/// Returns `None` gracefully when the clipboard sequence number does not change so callers can
+/// fall back to the existing clipboard text.
+pub fn read_selected_text_if_trusted() -> Option<String> {
+    let prev_clip = read_clipboard_text().ok().flatten();
+    let before_seq = unsafe { GetClipboardSequenceNumber() };
+
+    // Release Alt keys first so an active `Alt+D` hotkey never collides with `Ctrl+C`.
+    let release_alt = [
+        key_input(VK_LMENU, true),
+        key_input(VK_RMENU, true),
+        key_input(VK_MENU, true),
+    ];
+    unsafe {
+        let _ = SendInput(
+            release_alt.len() as u32,
+            release_alt.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        );
+    }
+    thread::sleep(Duration::from_millis(12));
+
+    let ctrl_c = [
+        key_input(VK_CONTROL, false),
+        key_input(VK_C, false),
+        key_input(VK_C, true),
+        key_input(VK_CONTROL, true),
+    ];
+    let sent = unsafe {
+        SendInput(
+            ctrl_c.len() as u32,
+            ctrl_c.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        )
+    };
+    if sent == 0 {
+        return None;
+    }
+
+    let mut changed = false;
+    for _ in 0..25 {
+        thread::sleep(Duration::from_millis(10));
+        if unsafe { GetClipboardSequenceNumber() } != before_seq {
+            changed = true;
+            break;
+        }
+    }
+
+    if !changed {
+        return None;
+    }
+
+    let selected = read_clipboard_text().ok().flatten();
+    if let Some(prev) = prev_clip {
+        let _ = write_clipboard_text(&prev);
+    }
+    selected.filter(|s| !s.trim().is_empty())
+}
+
+const WINDOWS_SCREENSHOT_OCR_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class ToprailDpiHelper {
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    public static void Enable() {
+        try {
+            if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) {
+                SetProcessDPIAware();
+            }
+        } catch {
+            try { SetProcessDPIAware(); } catch { }
+        }
+    }
+}
+"@
+[ToprailDpiHelper]::Enable()
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+
+$vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
+if ($vs.Width -le 0 -or $vs.Height -le 0) { exit 0 }
+
+$screenBmp = New-Object System.Drawing.Bitmap($vs.Width, $vs.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$screenGfx = [System.Drawing.Graphics]::FromImage($screenBmp)
+$cropBmp = $null
+$ms = $null
+
+try {
+    $screenGfx.CopyFromScreen($vs.Left, $vs.Top, 0, 0, (New-Object System.Drawing.Size($vs.Width, $vs.Height)))
+
+    $form = New-Object System.Windows.Forms.Form
+    $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+    $form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+    $form.Bounds = $vs
+    $form.TopMost = $true
+    $form.ShowInTaskbar = $false
+    $form.KeyPreview = $true
+    $form.Cursor = [System.Windows.Forms.Cursors]::Cross
+    $prop = $form.GetType().GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic')
+    if ($null -ne $prop) { $prop.SetValue($form, $true, $null) }
+
+    $state = [hashtable]::Synchronized(@{
+        Dragging = $false
+        Cancelled = $true
+        StartX = 0
+        StartY = 0
+        CurX = 0
+        CurY = 0
+        Rect = [System.Drawing.Rectangle]::Empty
+    })
+
+    $dimBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(110, 0, 0, 0))
+    $borderPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(240, 56, 189, 248), 2)
+
+    $form.Add_Shown({
+        $form.Activate()
+        $form.BringToFront()
+    })
+
+    $form.Add_KeyDown({
+        param($s, $e)
+        if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) {
+            $state.Cancelled = $true
+            $form.Close()
+        }
+    })
+
+    $form.Add_MouseDown({
+        param($s, $e)
+        if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) {
+            $state.Cancelled = $true
+            $form.Close()
+            return
+        }
+        if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+            $state.Dragging = $true
+            $state.StartX = $e.X
+            $state.StartY = $e.Y
+            $state.CurX = $e.X
+            $state.CurY = $e.Y
+            $form.Invalidate()
+        }
+    })
+
+    $form.Add_MouseMove({
+        param($s, $e)
+        if ($state.Dragging) {
+            $state.CurX = $e.X
+            $state.CurY = $e.Y
+            $form.Invalidate()
+        }
+    })
+
+    $form.Add_MouseUp({
+        param($s, $e)
+        if ($state.Dragging -and $e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+            $state.Dragging = $false
+            $x = [Math]::Min($state.StartX, $e.X)
+            $y = [Math]::Min($state.StartY, $e.Y)
+            $w = [Math]::Abs($e.X - $state.StartX)
+            $h = [Math]::Abs($e.Y - $state.StartY)
+            if ($w -ge 4 -and $h -ge 4) {
+                $state.Rect = New-Object System.Drawing.Rectangle($x, $y, $w, $h)
+                $state.Cancelled = $false
+            }
+            $form.Close()
+        }
+    })
+
+    $form.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $g.DrawImage($screenBmp, 0, 0)
+        $g.FillRectangle($dimBrush, 0, 0, $vs.Width, $vs.Height)
+        if ($state.Dragging) {
+            $x = [Math]::Min($state.StartX, $state.CurX)
+            $y = [Math]::Min($state.StartY, $state.CurY)
+            $w = [Math]::Abs($state.CurX - $state.StartX)
+            $h = [Math]::Abs($state.CurY - $state.StartY)
+            if ($w -gt 1 -and $h -gt 1) {
+                $r = New-Object System.Drawing.Rectangle($x, $y, $w, $h)
+                $g.DrawImage($screenBmp, $r, $r, [System.Drawing.GraphicsUnit]::Pixel)
+                $g.DrawRectangle($borderPen, $r)
+            }
+        }
+    })
+
+    [void]$form.ShowDialog()
+    $dimBrush.Dispose()
+    $borderPen.Dispose()
+    $form.Dispose()
+
+    if ($state.Cancelled -or $state.Rect.Width -lt 4 -or $state.Rect.Height -lt 4) {
+        exit 0
+    }
+
+    $sel = $state.Rect
+    $selX = [Math]::Max(0, [Math]::Min($sel.X, $screenBmp.Width - 1))
+    $selY = [Math]::Max(0, [Math]::Min($sel.Y, $screenBmp.Height - 1))
+    $selW = [Math]::Min($sel.Width, $screenBmp.Width - $selX)
+    $selH = [Math]::Min($sel.Height, $screenBmp.Height - $selY)
+    if ($selW -lt 4 -or $selH -lt 4) { exit 0 }
+
+    $cropRect = New-Object System.Drawing.Rectangle($selX, $selY, $selW, $selH)
+    $cropBmp = $screenBmp.Clone($cropRect, $screenBmp.PixelFormat)
+    $ms = New-Object System.IO.MemoryStream
+    $cropBmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    $ms.Position = 0
+
+    [void][Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType=WindowsRuntime]
+    [void][Windows.Graphics.Imaging.SoftwareBitmap, Windows.Graphics.Imaging, ContentType=WindowsRuntime]
+    [void][Windows.Media.Ocr.OcrEngine, Windows.Media.Ocr, ContentType=WindowsRuntime]
+    [void][Windows.Media.Ocr.OcrResult, Windows.Media.Ocr, ContentType=WindowsRuntime]
+    [void][Windows.Globalization.Language, Windows.Globalization, ContentType=WindowsRuntime]
+
+    $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+        $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+    })[0]
+
+    function Await-WinRt($WinRtTask, $ResultType) {
+        $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+        $netTask = $asTask.Invoke($null, @($WinRtTask))
+        $netTask.Wait(-1) | Out-Null
+        return $netTask.Result
+    }
+
+    $ras = [System.IO.WindowsRuntimeStreamExtensions]::AsRandomAccessStream($ms)
+    $decoder = Await-WinRt ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($ras)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $softwareBitmap = Await-WinRt ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+
+    $ocrEngine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+    if ($null -eq $ocrEngine) {
+        $ocrEngine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('en-US'))
+    }
+    if ($null -eq $ocrEngine) { exit 0 }
+
+    $ocrResult = Await-WinRt ($ocrEngine.RecognizeAsync($softwareBitmap)) ([Windows.Media.Ocr.OcrResult])
+    if ($null -ne $ocrResult -and $ocrResult.Lines.Count -gt 0) {
+        $lines = @()
+        foreach ($line in $ocrResult.Lines) {
+            $t = $line.Text
+            if (-not [string]::IsNullOrWhiteSpace($t)) { $lines += $t.Trim() }
+        }
+        $joined = ($lines -join "`n").Trim()
+        if ($joined.Length -gt 0) {
+            [Console]::Out.Write($joined)
+        }
+    }
+} finally {
+    if ($null -ne $ms) { $ms.Dispose() }
+    if ($null -ne $cropBmp) { $cropBmp.Dispose() }
+    if ($null -ne $screenGfx) { $screenGfx.Dispose() }
+    if ($null -ne $screenBmp) { $screenBmp.Dispose() }
+}
+"#;
+
+/// Interactively selects a screen region via a DPI-aware virtual-screen crosshair overlay and
+/// runs 100% local on-device WinRT OCR (`Windows.Media.Ocr.OcrEngine`).
+/// Returns `Ok(None)` cleanly when cancelled with `Esc`/right-click or when no text is detected.
+pub fn capture_screen_ocr_text() -> Result<Option<String>, PlatformError> {
+    let out = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-STA",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            WINDOWS_SCREENSHOT_OCR_SCRIPT,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(PlatformError::Io)?;
+
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(PlatformError::Failed {
+            detail: if stderr.is_empty() {
+                "windows_screenshot_ocr_failed".into()
+            } else {
+                format!("windows_screenshot_ocr_failed:{stderr}")
+            },
+        });
+    }
+
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if text.is_empty() {
+        Ok(None)
     } else {
-        Err(PlatformError::Failed {
-            detail: "windows_clip_write_failed".into(),
-        })
+        Ok(Some(text))
     }
 }
 
@@ -479,7 +1159,7 @@ fn process_exe_name(pid: u32) -> Option<String> {
     let mut len = buf.len() as u32;
     let ok = unsafe { QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len) != 0 };
     unsafe {
-        windows_sys::Win32::Foundation::CloseHandle(handle);
+        CloseHandle(handle);
     }
     if !ok || len == 0 {
         return None;
@@ -496,7 +1176,7 @@ fn process_exe_name(pid: u32) -> Option<String> {
 
 pub fn walk_parent_pids_windows(start_pid: u32, max_depth: usize) -> Vec<u32> {
     let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-    if snap.is_null() || snap as isize == -1 {
+    if snap.is_null() || snap == INVALID_HANDLE_VALUE {
         return vec![start_pid];
     }
 
@@ -513,7 +1193,7 @@ pub fn walk_parent_pids_windows(start_pid: u32, max_depth: usize) -> Vec<u32> {
         }
     }
     unsafe {
-        windows_sys::Win32::Foundation::CloseHandle(snap);
+        CloseHandle(snap);
     }
 
     let mut chain = Vec::new();
@@ -601,11 +1281,9 @@ pub fn resolve_builtin_role(role: BuiltinAppRole) -> Option<SpawnSpec> {
         }
         BuiltinAppRole::FileManager => ("explorer.exe", Vec::new()),
         BuiltinAppRole::Browser => (
-            "cmd.exe",
+            "rundll32.exe",
             vec![
-                "/C".into(),
-                "start".into(),
-                "".into(),
+                "url.dll,FileProtocolHandler".into(),
                 "https://toprail.dev".into(),
             ],
         ),

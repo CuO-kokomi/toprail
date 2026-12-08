@@ -257,9 +257,21 @@ pub fn resolve_hook_binary_path() -> PathBuf {
 
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let sibling = dir.join(bin_name);
-            if sibling.is_file() {
-                return sibling;
+            let candidates: &[&str] = if cfg!(target_os = "windows") {
+                &[
+                    "toprail-hook.exe",
+                    "toprail-hook-x86_64-pc-windows-msvc.exe",
+                    "toprail-hook-aarch64-pc-windows-msvc.exe",
+                    "toprail.exe",
+                ]
+            } else {
+                &["toprail-hook", "toprail"]
+            };
+            for candidate in candidates {
+                let sibling = dir.join(candidate);
+                if sibling.is_file() {
+                    return sibling;
+                }
             }
         }
     }

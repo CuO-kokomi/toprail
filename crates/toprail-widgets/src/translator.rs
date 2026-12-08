@@ -2166,17 +2166,49 @@ impl LocalAgentCliEngine {
         if let Ok(found) = which::which(name) {
             return Some(found);
         }
+        #[cfg(windows)]
+        {
+            for ext in ["exe", "cmd"] {
+                if let Ok(found) = which::which(format!("{name}.{ext}")) {
+                    return Some(found);
+                }
+            }
+        }
         // Fallback probe of common user install locations when GUI PATH is minimal.
         let home = std::env::var_os("HOME")
             .or_else(|| std::env::var_os("USERPROFILE"))
             .map(PathBuf::from)?;
-        let candidates = [
+        #[allow(unused_mut)]
+        let mut candidates = vec![
             home.join(".local/bin").join(name),
             home.join(".npm-global/bin").join(name),
             home.join(".claude/local").join(name),
             PathBuf::from("/opt/homebrew/bin").join(name),
             PathBuf::from("/usr/local/bin").join(name),
         ];
+        #[cfg(windows)]
+        {
+            for ext in ["exe", "cmd"] {
+                let win_name = format!("{name}.{ext}");
+                candidates.push(home.join(".local/bin").join(&win_name));
+                candidates.push(home.join(".claude/local").join(&win_name));
+                if let Ok(appdata) = std::env::var("APPDATA") {
+                    if !appdata.trim().is_empty() {
+                        candidates.push(PathBuf::from(&appdata).join("npm").join(&win_name));
+                    }
+                }
+                if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
+                    if !local_appdata.trim().is_empty() {
+                        candidates.push(
+                            PathBuf::from(&local_appdata)
+                                .join("Programs")
+                                .join(name)
+                                .join(&win_name),
+                        );
+                    }
+                }
+            }
+        }
         candidates.into_iter().find(|p| p.is_file())
     }
 }

@@ -11,7 +11,16 @@ interface ViewProps {
   onClose?: () => void;
 }
 
-const TERMINALS = ['Terminal', 'iTerm2', 'Ghostty', 'Kitty', 'Alacritty', 'WezTerm', 'Windows Terminal'];
+const TERMINALS = [
+  'Terminal',
+  'iTerm2',
+  'Ghostty',
+  'Kitty',
+  'Alacritty',
+  'WezTerm',
+  'Windows Terminal',
+  'PowerShell',
+];
 const EDITORS = ['VS Code', 'Cursor', 'Zed', 'Neovim', 'IntelliJ IDEA'];
 
 function ToggleRow({

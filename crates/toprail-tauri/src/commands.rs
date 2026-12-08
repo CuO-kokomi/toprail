@@ -59,20 +59,38 @@ pub fn update_app_settings(
     mut settings: AppSettings,
 ) -> Result<AppSettings, String> {
     settings.global_shortcuts_opt_in = settings.global_shortcuts_enabled;
-    let (prev_clipboard_opt_in, shortcuts_changed) = {
+    let (prev_clipboard_opt_in, prev_launch_at_login, shortcuts_changed) = {
         let mut guard = state
             .settings
             .lock()
             .map_err(|_| "settings_lock_poisoned".to_string())?;
         let prev_clip = guard.clipboard_opt_in;
+        let prev_autostart = guard.launch_at_login;
         let sc_changed = guard.global_shortcuts_enabled != settings.global_shortcuts_enabled
             || guard.translator_shortcut != settings.translator_shortcut
             || guard.selection_translate_shortcut != settings.selection_translate_shortcut
             || guard.screenshot_translate_shortcut != settings.screenshot_translate_shortcut
             || guard.palette_shortcut != settings.palette_shortcut;
         *guard = settings.clone();
-        (prev_clip, sc_changed)
+        (prev_clip, prev_autostart, sc_changed)
     };
+
+    if settings.launch_at_login != prev_launch_at_login {
+        use tauri_plugin_autostart::ManagerExt;
+        let autolaunch = app.autolaunch();
+        let res = if settings.launch_at_login {
+            autolaunch.enable()
+        } else {
+            autolaunch.disable()
+        };
+        if let Err(err) = res {
+            tracing::warn!(
+                error = %err,
+                enabled = settings.launch_at_login,
+                "failed to update launch_at_login via tauri-plugin-autostart"
+            );
+        }
+    }
 
     if let Ok(mut clip) = state.clipboard.lock() {
         clip.set_enabled(settings.clipboard_opt_in);

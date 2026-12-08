@@ -37,7 +37,7 @@ impl TerminalApp {
             "kitty" => Self::Kitty,
             "alacritty" => Self::Alacritty,
             "wezterm" | "wez_term" => Self::WezTerm,
-            "wt" | "wt.exe" | "windows_terminal" => Self::WindowsTerminal,
+            "wt" | "wt.exe" | "windows_terminal" | "windows terminal" => Self::WindowsTerminal,
             "pwsh" | "powershell" | "power_shell" => Self::PowerShell,
             "gnome-terminal" | "gnome_terminal" => Self::GnomeTerminal,
             "konsole" => Self::Konsole,
@@ -463,6 +463,14 @@ mod tests {
         let wt = build_terminal_resume_spawn(&TerminalApp::WindowsTerminal, &spec);
         assert_eq!(wt.program, "wt.exe");
         assert_eq!(wt.args[0], "-d");
+        assert_eq!(
+            TerminalApp::from_name("Windows Terminal"),
+            TerminalApp::WindowsTerminal
+        );
+        assert_eq!(
+            TerminalApp::from_name("PowerShell"),
+            TerminalApp::PowerShell
+        );
 
         let gnome = build_terminal_resume_spawn(&TerminalApp::GnomeTerminal, &spec);
         assert_eq!(gnome.program, "gnome-terminal");

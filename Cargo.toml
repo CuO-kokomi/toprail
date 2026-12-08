@@ -53,7 +53,7 @@ which = "7.0"
 
 # Widget & system utilities
 bollard = "0.18"
-keyring = "3.6"
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service"] }
 listeners = "0.2"
 notify = "8.0"
 regex = "1.11"

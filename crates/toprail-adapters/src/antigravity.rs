@@ -146,14 +146,64 @@ impl AntigravityAdapter {
         if let Ok(found) = which::which("agy") {
             return Some(found);
         }
+        #[cfg(windows)]
+        {
+            for name in ["agy.exe", "agy.cmd"] {
+                if let Ok(found) = which::which(name) {
+                    return Some(found);
+                }
+            }
+        }
         let mut candidates = vec![
             self.gemini_dir.join("antigravity/bin/agy"),
             PathBuf::from("/opt/homebrew/bin/agy"),
             PathBuf::from("/usr/local/bin/agy"),
         ];
+        #[cfg(windows)]
+        {
+            candidates.push(self.gemini_dir.join("antigravity/bin/agy.exe"));
+            candidates.push(self.gemini_dir.join("antigravity/bin/agy.cmd"));
+        }
         if let Some(home) = dirs::home_dir() {
             candidates.push(home.join(".gemini/antigravity/bin/agy"));
             candidates.push(home.join(".local/bin/agy"));
+            #[cfg(windows)]
+            {
+                candidates.push(home.join(".gemini/antigravity/bin/agy.exe"));
+                candidates.push(home.join(".gemini/antigravity/bin/agy.cmd"));
+                candidates.push(home.join(".local/bin/agy.exe"));
+                candidates.push(home.join(".local/bin/agy.cmd"));
+            }
+        }
+        #[cfg(windows)]
+        {
+            if let Ok(appdata) = std::env::var("APPDATA") {
+                if !appdata.trim().is_empty() {
+                    let npm = PathBuf::from(&appdata).join("npm");
+                    candidates.push(npm.join("agy.cmd"));
+                    candidates.push(npm.join("agy.exe"));
+                }
+            }
+            if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
+                if !local_appdata.trim().is_empty() {
+                    let base = PathBuf::from(&local_appdata);
+                    candidates.push(base.join("Antigravity").join("bin").join("agy.exe"));
+                    candidates.push(base.join("Antigravity").join("bin").join("agy.cmd"));
+                    candidates.push(
+                        base.join("Programs")
+                            .join("Antigravity")
+                            .join("bin")
+                            .join("agy.exe"),
+                    );
+                    candidates.push(
+                        base.join("Programs")
+                            .join("Antigravity")
+                            .join("bin")
+                            .join("agy.cmd"),
+                    );
+                    candidates.push(base.join("Programs").join("Antigravity").join("agy.exe"));
+                }
+            }
         }
         candidates.into_iter().find(|p| p.is_file())
     }
@@ -311,13 +361,18 @@ impl AntigravityAdapter {
     /// without SIGKILLing mid-auth.
     pub fn fetch_cli_usage_blocking(&self) -> Option<AgentUsageSnapshot> {
         let exe = self.resolve_agy_binary()?;
-        let output = Command::new(&exe)
-            .args(["usage", "--json"])
+        let mut cmd = Command::new(&exe);
+        cmd.args(["usage", "--json"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output()
-            .ok()?;
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let output = cmd.output().ok()?;
         let stdout = String::from_utf8_lossy(&output.stdout);
         let snap = self.parse_agy_usage_cli_json(&stdout, Utc::now())?;
         self.save_cached_cli_usage(&snap);

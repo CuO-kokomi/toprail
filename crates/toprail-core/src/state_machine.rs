@@ -118,7 +118,29 @@ pub fn is_pid_alive(pid: u32) -> bool {
         // EPERM (1 on macOS/Linux) means the process exists under another user/sandbox.
         matches!(std::io::Error::last_os_error().raw_os_error(), Some(1))
     }
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::{
+            CloseHandle, GetLastError, ERROR_ACCESS_DENIED, STILL_ACTIVE,
+        };
+        use windows_sys::Win32::System::Threading::{
+            GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+
+        // SAFETY: Opens a handle strictly for process exit-code query and closes it immediately.
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if handle.is_null() {
+            // ERROR_ACCESS_DENIED means the process exists under an elevated/protected token.
+            return unsafe { GetLastError() == ERROR_ACCESS_DENIED };
+        }
+        let mut exit_code: u32 = 0;
+        let ok = unsafe { GetExitCodeProcess(handle, &mut exit_code) != 0 };
+        unsafe {
+            CloseHandle(handle);
+        }
+        ok && exit_code == (STILL_ACTIVE as u32)
+    }
+    #[cfg(not(any(unix, target_os = "windows")))]
     {
         true
     }

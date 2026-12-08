@@ -74,6 +74,52 @@ impl OpenCodeAdapter {
         self
     }
 
+    fn resolve_opencode_binary(&self) -> Option<PathBuf> {
+        if let Some(over) = &self.binary_override {
+            return Some(over.clone());
+        }
+        if let Ok(found) = which::which("opencode") {
+            return Some(found);
+        }
+        #[cfg(windows)]
+        {
+            for name in ["opencode.exe", "opencode.cmd"] {
+                if let Ok(found) = which::which(name) {
+                    return Some(found);
+                }
+            }
+        }
+        let mut candidates = Vec::new();
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".opencode/bin/opencode"));
+            candidates.push(home.join(".local/bin/opencode"));
+            #[cfg(windows)]
+            {
+                candidates.push(home.join(".opencode/bin/opencode.exe"));
+                candidates.push(home.join(".local/bin/opencode.exe"));
+                candidates.push(home.join(".local/bin/opencode.cmd"));
+            }
+        }
+        #[cfg(windows)]
+        {
+            if let Ok(appdata) = std::env::var("APPDATA") {
+                if !appdata.trim().is_empty() {
+                    let npm = PathBuf::from(&appdata).join("npm");
+                    candidates.push(npm.join("opencode.cmd"));
+                    candidates.push(npm.join("opencode.exe"));
+                }
+            }
+            if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
+                if !local_appdata.trim().is_empty() {
+                    let base = PathBuf::from(&local_appdata);
+                    candidates.push(base.join("opencode").join("opencode.exe"));
+                    candidates.push(base.join("Programs").join("opencode").join("opencode.exe"));
+                }
+            }
+        }
+        candidates.into_iter().find(|p| p.is_file())
+    }
+
     fn plugin_path(&self) -> PathBuf {
         self.config_dir
             .join("plugins")
@@ -582,9 +628,7 @@ impl AgentAdapter for OpenCodeAdapter {
 
     fn descriptor(&self) -> AgentDescriptor {
         let binary_path = self
-            .binary_override
-            .clone()
-            .or_else(|| which::which("opencode").ok())
+            .resolve_opencode_binary()
             .map(|p| p.to_string_lossy().into_owned());
         let has_local_state = !self.existing_db_paths().is_empty() || self.config_dir.exists();
         AgentDescriptor {
@@ -739,8 +783,7 @@ impl AgentAdapter for OpenCodeAdapter {
     ) -> Result<InstallReport, CoreError> {
         let installed = !self.existing_db_paths().is_empty()
             || self.config_dir.exists()
-            || self.binary_override.is_some()
-            || which::which("opencode").is_ok();
+            || self.resolve_opencode_binary().is_some();
         if !installed {
             return Ok(InstallReport {
                 agent_id: self.id(),
@@ -977,6 +1020,20 @@ fn default_opencode_config_dir() -> PathBuf {
             return PathBuf::from(xdg).join("opencode");
         }
     }
+    #[cfg(windows)]
+    {
+        if let Some(home) = dirs::home_dir() {
+            let dot_cfg = home.join(".config").join("opencode");
+            if dot_cfg.exists() {
+                return dot_cfg;
+            }
+        }
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            if !appdata.trim().is_empty() {
+                return PathBuf::from(appdata).join("opencode");
+            }
+        }
+    }
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".config")
@@ -1003,7 +1060,33 @@ fn discover_opencode_db_paths() -> Vec<PathBuf> {
         }
     }
     if let Some(local_data) = dirs::data_local_dir() {
-        paths.push(local_data.join("opencode").join("opencode.db"));
+        let oc_dir = local_data.join("opencode");
+        paths.push(oc_dir.join("opencode.db"));
+        if let Ok(entries) = std::fs::read_dir(oc_dir.join("project")) {
+            for entry in entries.flatten() {
+                let candidate = entry.path().join("data.db");
+                if candidate.is_file() {
+                    paths.push(candidate);
+                }
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            if !appdata.trim().is_empty() {
+                let oc_dir = PathBuf::from(appdata).join("opencode");
+                paths.push(oc_dir.join("opencode.db"));
+                if let Ok(entries) = std::fs::read_dir(oc_dir.join("project")) {
+                    for entry in entries.flatten() {
+                        let candidate = entry.path().join("data.db");
+                        if candidate.is_file() {
+                            paths.push(candidate);
+                        }
+                    }
+                }
+            }
+        }
     }
     paths
 }
@@ -1019,6 +1102,7 @@ function forward(event: string, payload: unknown): void {{
   try {{
     const child = spawn(HOOK_BIN, ["hook", "--agent", "opencode", "--event", event], {{
       stdio: ["pipe", "ignore", "ignore"],
+      windowsHide: true,
     }});
     child.on("error", () => {{}});
     child.stdin.write(JSON.stringify(payload ?? {{}}));
@@ -1308,6 +1392,9 @@ mod tests {
         let rep = adapter.install_integration(&ctx).await.unwrap();
         assert_eq!(rep.status, InstallStatus::Installed);
         assert!(adapter.descriptor().integration_installed);
+        let plugin_src =
+            std::fs::read_to_string(cfg_dir.join("plugins/toprail-bridge.ts")).unwrap();
+        assert!(plugin_src.contains("windowsHide: true"));
 
         let un = adapter.uninstall_integration(&ctx).await.unwrap();
         assert_eq!(un.status, InstallStatus::Uninstalled);

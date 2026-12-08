@@ -200,7 +200,11 @@ pub fn read_selected_text_if_trusted() -> Option<String> {
     {
         crate::macos::read_selected_text_if_trusted()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows::read_selected_text_if_trusted()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         None
     }

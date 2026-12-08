@@ -314,6 +314,14 @@ impl ClaudeCodeAdapter {
         if let Ok(found) = which::which("claude") {
             return Some(found);
         }
+        #[cfg(windows)]
+        {
+            for name in ["claude.exe", "claude.cmd"] {
+                if let Ok(found) = which::which(name) {
+                    return Some(found);
+                }
+            }
+        }
         let mut candidates = vec![
             PathBuf::from("/opt/homebrew/bin/claude"),
             PathBuf::from("/usr/local/bin/claude"),
@@ -321,6 +329,30 @@ impl ClaudeCodeAdapter {
         if let Some(home) = dirs::home_dir() {
             candidates.push(home.join(".local/bin/claude"));
             candidates.push(home.join(".claude/local/claude"));
+            #[cfg(windows)]
+            {
+                candidates.push(home.join(".local/bin/claude.exe"));
+                candidates.push(home.join(".local/bin/claude.cmd"));
+                candidates.push(home.join(".claude/local/claude.exe"));
+                candidates.push(home.join(".claude/local/claude.cmd"));
+            }
+        }
+        #[cfg(windows)]
+        {
+            if let Ok(appdata) = std::env::var("APPDATA") {
+                if !appdata.trim().is_empty() {
+                    let npm = PathBuf::from(&appdata).join("npm");
+                    candidates.push(npm.join("claude.cmd"));
+                    candidates.push(npm.join("claude.exe"));
+                }
+            }
+            if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
+                if !local_appdata.trim().is_empty() {
+                    let base = PathBuf::from(&local_appdata);
+                    candidates.push(base.join("Programs").join("claude").join("claude.exe"));
+                    candidates.push(base.join("AnthropicClaude").join("claude.exe"));
+                }
+            }
         }
         candidates.into_iter().find(|p| p.is_file())
     }
@@ -358,6 +390,13 @@ impl ClaudeCodeAdapter {
             {
                 cmd.env("USER", user);
             }
+        }
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
         // Wait cleanly to exit without force-killing so Claude never aborts mid-token-refresh.

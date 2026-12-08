@@ -80,6 +80,13 @@ pub fn detect_parent_pid() -> Option<u32> {
         }
     }
 
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(pid) = read_windows_ppid() {
+            return Some(pid);
+        }
+    }
+
     #[cfg(unix)]
     {
         extern "C" {
@@ -93,6 +100,45 @@ pub fn detect_parent_pid() -> Option<u32> {
     }
 
     None
+}
+
+#[cfg(target_os = "windows")]
+fn read_windows_ppid() -> Option<u32> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+
+    let self_pid = unsafe { GetCurrentProcessId() };
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snap.is_null() || snap == INVALID_HANDLE_VALUE {
+        return None;
+    }
+
+    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+
+    let mut ppid = None;
+    if unsafe { Process32FirstW(snap, &mut entry) != 0 } {
+        loop {
+            if entry.th32ProcessID == self_pid {
+                if entry.th32ParentProcessID > 0 {
+                    ppid = Some(entry.th32ParentProcessID);
+                }
+                break;
+            }
+            if unsafe { Process32NextW(snap, &mut entry) == 0 } {
+                break;
+            }
+        }
+    }
+
+    unsafe {
+        CloseHandle(snap);
+    }
+    ppid
 }
 
 #[cfg(target_os = "linux")]

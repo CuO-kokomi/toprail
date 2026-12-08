@@ -636,7 +636,7 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), tauri::Error> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        const TRAY_ICON_PNG: &[u8] = include_bytes!("../icons/tray-icon.png");
+        const TRAY_ICON_PNG: &[u8] = include_bytes!("../icons/32x32.png");
         let icon = tauri::image::Image::from_bytes(TRAY_ICON_PNG)?;
         builder = builder.icon(icon);
     }
