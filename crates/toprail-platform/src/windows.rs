@@ -7,12 +7,12 @@
 //! - Native Windows 10/11 local offline OCR (`Windows.Media.Ocr.OcrEngine`) & `SendInput` Ctrl+C selection capture
 //! - ToolHelp32 PPID walker + `EnumWindows` / `SetForegroundWindow` terminal focus
 
-use std::ffi::OsString;
+use std::ffi::{c_void, OsString};
 use std::os::windows::ffi::OsStringExt;
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -21,11 +21,13 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, GlobalFree, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM, POINT, RECT,
 };
 use windows_sys::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_TRANSIENTWINDOW,
+    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_ROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO,
-    MONITOR_DEFAULTTONEAREST,
+    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromPoint,
+    MonitorFromWindow, SetWindowRgn, HMONITOR, HRGN, MONITORINFO, MONITOR_DEFAULTTONEAREST, RGN_OR,
 };
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
@@ -34,6 +36,7 @@ use windows_sys::Win32::System::DataExchange::{
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Memory::{
     GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
@@ -42,6 +45,7 @@ use windows_sys::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
+use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, SetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
@@ -68,12 +72,177 @@ const POLL_INTERVAL_MS: u64 = 33; // ~30 Hz
 const MONITOR_CHECK_INTERVAL_TICKS: u32 = 15; // ~500 ms
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+const WCA_ACCENT_POLICY: u32 = 19;
+const ACCENT_DISABLED: u32 = 0;
+const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+const ACCENT_FLAG_ENABLE_GRADIENT: u32 = 2;
+
+#[repr(C)]
+struct AccentPolicy {
+    accent_state: u32,
+    accent_flags: u32,
+    gradient_color: u32,
+    animation_id: u32,
+}
+
+#[repr(C)]
+struct WindowCompositionAttribData {
+    attrib: u32,
+    pv_data: *mut c_void,
+    cb_data: usize,
+}
+
+type SetWindowCompositionAttributeFn =
+    unsafe extern "system" fn(HWND, *mut WindowCompositionAttribData) -> BOOL;
+
+fn resolve_set_window_composition_attribute() -> Option<SetWindowCompositionAttributeFn> {
+    static FN_PTR: OnceLock<Option<SetWindowCompositionAttributeFn>> = OnceLock::new();
+    *FN_PTR.get_or_init(|| unsafe {
+        let user32 = GetModuleHandleW(wide_null("user32.dll").as_ptr());
+        if user32.is_null() {
+            return None;
+        }
+        let proc = GetProcAddress(user32, c"SetWindowCompositionAttribute".as_ptr().cast())?;
+        Some(std::mem::transmute::<
+            unsafe extern "system" fn() -> isize,
+            SetWindowCompositionAttributeFn,
+        >(proc))
+    })
+}
+
+/// Encodes `(alpha, r, g, b)` into Windows `ACCENT_POLICY.gradient_color` (`0xAABBGGRR`).
+const fn abgr(alpha: u8, r: u8, g: u8, b: u8) -> u32 {
+    ((alpha as u32) << 24) | ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
+}
+
+fn acrylic_gradient_for_theme(theme: GlassTheme) -> u32 {
+    match theme {
+        GlassTheme::Obsidian => abgr(0xB8, 12, 14, 20),
+        GlassTheme::Frosted => abgr(0x78, 24, 28, 40),
+    }
+}
+
+fn extend_dwm_frame_and_dark_mode(hwnd: HWND) {
+    let margins = MARGINS {
+        cxLeftWidth: -1,
+        cxRightWidth: -1,
+        cyTopHeight: -1,
+        cyBottomHeight: -1,
+    };
+    let dark_mode: u32 = 1;
+    unsafe {
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            (&dark_mode as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
+}
+
+fn set_window_composition_acrylic(hwnd: HWND, enabled: bool, theme: GlassTheme) {
+    let Some(func) = resolve_set_window_composition_attribute() else {
+        return;
+    };
+    let mut policy = if enabled {
+        AccentPolicy {
+            accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
+            accent_flags: ACCENT_FLAG_ENABLE_GRADIENT,
+            gradient_color: acrylic_gradient_for_theme(theme),
+            animation_id: 0,
+        }
+    } else {
+        AccentPolicy {
+            accent_state: ACCENT_DISABLED,
+            accent_flags: 0,
+            gradient_color: 0,
+            animation_id: 0,
+        }
+    };
+    let mut data = WindowCompositionAttribData {
+        attrib: WCA_ACCENT_POLICY,
+        pv_data: (&mut policy as *mut AccentPolicy).cast(),
+        cb_data: std::mem::size_of::<AccentPolicy>(),
+    };
+    unsafe {
+        let _ = func(hwnd, &mut data);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct HudRegionKey {
+    x1: i32,
+    y1: i32,
+    x2: i32,
+    y2: i32,
+    radius: i32,
+    square_top_corners: bool,
+    vibrancy_active: bool,
+    theme: GlassTheme,
+    empty_rect: bool,
+}
+
+fn compute_hud_region_key(rect: &ActiveRect, scale: f64, theme: GlassTheme) -> HudRegionKey {
+    let vibrancy_active =
+        rect.vibrancy_enabled && rect.expanded && rect.width > 1.0 && rect.height > 1.0;
+    if rect.width <= 1.0 || rect.height <= 1.0 {
+        return HudRegionKey {
+            x1: 0,
+            y1: 0,
+            x2: 0,
+            y2: 0,
+            radius: 0,
+            square_top_corners: rect.square_top_corners,
+            vibrancy_active: false,
+            theme,
+            empty_rect: true,
+        };
+    }
+
+    let scale = scale.clamp(1.0, 4.0);
+    let side_inset = 1_i32;
+    let top_inset = if rect.square_top_corners {
+        0_i32
+    } else {
+        1_i32
+    };
+    let raw_x1 = (rect.x * scale).round() as i32;
+    let raw_y1 = (rect.y * scale).round() as i32;
+    let raw_x2 = ((rect.x + rect.width) * scale).round() as i32;
+    let raw_y2 = ((rect.y + rect.height) * scale).round() as i32;
+
+    let x1 = (raw_x1 + side_inset).max(0);
+    let y1 = (raw_y1 + top_inset).max(0);
+    let x2 = (raw_x2 - side_inset).max(x1 + 1);
+    let y2 = (raw_y2 - side_inset).max(y1 + 1);
+    let w = (x2 - x1).max(1);
+    let h = (y2 - y1).max(1);
+    let raw_r = (rect.corner_radius.max(0.0) * scale).round() as i32;
+    let radius = (raw_r - 1).max(0).min(w / 2).min(h / 2);
+
+    HudRegionKey {
+        x1,
+        y1,
+        x2,
+        y2,
+        radius,
+        square_top_corners: rect.square_top_corners,
+        vibrancy_active,
+        theme,
+        empty_rect: false,
+    }
+}
+
 #[derive(Default)]
 struct WindowsWindowInner {
     hwnd: Option<isize>,
+    overlay_hwnd: Option<isize>,
     envelope: HudEnvelope,
     placement: PlacementMode,
+    glass_theme: GlassTheme,
     region: InteractiveRegionState,
+    last_hud_region_key: Option<HudRegionKey>,
     last_monitor: Option<MonitorMetrics>,
     last_monitor_count: i32,
     hover_cb: Option<HoverCallback>,
@@ -343,8 +512,103 @@ impl WindowsWindowController {
         }
     }
 
+    fn apply_overlay_vibrancy(hwnd: HWND, theme: GlassTheme) {
+        extend_dwm_frame_and_dark_mode(hwnd);
+        let preference: i32 = DWMWCP_ROUND;
+        let backdrop: i32 = DWMSBT_TRANSIENTWINDOW;
+        unsafe {
+            // Applies crisp rounded corners on Windows 11; gracefully ignored on Windows 10.
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                (&preference as *const i32).cast(),
+                std::mem::size_of::<i32>() as u32,
+            );
+            // Windows 11 22H2+ native Acrylic transient backdrop (zero drag lag).
+            let hr = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE as u32,
+                (&backdrop as *const i32).cast(),
+                std::mem::size_of::<i32>() as u32,
+            );
+            if hr != 0 {
+                // Windows 10 / pre-22H2 fallback via SetWindowCompositionAttribute Acrylic.
+                set_window_composition_acrylic(hwnd, true, theme);
+            }
+        }
+    }
+
+    fn apply_hud_region_and_vibrancy(
+        hwnd: HWND,
+        rect: &ActiveRect,
+        scale: f64,
+        theme: GlassTheme,
+        cache_slot: &mut Option<HudRegionKey>,
+        force: bool,
+    ) {
+        let key = compute_hud_region_key(rect, scale, theme);
+        if !force && *cache_slot == Some(key) {
+            return;
+        }
+
+        // Toggle behind-window Acrylic only for the expanded HUD glass; keep collapsed pill pure obsidian.
+        set_window_composition_acrylic(hwnd, key.vibrancy_active, theme);
+
+        unsafe {
+            if key.empty_rect {
+                let _ = SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
+            } else {
+                let hrgn: HRGN = if key.radius <= 0 {
+                    CreateRectRgn(key.x1, key.y1, key.x2 + 1, key.y2 + 1)
+                } else if key.square_top_corners {
+                    let h = (key.y2 - key.y1).max(2);
+                    let top_rgn = CreateRectRgn(key.x1, key.y1, key.x2 + 1, key.y1 + h / 2);
+                    let round_rgn = CreateRoundRectRgn(
+                        key.x1,
+                        key.y1,
+                        key.x2 + 1,
+                        key.y2 + 1,
+                        2 * key.radius,
+                        2 * key.radius,
+                    );
+                    if !top_rgn.is_null() && !round_rgn.is_null() {
+                        let _ = CombineRgn(round_rgn, round_rgn, top_rgn, RGN_OR);
+                        let _ = DeleteObject(top_rgn);
+                        round_rgn
+                    } else {
+                        if !top_rgn.is_null() {
+                            let _ = DeleteObject(top_rgn);
+                        }
+                        if !round_rgn.is_null() {
+                            let _ = DeleteObject(round_rgn);
+                        }
+                        std::ptr::null_mut()
+                    }
+                } else {
+                    CreateRoundRectRgn(
+                        key.x1,
+                        key.y1,
+                        key.x2 + 1,
+                        key.y2 + 1,
+                        2 * key.radius,
+                        2 * key.radius,
+                    )
+                };
+
+                if !hrgn.is_null() {
+                    // SetWindowRgn takes ownership of hrgn on success; only delete on failure.
+                    if SetWindowRgn(hwnd, hrgn, 1) == 0 {
+                        let _ = DeleteObject(hrgn);
+                    }
+                }
+            }
+        }
+
+        *cache_slot = Some(key);
+    }
+
     fn check_monitor_changes(inner_arc: &Arc<Mutex<WindowsWindowInner>>) {
-        let (hwnd_raw, envelope, placement, prev_monitor, prev_count, cb) = {
+        let (hwnd_raw, envelope, placement, rect, glass_theme, prev_monitor, prev_count, cb) = {
             let Ok(guard) = inner_arc.lock() else {
                 return;
             };
@@ -355,6 +619,8 @@ impl WindowsWindowController {
                 hwnd,
                 guard.envelope,
                 guard.placement,
+                guard.region.rect,
+                guard.glass_theme,
                 guard.last_monitor.clone(),
                 guard.last_monitor_count,
                 guard.monitor_changed_cb.clone(),
@@ -384,9 +650,19 @@ impl WindowsWindowController {
 
         if monitor_changed {
             Self::apply_position_for_metrics(hwnd, envelope, placement, &current_metrics);
+            let mut rgn_cache = None;
+            Self::apply_hud_region_and_vibrancy(
+                hwnd,
+                &rect,
+                current_metrics.scale_factor,
+                glass_theme,
+                &mut rgn_cache,
+                true,
+            );
             if let Ok(mut guard) = inner_arc.lock() {
                 guard.last_monitor = Some(current_metrics.clone());
                 guard.last_monitor_count = current_count;
+                guard.last_hud_region_key = rgn_cache;
             }
             if let Some(callback) = cb {
                 callback(current_metrics);
@@ -431,8 +707,25 @@ impl PlatformWindowOps for WindowsWindowController {
             let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, cur | (base_flags as isize));
         }
+        extend_dwm_frame_and_dark_mode(hwnd);
         let metrics = Self::apply_position(hwnd, envelope, placement);
         let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
+
+        let (initial_rect, glass_theme) = self
+            .inner
+            .lock()
+            .ok()
+            .map(|g| (g.region.rect, g.glass_theme))
+            .unwrap_or((InteractiveRegionState::default().rect, GlassTheme::Obsidian));
+        let mut rgn_cache = None;
+        Self::apply_hud_region_and_vibrancy(
+            hwnd,
+            &initial_rect,
+            metrics.scale_factor,
+            glass_theme,
+            &mut rgn_cache,
+            true,
+        );
 
         if let Ok(mut guard) = self.inner.lock() {
             guard.hwnd = Some(hwnd_raw);
@@ -440,14 +733,40 @@ impl PlatformWindowOps for WindowsWindowController {
             guard.placement = placement;
             guard.last_monitor = Some(metrics.clone());
             guard.last_monitor_count = mon_count;
+            guard.last_hud_region_key = rgn_cache;
         }
         Ok(metrics)
+    }
+
+    fn set_glass_theme(&self, theme: GlassTheme) -> Result<(), PlatformError> {
+        let (hud_hwnd_raw, overlay_hwnd_raw, rect) = {
+            let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
+                detail: "window_lock_poisoned".into(),
+            })?;
+            guard.glass_theme = theme;
+            guard.last_hud_region_key = None;
+            (guard.hwnd, guard.overlay_hwnd, guard.region.rect)
+        };
+
+        if let Some(h) = hud_hwnd_raw {
+            let hwnd = h as HWND;
+            let scale = Self::dpi_scale_for_hwnd(hwnd);
+            let mut rgn_cache = None;
+            Self::apply_hud_region_and_vibrancy(hwnd, &rect, scale, theme, &mut rgn_cache, true);
+            if let Ok(mut guard) = self.inner.lock() {
+                guard.last_hud_region_key = rgn_cache;
+            }
+        }
+        if let Some(h) = overlay_hwnd_raw {
+            Self::apply_overlay_vibrancy(h as HWND, theme);
+        }
+        Ok(())
     }
 
     fn configure_overlay_window(
         &self,
         handle: NativeWindowHandle,
-        _theme: GlassTheme,
+        theme: GlassTheme,
     ) -> Result<(), PlatformError> {
         let hwnd_raw = match handle {
             NativeWindowHandle::WindowsHwnd(h) if h != 0 => h,
@@ -458,15 +777,10 @@ impl PlatformWindowOps for WindowsWindowController {
             }
         };
         let hwnd = hwnd_raw as HWND;
-        let preference: i32 = DWMWCP_ROUND;
-        unsafe {
-            // Applies crisp rounded corners on Windows 11; gracefully ignored on Windows 10.
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-                (&preference as *const i32).cast(),
-                std::mem::size_of::<i32>() as u32,
-            );
+        Self::apply_overlay_vibrancy(hwnd, theme);
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.overlay_hwnd = Some(hwnd_raw);
+            guard.glass_theme = theme;
         }
         Ok(())
     }
@@ -521,8 +835,28 @@ impl PlatformWindowOps for WindowsWindowController {
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
         let wants_keyboard = rect.wants_keyboard;
-        if let Ok(mut guard) = self.inner.lock() {
-            guard.region.rect = rect;
+        let (hwnd_raw, glass_theme, mut rgn_cache) = {
+            if let Ok(mut guard) = self.inner.lock() {
+                guard.region.rect = rect;
+                (guard.hwnd, guard.glass_theme, guard.last_hud_region_key)
+            } else {
+                (None, GlassTheme::Obsidian, None)
+            }
+        };
+        if let Some(h) = hwnd_raw {
+            let hwnd = h as HWND;
+            let scale = Self::dpi_scale_for_hwnd(hwnd);
+            Self::apply_hud_region_and_vibrancy(
+                hwnd,
+                &rect,
+                scale,
+                glass_theme,
+                &mut rgn_cache,
+                false,
+            );
+            if let Ok(mut guard) = self.inner.lock() {
+                guard.last_hud_region_key = rgn_cache;
+            }
         }
         Self::poll_once(&self.inner);
         self.set_keyboard_focus(wants_keyboard)
@@ -610,7 +944,7 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn reposition_hud_window(&self) -> Result<Option<MonitorMetrics>, PlatformError> {
-        let (hwnd_raw, envelope, placement, cb) = {
+        let (hwnd_raw, envelope, placement, rect, glass_theme, cb) = {
             let guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
@@ -618,17 +952,30 @@ impl PlatformWindowOps for WindowsWindowController {
                 guard.hwnd,
                 guard.envelope,
                 guard.placement,
+                guard.region.rect,
+                guard.glass_theme,
                 guard.monitor_changed_cb.clone(),
             )
         };
         let Some(h) = hwnd_raw else {
             return Ok(self.current_monitor_metrics());
         };
-        let metrics = Self::apply_position(h as HWND, envelope, placement);
+        let hwnd = h as HWND;
+        let metrics = Self::apply_position(hwnd, envelope, placement);
         let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
+        let mut rgn_cache = None;
+        Self::apply_hud_region_and_vibrancy(
+            hwnd,
+            &rect,
+            metrics.scale_factor,
+            glass_theme,
+            &mut rgn_cache,
+            true,
+        );
         if let Ok(mut guard) = self.inner.lock() {
             guard.last_monitor = Some(metrics.clone());
             guard.last_monitor_count = mon_count;
+            guard.last_hud_region_key = rgn_cache;
         }
         if let Some(callback) = cb {
             callback(metrics.clone());
@@ -1296,4 +1643,75 @@ pub fn resolve_builtin_role(role: BuiltinAppRole) -> Option<SpawnSpec> {
         cwd: None,
         env: Default::default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abgr_encodes_non_zero_alpha_for_both_glass_themes() {
+        let obsidian = acrylic_gradient_for_theme(GlassTheme::Obsidian);
+        let frosted = acrylic_gradient_for_theme(GlassTheme::Frosted);
+        assert_ne!(obsidian, frosted);
+        assert!(obsidian >> 24 > 0, "Acrylic alpha must be non-zero");
+        assert!(frosted >> 24 > 0, "Acrylic alpha must be non-zero");
+        assert_eq!(abgr(0xB8, 12, 14, 20), 0xB8_14_0E_0C);
+    }
+
+    #[test]
+    fn hud_region_key_scales_dpi_and_tracks_square_top_and_vibrancy() {
+        let expanded = ActiveRect {
+            x: 100.0,
+            y: 0.0,
+            width: 800.0,
+            height: 182.0,
+            wants_keyboard: false,
+            expanded: true,
+            corner_radius: 24.0,
+            top_ear_radius: 0.0,
+            square_top_corners: false,
+            vibrancy_enabled: true,
+        };
+        let key_1x = compute_hud_region_key(&expanded, 1.0, GlassTheme::Obsidian);
+        let key_15x = compute_hud_region_key(&expanded, 1.5, GlassTheme::Obsidian);
+        assert!(key_1x.vibrancy_active);
+        assert!(!key_1x.empty_rect);
+        assert_eq!(
+            (key_1x.x1, key_1x.y1, key_1x.x2, key_1x.y2),
+            (101, 1, 899, 181)
+        );
+        assert_eq!(key_1x.radius, 23);
+        assert_eq!(
+            (key_15x.x1, key_15x.y1, key_15x.x2, key_15x.y2),
+            (151, 1, 1349, 272)
+        );
+        assert_ne!(key_1x, key_15x);
+
+        let collapsed_flush = ActiveRect {
+            x: 605.0,
+            y: 0.0,
+            width: 260.0,
+            height: 34.0,
+            wants_keyboard: false,
+            expanded: false,
+            corner_radius: 17.0,
+            top_ear_radius: 0.0,
+            square_top_corners: true,
+            vibrancy_enabled: false,
+        };
+        let flush_key = compute_hud_region_key(&collapsed_flush, 2.0, GlassTheme::Obsidian);
+        assert!(!flush_key.vibrancy_active);
+        assert!(flush_key.square_top_corners);
+        assert_eq!(flush_key.y1, 0, "flush-top square corners keep y1 = 0");
+
+        let empty = ActiveRect {
+            width: 0.0,
+            height: 0.0,
+            ..collapsed_flush
+        };
+        let empty_key = compute_hud_region_key(&empty, 1.0, GlassTheme::Frosted);
+        assert!(empty_key.empty_rect);
+        assert!(!empty_key.vibrancy_active);
+    }
 }

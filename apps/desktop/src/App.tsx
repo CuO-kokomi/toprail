@@ -132,11 +132,15 @@ export default function App() {
   const isMacPlatform =
     typeof navigator !== 'undefined' &&
     /mac/i.test(navigator.platform || navigator.userAgent);
+  const isWindowsPlatform =
+    typeof navigator !== 'undefined' &&
+    /win/i.test(navigator.platform || navigator.userAgent);
   const usesNativeVibrancy =
     inTauri &&
     (windowingCapability !== null
-      ? windowingCapability === 'mac_os_ns_panel'
-      : isMacPlatform);
+      ? windowingCapability === 'mac_os_ns_panel' ||
+        windowingCapability === 'windows_win32_topmost'
+      : isMacPlatform || isWindowsPlatform);
 
   // Reflect active glass theme & native behind-window vibrancy on document root for CSS tokens.
   useEffect(() => {
