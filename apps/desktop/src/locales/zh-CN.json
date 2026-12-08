@@ -358,7 +358,8 @@
     "invalid_base_url_hint": "接口地址格式无效，请输入有效的 http(s):// 地址，或一键重置为默认地址。",
     "reset_base_url_retry": "重置接口地址并重试",
     "inline_placeholder": "输入文本，回车翻译…",
-    "new_input": "清空并输入新文本"
+    "new_input": "清空并输入新文本",
+    "screenshot_ocr": "截图识别并翻译"
   },
   "quick_launch": {
     "roles": {
@@ -509,6 +510,7 @@
     "shortcuts_hint": "全局快捷键（系统级生效）",
     "shortcut_translator_label": "打开翻译器",
     "shortcut_selection_label": "划词 / 剪贴板翻译",
+    "shortcut_screenshot_label": "截图 OCR 翻译",
     "shortcut_palette_label": "切换悬浮面板",
     "collapsed_quota_ring_label": "收起态左耳额度环",
     "collapsed_quota_ring_desc": "在收起态左侧 Agent 图标外圈显示剩余订阅额度进度环"

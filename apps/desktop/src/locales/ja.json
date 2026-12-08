@@ -358,7 +358,8 @@
     "invalid_base_url_hint": "ベース URL の形式が無効です。http(s):// 形式の URL を入力するか、デフォルトにリセットしてください。",
     "reset_base_url_retry": "URL をリセットして再試行",
     "inline_placeholder": "入力して Enter で翻訳…",
-    "new_input": "クリアして新規入力"
+    "new_input": "クリアして新規入力",
+    "screenshot_ocr": "スクリーンショット OCR 翻訳"
   },
   "quick_launch": {
     "roles": {
@@ -509,6 +510,7 @@
     "shortcuts_hint": "グローバルショートカット（システム全体で有効）",
     "shortcut_translator_label": "翻訳を開く",
     "shortcut_selection_label": "選択テキスト / クリップボード翻訳",
+    "shortcut_screenshot_label": "スクリーンショット OCR 翻訳",
     "shortcut_palette_label": "パレットを切り替え",
     "collapsed_quota_ring_label": "折りたたみ時の残量リング",
     "collapsed_quota_ring_desc": "折りたたみ時の左側エージェントアイコン周囲に残りサブスクリプション枠を表示"

@@ -93,6 +93,7 @@ pub fn run() {
             commands::toggle_clipboard_pin,
             commands::read_clipboard_text,
             commands::write_clipboard_text,
+            commands::capture_screenshot_ocr,
             commands::get_translation_history,
             commands::translate_text,
             commands::set_translator_api_key,

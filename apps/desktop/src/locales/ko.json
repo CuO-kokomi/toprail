@@ -358,7 +358,8 @@
     "invalid_base_url_hint": "기본 URL 형식이 잘못되었습니다. http(s):// 주소를 입력하거나 기본값으로 재설정하세요.",
     "reset_base_url_retry": "기본 URL 재설정 및 재시도",
     "inline_placeholder": "입력 후 Enter로 번역…",
-    "new_input": "지우고 새로 입력"
+    "new_input": "지우고 새로 입력",
+    "screenshot_ocr": "스크린샷 OCR 번역"
   },
   "quick_launch": {
     "roles": {
@@ -509,6 +510,7 @@
     "shortcuts_hint": "전역 단축키 (시스템 전체 적용)",
     "shortcut_translator_label": "번역기 열기",
     "shortcut_selection_label": "선택 텍스트 / 클립보드 번역",
+    "shortcut_screenshot_label": "스크린샷 OCR 번역",
     "shortcut_palette_label": "스포트라이트 팔레트 전환",
     "collapsed_quota_ring_label": "접힘 상태 할당량 링",
     "collapsed_quota_ring_desc": "접힌 알약의 왼쪽 에이전트 아이콘 주위에 남은 구독 할당량 링을 표시"

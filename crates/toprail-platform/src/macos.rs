@@ -8,14 +8,16 @@
 //! - `sysctl` PPID/TTY inspection + GUI app activation (with opt-in AppleScript tab-by-TTY)
 
 use std::ffi::{c_char, c_void, CStr, CString};
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use block2::RcBlock;
-use objc2::rc::Retained;
+use objc2::rc::{autoreleasepool, Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
-use objc2::{sel, AnyThread, ClassType, MainThreadMarker, MainThreadOnly};
+use objc2::{class, msg_send, sel, AnyThread, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark, NSApplication,
     NSApplicationActivationOptions, NSApplicationActivationPolicy,
@@ -28,7 +30,8 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
-    NSNotification, NSNotificationCenter, NSOperationQueue, NSPoint, NSRect, NSSize, NSString,
+    NSArray, NSDictionary, NSError, NSNotification, NSNotificationCenter, NSOperationQueue,
+    NSPoint, NSRect, NSSize, NSString, NSURL,
 };
 use objc2_quartz_core::CATransaction;
 use toprail_core::{ActiveRect, BuiltinAppRole, GlassTheme, PlacementMode, SpawnSpec};
@@ -1636,6 +1639,149 @@ pub fn build_applescript_tab_focus(bundle_id: &str, tty: &str) -> Option<String>
 }
 
 // ============================================================================
+// Interactive Screenshot Capture & 100% Local Apple Vision OCR (macOS)
+// ============================================================================
+
+struct TempFileGuard(PathBuf);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn unique_temp_screenshot_path() -> PathBuf {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!(
+        "toprail-ocr-{}-{}-{}.png",
+        std::process::id(),
+        seq,
+        nanos
+    ))
+}
+
+/// Runs 100% local Apple Vision OCR (`VNRecognizeTextRequest`, accurate level, language
+/// correction enabled, multilingual CJK + Latin) on an image file at `path`.
+pub fn recognize_text_from_image_path(path: &Path) -> Result<Option<String>, PlatformError> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let path_str = path
+        .to_str()
+        .ok_or_else(|| PlatformError::InvalidArgument {
+            detail: "invalid_utf8_image_path".into(),
+        })?;
+
+    autoreleasepool(|_| {
+        let ns_path = NSString::from_str(path_str);
+        let url = NSURL::fileURLWithPath(&ns_path);
+
+        // Allocate & configure VNRecognizeTextRequest
+        let req_cls = class!(VNRecognizeTextRequest);
+        let request: Retained<AnyObject> = unsafe { msg_send![req_cls, new] };
+        // VNRequestTextRecognitionLevelAccurate = 0
+        let _: () = unsafe { msg_send![&*request, setRecognitionLevel: 0_isize] };
+        let _: () = unsafe { msg_send![&*request, setUsesLanguageCorrection: true] };
+
+        let langs = NSArray::from_retained_slice(&[
+            NSString::from_str("zh-Hans"),
+            NSString::from_str("zh-Hant"),
+            NSString::from_str("en-US"),
+            NSString::from_str("ja-JP"),
+            NSString::from_str("ko-KR"),
+        ]);
+        let _: () = unsafe { msg_send![&*request, setRecognitionLanguages: &*langs] };
+
+        // Create VNImageRequestHandler(url:options:)
+        let empty_options: Retained<NSDictionary<NSString, AnyObject>> = NSDictionary::new();
+        let handler_cls = class!(VNImageRequestHandler);
+        let handler_alloc: Allocated<AnyObject> = unsafe { msg_send![handler_cls, alloc] };
+        let handler: Option<Retained<AnyObject>> =
+            unsafe { msg_send![handler_alloc, initWithURL: &*url, options: &*empty_options] };
+        let handler = handler.ok_or_else(|| PlatformError::Failed {
+            detail: "vision_image_request_handler_init_failed".into(),
+        })?;
+
+        // Execute performRequests:error:
+        let requests = NSArray::from_retained_slice(std::slice::from_ref(&request));
+        let mut err_ptr: *mut NSError = std::ptr::null_mut();
+        let ok: bool =
+            unsafe { msg_send![&*handler, performRequests: &*requests, error: &mut err_ptr] };
+        if !ok {
+            let detail = if !err_ptr.is_null() {
+                let err_ref: &NSError = unsafe { &*err_ptr };
+                format!("vision_ocr_failed: {}", err_ref.localizedDescription())
+            } else {
+                "vision_ocr_failed".to_string()
+            };
+            return Err(PlatformError::Failed { detail });
+        }
+
+        // Collect topCandidates(1).firstObject().string() from each VNRecognizedTextObservation
+        let results: Option<Retained<NSArray<AnyObject>>> =
+            unsafe { msg_send![&*request, results] };
+        let mut lines = Vec::new();
+        if let Some(observations) = results {
+            for idx in 0..observations.count() {
+                let obs = observations.objectAtIndex(idx);
+                let candidates: Retained<NSArray<AnyObject>> =
+                    unsafe { msg_send![&*obs, topCandidates: 1_usize] };
+                if candidates.count() > 0 {
+                    let best = candidates.objectAtIndex(0);
+                    let text: Retained<NSString> = unsafe { msg_send![&*best, string] };
+                    let line = text.to_string();
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() {
+                        lines.push(trimmed.to_string());
+                    }
+                }
+            }
+        }
+
+        let joined = lines.join("\n");
+        let trimmed = joined.trim();
+        if trimmed.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(trimmed.to_string()))
+        }
+    })
+}
+
+/// Launches macOS native interactive region capture (`/usr/sbin/screencapture -i -x <temp_png>`)
+/// and extracts text 100% locally via Apple Vision. Returns `Ok(None)` if cancelled via Esc.
+/// The temporary screenshot PNG is ALWAYS deleted via RAII before returning.
+pub fn capture_screen_ocr_text() -> Result<Option<String>, PlatformError> {
+    let temp_path = unique_temp_screenshot_path();
+    let _guard = TempFileGuard(temp_path.clone());
+
+    let status = std::process::Command::new("/usr/sbin/screencapture")
+        .arg("-i")
+        .arg("-x")
+        .arg(&temp_path)
+        .status()
+        .map_err(PlatformError::Io)?;
+
+    if !status.success() {
+        return Ok(None);
+    }
+
+    let has_bytes = std::fs::metadata(&temp_path)
+        .map(|m| m.is_file() && m.len() > 0)
+        .unwrap_or(false);
+    if !has_bytes {
+        return Ok(None);
+    }
+
+    recognize_text_from_image_path(&temp_path)
+}
+
+// ============================================================================
 // Built-in Role Launcher (macOS)
 // ============================================================================
 
@@ -1934,5 +2080,82 @@ mod tests {
         assert!(write_pasteboard_string(&pb, sample));
         assert!(pb.changeCount() > before);
         assert_eq!(read_pasteboard_string(&pb).as_deref(), Some(sample));
+    }
+
+    #[test]
+    fn recognize_text_from_rendered_png_with_apple_vision() {
+        use objc2_app_kit::{
+            NSBitmapImageFileType, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
+            NSStringDrawing,
+        };
+
+        let width = 640.0;
+        let height = 160.0;
+        let rep = unsafe {
+            NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+                NSBitmapImageRep::alloc(),
+                std::ptr::null_mut(),
+                width as isize,
+                height as isize,
+                8,
+                4,
+                true,
+                false,
+                NSDeviceRGBColorSpace,
+                0,
+                0,
+            )
+        }
+        .expect("bitmap rep should allocate");
+        rep.setSize(NSSize::new(width, height));
+
+        let ctx = NSGraphicsContext::graphicsContextWithBitmapImageRep(&rep)
+            .expect("bitmap graphics context should initialize");
+        NSGraphicsContext::saveGraphicsState_class();
+        NSGraphicsContext::setCurrentContext(Some(&ctx));
+
+        // High-contrast white canvas with crisp black text for Apple Vision OCR.
+        NSColor::whiteColor().setFill();
+        NSBezierPath::bezierPathWithRect(NSRect::new(
+            NSPoint::new(0.0, 0.0),
+            NSSize::new(width, height),
+        ))
+        .fill();
+
+        let font = NSFont::systemFontOfSize(44.0);
+        let black = NSColor::blackColor();
+        let attrs: Retained<NSDictionary<NSString, AnyObject>> = unsafe {
+            NSDictionary::from_slices(
+                &[NSFontAttributeName, NSForegroundColorAttributeName],
+                &[&*font as &AnyObject, &*black as &AnyObject],
+            )
+        };
+        let label = NSString::from_str("TOPRAIL OCR 2026");
+        unsafe {
+            label.drawAtPoint_withAttributes(NSPoint::new(40.0, 52.0), Some(&attrs));
+        }
+        NSGraphicsContext::restoreGraphicsState_class();
+
+        let png_props: Retained<
+            NSDictionary<objc2_app_kit::NSBitmapImageRepPropertyKey, AnyObject>,
+        > = NSDictionary::new();
+        let png_data = unsafe {
+            rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &png_props)
+        }
+        .expect("PNG encoding should succeed");
+
+        let temp_path = unique_temp_screenshot_path();
+        let _guard = TempFileGuard(temp_path.clone());
+        std::fs::write(&temp_path, png_data.to_vec()).expect("write rendered OCR test PNG");
+
+        let recognized = recognize_text_from_image_path(&temp_path)
+            .expect("Apple Vision OCR should succeed")
+            .expect("Apple Vision OCR should extract non-empty text");
+
+        let normalized = recognized.to_ascii_uppercase();
+        assert!(
+            normalized.contains("TOPRAIL") && normalized.contains("2026"),
+            "expected Apple Vision OCR to recognize 'TOPRAIL OCR 2026', got: {recognized:?}"
+        );
     }
 }

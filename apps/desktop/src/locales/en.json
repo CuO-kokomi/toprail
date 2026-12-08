@@ -358,7 +358,8 @@
     "invalid_base_url_hint": "Invalid Base URL format. Use an http(s):// endpoint or reset to the default address.",
     "reset_base_url_retry": "Reset Base URL & Retry",
     "inline_placeholder": "Type & press Enter…",
-    "new_input": "Clear & type new text"
+    "new_input": "Clear & type new text",
+    "screenshot_ocr": "Screenshot OCR & Translate"
   },
   "quick_launch": {
     "roles": {
@@ -509,6 +510,7 @@
     "shortcuts_hint": "Global Hotkeys (active system-wide)",
     "shortcut_translator_label": "Open Translator",
     "shortcut_selection_label": "Translate Selection / Clipboard",
+    "shortcut_screenshot_label": "Screenshot OCR Translate",
     "shortcut_palette_label": "Toggle Spotlight Palette",
     "collapsed_quota_ring_label": "Collapsed Quota Ring",
     "collapsed_quota_ring_desc": "Show remaining subscription quota ring around the collapsed left-ear agent icon"

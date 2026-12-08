@@ -122,6 +122,10 @@ pub fn default_selection_translate_shortcut() -> String {
     "Alt+D".to_string()
 }
 
+pub fn default_screenshot_translate_shortcut() -> String {
+    "Alt+S".to_string()
+}
+
 pub fn default_palette_shortcut() -> String {
     "CommandOrControl+Shift+K".to_string()
 }
@@ -178,6 +182,8 @@ pub struct AppSettings {
     pub translator_shortcut: String,
     #[serde(default = "default_selection_translate_shortcut")]
     pub selection_translate_shortcut: String,
+    #[serde(default = "default_screenshot_translate_shortcut")]
+    pub screenshot_translate_shortcut: String,
     #[serde(default = "default_palette_shortcut")]
     pub palette_shortcut: String,
     #[serde(default = "default_translator_preset")]
@@ -224,6 +230,7 @@ impl Default for AppSettings {
             global_shortcuts_enabled: true,
             translator_shortcut: default_translator_shortcut(),
             selection_translate_shortcut: default_selection_translate_shortcut(),
+            screenshot_translate_shortcut: default_screenshot_translate_shortcut(),
             palette_shortcut: default_palette_shortcut(),
             translator_preset: default_translator_preset(),
             preferred_terminal: None,
@@ -357,6 +364,7 @@ mod tests {
             "global_shortcuts_enabled",
             "translator_shortcut",
             "selection_translate_shortcut",
+            "screenshot_translate_shortcut",
             "palette_shortcut",
             "translator_preset",
             "show_collapsed_quota_ring",
@@ -369,6 +377,7 @@ mod tests {
         assert!(decoded.global_shortcuts_enabled);
         assert_eq!(decoded.translator_shortcut, "Alt+A");
         assert_eq!(decoded.selection_translate_shortcut, "Alt+D");
+        assert_eq!(decoded.screenshot_translate_shortcut, "Alt+S");
         assert_eq!(decoded.palette_shortcut, "CommandOrControl+Shift+K");
         assert_eq!(decoded.translator_preset, "instant_free");
         assert!(decoded.show_collapsed_quota_ring);

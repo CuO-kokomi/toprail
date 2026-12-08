@@ -358,7 +358,8 @@
     "invalid_base_url_hint": "Ungültiges Basis-URL-Format. Verwenden Sie eine http(s)://-Adresse oder setzen Sie auf den Standard zurück.",
     "reset_base_url_retry": "Basis-URL zurücksetzen & erneut versuchen",
     "inline_placeholder": "Eingeben & Enter…",
-    "new_input": "Leeren & neu eingeben"
+    "new_input": "Leeren & neu eingeben",
+    "screenshot_ocr": "Screenshot-OCR & Übersetzen"
   },
   "quick_launch": {
     "roles": {
@@ -509,6 +510,7 @@
     "shortcuts_hint": "Globale Tastenkürzel (systemweit aktiv)",
     "shortcut_translator_label": "Übersetzer öffnen",
     "shortcut_selection_label": "Auswahl / Zwischenablage übersetzen",
+    "shortcut_screenshot_label": "Screenshot-OCR übersetzen",
     "shortcut_palette_label": "Spotlight-Palette umschalten",
     "collapsed_quota_ring_label": "Kontingent-Ring (eingeklappt)",
     "collapsed_quota_ring_desc": "Verbleibendes Abo-Kontingent als Ring um das linke Agent-Symbol anzeigen"

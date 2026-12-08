@@ -67,30 +67,36 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
   const enabledSet = new Set(settings.active_widgets.filter((w) => w.enabled).map((w) => w.id));
   const [translatorSc, setTranslatorSc] = useState(settings.translator_shortcut);
   const [selectionSc, setSelectionSc] = useState(settings.selection_translate_shortcut);
+  const [screenshotSc, setScreenshotSc] = useState(settings.screenshot_translate_shortcut);
   const [paletteSc, setPaletteSc] = useState(settings.palette_shortcut);
 
   useEffect(() => {
     setTranslatorSc(settings.translator_shortcut);
     setSelectionSc(settings.selection_translate_shortcut);
+    setScreenshotSc(settings.screenshot_translate_shortcut);
     setPaletteSc(settings.palette_shortcut);
   }, [
     settings.translator_shortcut,
     settings.selection_translate_shortcut,
+    settings.screenshot_translate_shortcut,
     settings.palette_shortcut,
   ]);
 
   const commitShortcuts = () => {
     const nextTranslator = translatorSc.trim() || 'Alt+A';
     const nextSelection = selectionSc.trim() || 'Alt+D';
+    const nextScreenshot = screenshotSc.trim() || 'Alt+S';
     const nextPalette = paletteSc.trim() || 'CommandOrControl+Shift+K';
     if (
       nextTranslator !== settings.translator_shortcut ||
       nextSelection !== settings.selection_translate_shortcut ||
+      nextScreenshot !== settings.screenshot_translate_shortcut ||
       nextPalette !== settings.palette_shortcut
     ) {
       void updateSettings({
         translator_shortcut: nextTranslator,
         selection_translate_shortcut: nextSelection,
+        screenshot_translate_shortcut: nextScreenshot,
         palette_shortcut: nextPalette,
       });
     }
@@ -287,7 +293,7 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                   <span>{t('settings_view.shortcuts_hint')}</span>
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <label className="flex flex-col gap-1">
                   <span className="text-[10px] font-semibold text-white/55">
                     {t('settings_view.shortcut_translator_label')}
@@ -322,6 +328,25 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                       }
                     }}
                     placeholder="Alt+D"
+                    className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[11px] font-mono text-white outline-none focus:border-white/30"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] font-semibold text-white/55">
+                    {t('settings_view.shortcut_screenshot_label')}
+                  </span>
+                  <input
+                    type="text"
+                    value={screenshotSc}
+                    onChange={(e) => setScreenshotSc(e.target.value)}
+                    onBlur={commitShortcuts}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder="Alt+S"
                     className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[11px] font-mono text-white outline-none focus:border-white/30"
                   />
                 </label>

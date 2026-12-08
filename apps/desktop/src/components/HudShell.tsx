@@ -898,7 +898,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   return (
     <div
       className={`flex flex-col items-center w-full h-full pointer-events-none ${
-        inTauri ? 'pt-0' : isFlush ? 'pt-[2px]' : 'pt-2.5'
+        inTauri || isFlush ? 'pt-0' : 'pt-2.5'
       }`}
     >
       <motion.div

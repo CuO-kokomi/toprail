@@ -71,3 +71,20 @@ pub fn detect_windowing_capability() -> WindowingCapability {
         WindowingCapability::TrayPopoverFallback
     }
 }
+
+/// Interactively captures a screen region and runs 100% local on-device OCR.
+///
+/// - On macOS: launches `/usr/sbin/screencapture -i -x <temp_png>` (always deleted via RAII)
+///   and extracts text via local Apple Vision (`VNRecognizeTextRequest`). Returns `Ok(None)`
+///   when the user cancels with `Esc` or no text is detected.
+/// - On Windows / Linux: graceful fallback returning `Ok(None)`.
+pub fn capture_screen_ocr_text() -> Result<Option<String>, PlatformError> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::capture_screen_ocr_text()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(None)
+    }
+}

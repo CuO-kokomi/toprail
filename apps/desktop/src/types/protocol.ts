@@ -377,6 +377,7 @@ export interface AppSettings {
   global_shortcuts_enabled: boolean;
   translator_shortcut: string;
   selection_translate_shortcut: string;
+  screenshot_translate_shortcut: string;
   palette_shortcut: string;
   translator_preset: string;
   preferred_terminal: string | null;

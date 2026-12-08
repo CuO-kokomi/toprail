@@ -358,7 +358,8 @@
     "invalid_base_url_hint": "Format d'URL de base invalide. Utilisez une adresse http(s):// ou réinitialisez par défaut.",
     "reset_base_url_retry": "Réinitialiser l'URL et réessayer",
     "inline_placeholder": "Saisir puis Entrée…",
-    "new_input": "Effacer et saisir"
+    "new_input": "Effacer et saisir",
+    "screenshot_ocr": "Capture OCR et traduire"
   },
   "quick_launch": {
     "roles": {
@@ -509,6 +510,7 @@
     "shortcuts_hint": "Raccourcis globaux (actifs dans tout le système)",
     "shortcut_translator_label": "Ouvrir le traducteur",
     "shortcut_selection_label": "Traduire sélection / presse-papiers",
+    "shortcut_screenshot_label": "Traduire par capture OCR",
     "shortcut_palette_label": "Afficher/masquer la palette",
     "collapsed_quota_ring_label": "Anneau de quota (replié)",
     "collapsed_quota_ring_desc": "Afficher le quota d'abonnement restant autour de l'icône d'agent à gauche"

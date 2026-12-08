@@ -235,6 +235,52 @@ pub fn open_or_toggle_overlay_with_payload(
     Ok(())
 }
 
+/// Triggers interactive screenshot capture + 100% local OCR on a blocking worker thread,
+/// protected by an `AtomicBool` re-entrancy guard so repeated `Alt+S` presses never spawn
+/// overlapping `screencapture` sessions. On recognized text, activates the `overlay` window
+/// and emits `toprail://open-overlay-tab` to auto-translate immediately.
+pub fn trigger_screenshot_ocr_translate(app: AppHandle, state: Arc<AppState>) {
+    if state
+        .screenshot_ocr_in_flight
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        tracing::debug!("screenshot OCR capture already in flight; ignoring duplicate trigger");
+        return;
+    }
+
+    tauri::async_runtime::spawn(async move {
+        let result = tokio::task::spawn_blocking(toprail_platform::capture_screen_ocr_text).await;
+        state
+            .screenshot_ocr_in_flight
+            .store(false, Ordering::SeqCst);
+
+        match result {
+            Ok(Ok(Some(text))) if !text.trim().is_empty() => {
+                let _ = open_or_toggle_overlay_with_payload(
+                    &app,
+                    true,
+                    Some(OpenOverlayTabPayload {
+                        tab: OverlayTab::Translator,
+                        draft_text: Some(text),
+                        auto_run: true,
+                        focus_input: false,
+                    }),
+                );
+            }
+            Ok(Ok(_)) => {
+                tracing::debug!("screenshot OCR cancelled or yielded empty text");
+            }
+            Ok(Err(err)) => {
+                tracing::warn!(error = %err, "screenshot OCR capture failed");
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "screenshot OCR blocking task join failed");
+            }
+        }
+    });
+}
+
 /// Registers (or unregisters) system-wide global keyboard shortcuts from `AppSettings`.
 /// Any OS registration conflict is logged cleanly as a warning without panicking.
 pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
@@ -243,7 +289,7 @@ pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
         tracing::warn!(error = %err, "failed to clear existing global shortcuts");
     }
 
-    let (enabled, translator_sc, selection_sc, palette_sc) = state
+    let (enabled, translator_sc, selection_sc, screenshot_sc, palette_sc) = state
         .settings
         .lock()
         .map(|s| {
@@ -251,10 +297,17 @@ pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
                 s.global_shortcuts_enabled,
                 s.translator_shortcut.trim().to_string(),
                 s.selection_translate_shortcut.trim().to_string(),
+                s.screenshot_translate_shortcut.trim().to_string(),
                 s.palette_shortcut.trim().to_string(),
             )
         })
-        .unwrap_or((false, String::new(), String::new(), String::new()));
+        .unwrap_or((
+            false,
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ));
 
     if !enabled {
         tracing::info!("global keyboard shortcuts disabled in settings");
@@ -327,6 +380,25 @@ pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
             }
             Err(err) => {
                 tracing::warn!(shortcut = %selection_sc, error = %err, "could not register selection-translate global shortcut");
+            }
+        }
+    }
+
+    if !screenshot_sc.is_empty() && !registered.contains(&screenshot_sc.to_ascii_lowercase()) {
+        match gs.on_shortcut(screenshot_sc.as_str(), |app_handle, _shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            if let Some(st) = app_handle.try_state::<Arc<AppState>>() {
+                trigger_screenshot_ocr_translate(app_handle.clone(), Arc::clone(st.inner()));
+            }
+        }) {
+            Ok(()) => {
+                tracing::info!(shortcut = %screenshot_sc, "registered screenshot-translate global shortcut");
+                registered.push(screenshot_sc.to_ascii_lowercase());
+            }
+            Err(err) => {
+                tracing::warn!(shortcut = %screenshot_sc, error = %err, "could not register screenshot-translate global shortcut");
             }
         }
     }

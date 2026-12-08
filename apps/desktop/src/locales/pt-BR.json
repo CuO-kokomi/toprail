@@ -358,7 +358,8 @@
     "invalid_base_url_hint": "Formato de URL base inválido. Use um endereço http(s):// ou restaure o padrão.",
     "reset_base_url_retry": "Restaurar URL e tentar novamente",
     "inline_placeholder": "Digite e pressione Enter…",
-    "new_input": "Limpar e digitar"
+    "new_input": "Limpar e digitar",
+    "screenshot_ocr": "Captura OCR e traduzir"
   },
   "quick_launch": {
     "roles": {
@@ -509,6 +510,7 @@
     "shortcuts_hint": "Atalhos globais (ativos em todo o sistema)",
     "shortcut_translator_label": "Abrir tradutor",
     "shortcut_selection_label": "Traduzir seleção / área de transferência",
+    "shortcut_screenshot_label": "Traduzir captura OCR",
     "shortcut_palette_label": "Alternar paleta Spotlight",
     "collapsed_quota_ring_label": "Anel de cota (recolhido)",
     "collapsed_quota_ring_desc": "Exibir anel de cota de assinatura restante ao redor do ícone esquerdo do agente"

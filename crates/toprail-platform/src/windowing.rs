@@ -71,9 +71,9 @@ impl Default for HudEnvelope {
 }
 
 impl HudEnvelope {
-    /// Minimal top clearance in `FlushTop` mode so all 4 inward rounded corners render
-    /// completely crisp and unclipped right below the display top edge.
-    pub const FLUSH_TOP_GAP: f64 = 2.0;
+    /// Zero top gap in `FlushTop` mode so the HUD sits truly flush at `screen.frame.maxY`
+    /// (both collapsed and expanded) with all 4 corners cleanly inward-rounded.
+    pub const FLUSH_TOP_GAP: f64 = 0.0;
     pub const FLOATING_TOP_GAP: f64 = 8.0;
 
     pub fn total_width(&self) -> f64 {
@@ -428,10 +428,11 @@ mod tests {
     fn envelope_flush_and_floating_positions_top_origin() {
         let env = HudEnvelope::default();
         let mon = sample_monitor();
+        assert_eq!(HudEnvelope::FLUSH_TOP_GAP, 0.0);
         // total_width = 1720 + 48 = 1768; clamped to 1512 monitor => win_w = 1512, x = 0
         assert_eq!(
             env.compute_top_origin_position(&mon, PlacementMode::FlushTop),
-            (0.0, HudEnvelope::FLUSH_TOP_GAP)
+            (0.0, 0.0)
         );
         assert_eq!(
             env.compute_top_origin_position(&mon, PlacementMode::FloatingTop),
@@ -444,11 +445,11 @@ mod tests {
         let env = HudEnvelope::default();
         let mon = sample_monitor();
         // total_height = 380 + 16 = 396;
-        // FlushTop sits 2pt below screen.maxY => y = 982 - 2 - 396 = 584
+        // FlushTop sits truly flush at screen.maxY (0pt gap) => y = 982 - 0 - 396 = 586
         // FloatingTop sits 8pt below screen.maxY => y = 982 - 8 - 396 = 578
         assert_eq!(
             env.compute_macos_origin(&mon, PlacementMode::FlushTop),
-            (0.0, 584.0)
+            (0.0, 586.0)
         );
         assert_eq!(
             env.compute_macos_origin(&mon, PlacementMode::FloatingTop),
@@ -551,10 +552,10 @@ mod tests {
             top_safe_inset: 0.0,
         };
         // win_w = 1768, x = -1920 + (1920 - 1768)/2 = -1844
-        // top_y (FlushTop) = 200 + 1080 - 2 = 1278, y = 1278 - 396 = 882
+        // top_y (FlushTop) = 200 + 1080 = 1280, y = 1280 - 396 = 884
         assert_eq!(
             env.compute_macos_frame(&left_external, PlacementMode::FlushTop),
-            (-1844.0, 882.0, 1768.0, 396.0)
+            (-1844.0, 884.0, 1768.0, 396.0)
         );
 
         // Scaled / narrow display (1024px wide < 1768px envelope): width clamps to 1024, x = origin_x.
@@ -590,10 +591,10 @@ mod tests {
             top_safe_inset: 37.0,
         };
         // Clamps cleanly to full 1470pt logical screen width so 8 full-size cards fit with zero scaling.
-        // top_y (FlushTop) = 956 - 2 = 954, y = 954 - 396 = 558
+        // top_y (FlushTop) = 956, y = 956 - 396 = 560
         assert_eq!(
             env.compute_macos_frame(&macbook_1470, PlacementMode::FlushTop),
-            (0.0, 558.0, 1470.0, 396.0)
+            (0.0, 560.0, 1470.0, 396.0)
         );
 
         let wide_2560 = MonitorMetrics {
@@ -607,10 +608,10 @@ mod tests {
             top_safe_inset: 0.0,
         };
         // Centers full 1768pt envelope: x = (2560 - 1768) / 2 = 396.
-        // top_y (FlushTop) = 1440 - 2 = 1438, y = 1438 - 396 = 1042
+        // top_y (FlushTop) = 1440, y = 1440 - 396 = 1044
         assert_eq!(
             env.compute_macos_frame(&wide_2560, PlacementMode::FlushTop),
-            (396.0, 1042.0, 1768.0, 396.0)
+            (396.0, 1044.0, 1768.0, 396.0)
         );
     }
 }

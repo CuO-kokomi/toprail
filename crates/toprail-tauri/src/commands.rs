@@ -68,6 +68,7 @@ pub fn update_app_settings(
         let sc_changed = guard.global_shortcuts_enabled != settings.global_shortcuts_enabled
             || guard.translator_shortcut != settings.translator_shortcut
             || guard.selection_translate_shortcut != settings.selection_translate_shortcut
+            || guard.screenshot_translate_shortcut != settings.screenshot_translate_shortcut
             || guard.palette_shortcut != settings.palette_shortcut;
         *guard = settings.clone();
         (prev_clip, sc_changed)
@@ -685,6 +686,35 @@ pub fn write_clipboard_text(text: String) -> Result<bool, String> {
     clipboard_guard::write_clipboard_text(&text)
         .map(|()| true)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn capture_screenshot_ocr(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Option<String>, String> {
+    if state
+        .screenshot_ocr_in_flight
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Ok(None);
+    }
+
+    let result = tokio::task::spawn_blocking(toprail_platform::capture_screen_ocr_text)
+        .await
+        .map_err(|e| e.to_string());
+    state
+        .screenshot_ocr_in_flight
+        .store(false, Ordering::SeqCst);
+
+    if let Some(win) = app.get_webview_window("overlay") {
+        if win.is_visible().unwrap_or(false) {
+            let _ = win.set_focus();
+        }
+    }
+
+    result?.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

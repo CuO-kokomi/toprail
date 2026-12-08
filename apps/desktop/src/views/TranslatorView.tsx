@@ -7,8 +7,10 @@ import {
   ClipboardPaste,
   Copy,
   KeyRound,
+  Loader2,
   PanelTop,
   RefreshCw,
+  ScanText,
   Send,
   Settings2,
   Volume2,
@@ -83,6 +85,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     translatorDraft?.text ? null : (translations[0]?.detected_source_lang ?? null),
   );
   const [copied, setCopied] = useState(false);
+  const [capturingOcr, setCapturingOcr] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [hasKey, setHasKey] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
@@ -300,6 +303,25 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       void runTranslate(text);
     } else {
       inputRef.current?.focus();
+    }
+  };
+
+  const handleScreenshotOcr = async () => {
+    if (capturingOcr) return;
+    setCapturingOcr(true);
+    try {
+      const recognized = (await tauriBridge.captureScreenshotOcr())?.trim() ?? '';
+      if (recognized) {
+        setSourceText(recognized);
+        setOutputText('');
+        setDetectedLang(null);
+        clearTranslationError();
+        void runTranslate(recognized);
+      } else {
+        inputRef.current?.focus();
+      }
+    } finally {
+      setCapturingOcr(false);
     }
   };
 
@@ -866,6 +888,21 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               >
                 <ClipboardPaste className="w-3 h-3 shrink-0" />
                 <span>{t('translator.paste_and_translate')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={capturingOcr}
+                onClick={() => void handleScreenshotOcr()}
+                aria-label={t('translator.screenshot_ocr')}
+                title={t('translator.screenshot_ocr')}
+                data-translator-ocr="true"
+                className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-50 flex items-center justify-center text-white/80 hover:text-white transition-colors shrink-0"
+              >
+                {capturingOcr ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <ScanText className="w-3.5 h-3.5" />
+                )}
               </button>
               {sourceText.length > 0 && (
                 <button

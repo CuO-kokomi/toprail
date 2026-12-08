@@ -81,6 +81,7 @@ export function createDefaultSettings(): AppSettings {
     global_shortcuts_enabled: true,
     translator_shortcut: 'Alt+A',
     selection_translate_shortcut: 'Alt+D',
+    screenshot_translate_shortcut: 'Alt+S',
     palette_shortcut: 'CommandOrControl+Shift+K',
     translator_preset: 'instant_free',
     preferred_terminal: null,

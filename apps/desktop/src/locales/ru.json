@@ -358,7 +358,8 @@
     "invalid_base_url_hint": "Неверный формат базового URL. Укажите адрес http(s):// или сбросьте до значения по умолчанию.",
     "reset_base_url_retry": "Сбросить URL и повторить",
     "inline_placeholder": "Введите текст и Enter…",
-    "new_input": "Очистить и ввести заново"
+    "new_input": "Очистить и ввести заново",
+    "screenshot_ocr": "Скриншот OCR и перевод"
   },
   "quick_launch": {
     "roles": {
@@ -509,6 +510,7 @@
     "shortcuts_hint": "Глобальные горячие клавиши (по всей системе)",
     "shortcut_translator_label": "Открыть переводчик",
     "shortcut_selection_label": "Перевести выделение / буфер",
+    "shortcut_screenshot_label": "Перевод скриншота (OCR)",
     "shortcut_palette_label": "Показать/скрыть палитру",
     "collapsed_quota_ring_label": "Кольцо квоты (свёрнуто)",
     "collapsed_quota_ring_desc": "Показывать кольцо оставшейся подписной квоты вокруг левой иконки агента"

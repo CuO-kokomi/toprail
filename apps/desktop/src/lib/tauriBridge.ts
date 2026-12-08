@@ -530,6 +530,13 @@ export const tauriBridge = {
     return Promise.resolve('');
   },
 
+  captureScreenshotOcr(): Promise<string | null> {
+    if (!isTauriRuntime()) {
+      return Promise.resolve(null);
+    }
+    return invoke<string | null>('capture_screenshot_ocr').catch(() => null);
+  },
+
   getTranslationHistory(): Promise<TranslationResult[]> {
     return safeInvoke('get_translation_history', undefined, () =>
       structuredClone(getDemoState().translations),

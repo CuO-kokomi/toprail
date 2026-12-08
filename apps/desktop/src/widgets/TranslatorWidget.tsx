@@ -28,8 +28,9 @@ export function TranslatorWidget(chrome: WidgetChromeProps) {
   const shortcutHints = [
     formatShortcutBadge(settings.translator_shortcut || 'Alt+A', isMac),
     formatShortcutBadge(settings.selection_translate_shortcut || 'Alt+D', isMac),
+    formatShortcutBadge(settings.screenshot_translate_shortcut || 'Alt+S', isMac),
   ].filter(Boolean);
-  const shortcutLabel = shortcutHints.join(' / ') || (isMac ? '⌥A' : 'Alt+A');
+  const shortcutLabel = shortcutHints.join(' / ') || (isMac ? '⌥A / ⌥D / ⌥S' : 'Alt+A');
 
   const handleOpenTranslator = () => {
     setTranslatorDraft(null);
