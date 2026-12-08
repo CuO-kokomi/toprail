@@ -213,7 +213,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
               <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5 min-w-0">
                 <span
                   title={formatCurrencyUsd(todayCost, i18n.language)}
-                  className="text-[16px] font-bold tabular-nums text-emerald-300 leading-tight whitespace-nowrap truncate max-w-full"
+                  className="text-[16px] font-bold tabular-nums text-emerald-300 leading-tight whitespace-nowrap"
                 >
                   {formatUsdCompact(todayCost)}
                 </span>
@@ -309,33 +309,48 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
         ) : (
           <div className="flex flex-col justify-between flex-1 min-h-0 text-start">
             <div className="grid grid-cols-3 gap-1">
-              <div
-                title={formatCurrencyUsd(costSummary?.today_usd ?? 0, i18n.language)}
-                className="min-w-0 overflow-hidden rounded-lg toprail-tile px-1 py-1 text-center"
-              >
-                <div className="text-[9px] text-white/55 truncate">{t('usage_cost.today_label')}</div>
-                <div className="text-[11px] font-bold tabular-nums text-emerald-300 whitespace-nowrap truncate">
-                  {formatUsdCompact(costSummary?.today_usd ?? 0)}
-                </div>
-              </div>
-              <div
-                title={formatCurrencyUsd(costSummary?.last_7d_usd ?? 0, i18n.language)}
-                className="min-w-0 overflow-hidden rounded-lg toprail-tile px-1 py-1 text-center"
-              >
-                <div className="text-[9px] text-white/55 truncate">{t('usage_cost.last_7d_label')}</div>
-                <div className="text-[11px] font-bold tabular-nums text-white whitespace-nowrap truncate">
-                  {formatUsdCompact(costSummary?.last_7d_usd ?? 0)}
-                </div>
-              </div>
-              <div
-                title={formatCurrencyUsd(costSummary?.last_30d_usd ?? 0, i18n.language)}
-                className="min-w-0 overflow-hidden rounded-lg toprail-tile px-1 py-1 text-center"
-              >
-                <div className="text-[9px] text-white/55 truncate">{t('usage_cost.last_30d_label')}</div>
-                <div className="text-[11px] font-bold tabular-nums text-white/85 whitespace-nowrap truncate">
-                  {formatUsdCompact(costSummary?.last_30d_usd ?? 0)}
-                </div>
-              </div>
+              {(
+                [
+                  {
+                    key: 'today',
+                    label: t('usage_cost.today_label'),
+                    amount: costSummary?.today_usd ?? 0,
+                    colorClass: 'text-emerald-300',
+                  },
+                  {
+                    key: '7d',
+                    label: t('usage_cost.last_7d_label'),
+                    amount: costSummary?.last_7d_usd ?? 0,
+                    colorClass: 'text-white',
+                  },
+                  {
+                    key: '30d',
+                    label: t('usage_cost.last_30d_label'),
+                    amount: costSummary?.last_30d_usd ?? 0,
+                    colorClass: 'text-white/85',
+                  },
+                ] as const
+              ).map(({ key, label, amount, colorClass }) => {
+                const formatted = formatUsdCompact(amount);
+                return (
+                  <div
+                    key={key}
+                    data-cost-tile={key}
+                    title={formatCurrencyUsd(amount, i18n.language)}
+                    className="min-w-0 rounded-lg toprail-tile px-1 py-1 text-center"
+                  >
+                    <div className="text-[9px] text-white/55 truncate">{label}</div>
+                    <div
+                      data-cost-value={key}
+                      className={`${
+                        formatted.length >= 6 ? 'text-[10.5px]' : 'text-[11px]'
+                      } font-bold tabular-nums whitespace-nowrap leading-tight ${colorClass}`}
+                    >
+                      {formatted}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-between gap-1 text-[10px] min-w-0">

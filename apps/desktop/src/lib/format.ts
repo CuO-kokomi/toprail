@@ -17,18 +17,21 @@ export function formatCurrencyUsd(amount: number, locale: string): string {
 }
 
 /**
- * Compact USD formatter for narrow ~50px HUD card tiles.
- * Always uses the narrow `$` symbol (never 3-char `US$`) so values never overflow:
- * `$0.00`, `$0.42`, `$167.5`, `$477.5`, `$2.0k`, `$12k`, `$1.2M`.
+ * Compact USD formatter for narrow ~46px HUD card tiles.
+ * Always uses the narrow `$` symbol (never 3-char `US$`) and guarantees <= 5 chars
+ * so cost tiles never truncate with `...` or overflow:
+ * `$0.00`, `$1.25`, `$9.99`, `$12.4`, `$128`, `$1.9k`, `$12k`, `$1.2M`.
  */
 export function formatUsdCompact(usd: number): string {
   const safe = Number.isFinite(usd) ? Math.max(0, usd) : 0;
   if (safe === 0) return '$0.00';
-  if (safe < 10) return `$${safe.toFixed(2)}`;
-  if (safe < 1000) return `$${safe.toFixed(1)}`;
-  if (safe < 10_000) return `$${(safe / 1000).toFixed(1)}k`;
-  if (safe < 1_000_000) return `$${Math.round(safe / 1000)}k`;
-  return `$${(safe / 1_000_000).toFixed(1)}M`;
+  if (safe >= 10_000_000) return `$${Math.round(safe / 1_000_000)}M`;
+  if (safe >= 999_500) return `$${(safe / 1_000_000).toFixed(1)}M`;
+  if (safe >= 9_950) return `$${Math.round(safe / 1000)}k`;
+  if (safe >= 999.5) return `$${(safe / 1000).toFixed(1)}k`;
+  if (safe >= 99.95) return `$${Math.round(safe)}`;
+  if (safe >= 9.995) return `$${safe.toFixed(1)}`;
+  return `$${safe.toFixed(2)}`;
 }
 
 export function formatCompactNumber(value: number, locale: string): string {

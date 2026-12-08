@@ -1,7 +1,7 @@
 /**
- * Exact mathematical SVG paths for the flush-top HUD island with subtle Apple MacBook Notch
- * outward concave top ears. Mirrors `MacOsWindowController::build_rounded_mask_bitmap` in
- * `crates/toprail-platform/src/macos.rs` pixel-for-pixel.
+ * Optional SVG path helpers for custom HUD silhouettes.
+ * Standard HUD islands now render clean normal inward rounded corners on all 4 corners
+ * (`top_ear_radius: 0`, `square_top_corners: false`), matching macOS `NSVisualEffectView`.
  */
 
 function clampRadii(totalW: number, height: number, bottomR: number, earR: number) {
@@ -32,7 +32,7 @@ export function buildFlushEarSilhouettePath(
   totalW: number,
   height: number,
   bottomR: number,
-  earR: number,
+  earR = 0,
 ): string {
   const { w, h, e, r } = clampRadii(totalW, height, bottomR, earR);
 
@@ -72,7 +72,7 @@ export function buildFlushEarBorderPath(
   totalW: number,
   height: number,
   bottomR: number,
-  earR: number,
+  earR = 0,
 ): string {
   const { w, h, e, r } = clampRadii(totalW, height, bottomR, earR);
 

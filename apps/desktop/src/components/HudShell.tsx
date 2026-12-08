@@ -2,7 +2,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -45,7 +44,6 @@ import type { TitleAlignment } from '@/components/WidgetCard';
 import { WidgetManagerDrawer } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
 import { formatElapsedCompact } from '@/lib/format';
-import { buildFlushEarBorderPath, buildFlushEarSilhouettePath } from '@/lib/hudShape';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { ActiveRect, ContextMenuLabels, OverlayTab, WidgetId } from '@/types/protocol';
@@ -72,10 +70,7 @@ const COLLAPSED_FLUSH_HEIGHT_PX = 34;
 const COLLAPSED_FLOATING_HEIGHT_PX = 36;
 const COLLAPSED_PEEK_HEIGHT_PX = 24;
 const COLLAPSED_BODY_WIDTH_PX = 260;
-const FLUSH_COLLAPSED_EAR_RADIUS_PX = 10;
-const FLUSH_EXPANDED_EAR_RADIUS_PX = 12;
 const MAX_ENVELOPE_INNER_WIDTH_PX = 1720;
-const MAC_FLUSH_TOP_OFFSET_PX = 5;
 const FALLBACK_MENU_WIDTH_PX = 212;
 const FALLBACK_MENU_HEIGHT_PX = 380;
 const FALLBACK_SUBMENU_WIDTH_PX = 152;
@@ -131,9 +126,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   } = useHudStore();
 
   const islandRef = useRef<HTMLDivElement | null>(null);
-  const borderSvgRef = useRef<SVGSVGElement | null>(null);
-  const borderPathRef = useRef<SVGPathElement | null>(null);
-  const borderGradId = useId();
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekRetractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baselinePeekKeyRef = useRef<string | null>(null);
@@ -321,25 +313,12 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, []);
 
   const inTauri = isTauriRuntime();
-  const isMacPlatform =
-    typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
   const isFlush = settings.placement === 'flush_top';
-  // On macOS Tauri, HudEnvelope::FLUSH_TOP_TUCK positions the window 5pt above screen.frame.maxY.
-  // Offsetting the island container by 5px aligns y=0 of the concave top ears right on the
-  // physical top edge of the display so the full 10px/12px outward flare is visible with zero cut-off.
-  const macFlushTopOffset = isFlush && inTauri && isMacPlatform ? MAC_FLUSH_TOP_OFFSET_PX : 0;
-  const topEarRadius = isFlush
-    ? expanded
-      ? FLUSH_EXPANDED_EAR_RADIUS_PX
-      : FLUSH_COLLAPSED_EAR_RADIUS_PX
-    : 0;
-  const expandedEarRadius = isFlush ? FLUSH_EXPANDED_EAR_RADIUS_PX : 0;
+  const topEarRadius = 0;
 
   // Dynamic island sizing purely from active widget count (zero pagination arrows, zero clipping):
-  // - Every widget card is locked to a crisp 170×160 natural size inside `bodyWidth`.
-  // - In flush_top mode, total silhouette width = `bodyWidth + 2 * earR` so inner content sits
-  //   strictly inside `bodyWidth` while still fitting 8 full-size cards on a 1470pt MacBook
-  //   (1440 + 24 = 1464 <= 1470) and 9 full-size cards on wide displays (1618 + 24 = 1642 <= 1768).
+  // - Every widget card is locked to a crisp 170×160 natural size inside `bodyWidth` with clean
+  //   normal inward rounded corners on all 4 corners (zero outward concave ear inflation).
   const widgetCount = Math.max(2, activeWidgets.length);
   const cardGap = widgetCount >= 8 ? 8 : 10;
   const padX = widgetCount >= 8 ? 12 : 16;
@@ -351,10 +330,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       ? Math.min(viewportWidth, monitorMetrics.width_logical)
       : viewportWidth;
   const maxExpandedWidth = isFlush
-    ? Math.max(
-        340,
-        Math.min(MAX_ENVELOPE_INNER_WIDTH_PX, hostWidth - 4 - expandedEarRadius * 2),
-      )
+    ? Math.max(340, Math.min(MAX_ENVELOPE_INNER_WIDTH_PX, hostWidth - 4))
     : Math.max(360, Math.min(MAX_ENVELOPE_INNER_WIDTH_PX, hostWidth - 16));
 
   const fitScale =
@@ -367,34 +343,19 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const cornerRadius = expanded
     ? inlineMode === 'widgets' && fitScale < 1
-      ? Math.round(30 * fitScale)
-      : 30
+      ? Math.round(24 * fitScale)
+      : 24
     : isFlush
       ? 17
       : 18;
-  const squareTopCorners = isFlush;
+  const squareTopCorners = false;
 
-  // Sync exact ActiveRect geometry, live SVG concave-ear silhouette, and native vibrancy mask
-  // metadata to Tauri backend on every mount, mode switch, resize, and spring morph frame.
+  // Sync exact ActiveRect geometry and native macOS all-4-corners vibrancy mask metadata
+  // to the Tauri backend on every mount, mode switch, resize, and spring morph frame.
   const syncActiveRect = useCallback(() => {
     const el = islandRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-
-    // Update live concave-ear CSS clipPath & open-top SVG border path synchronously with frame geometry.
-    if (squareTopCorners && rect.width > 2 && rect.height > 2) {
-      const clipD = buildFlushEarSilhouettePath(rect.width, rect.height, cornerRadius, topEarRadius);
-      const borderD = buildFlushEarBorderPath(rect.width, rect.height, cornerRadius, topEarRadius);
-      el.style.clipPath = `path("${clipD}")`;
-      if (borderSvgRef.current) {
-        borderSvgRef.current.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
-      }
-      if (borderPathRef.current) {
-        borderPathRef.current.setAttribute('d', borderD);
-      }
-    } else {
-      el.style.clipPath = '';
-    }
 
     const next: ActiveRect = {
       x: Math.round(rect.left),
@@ -777,38 +738,15 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const collapsedHeight = showPeekLine
     ? collapsedBaseHeight + COLLAPSED_PEEK_HEIGHT_PX
     : collapsedBaseHeight;
-  const targetBodyWidth = expanded ? expandedBodyWidth : COLLAPSED_BODY_WIDTH_PX;
-  const targetWidth = targetBodyWidth + topEarRadius * 2;
+  const targetWidth = expanded ? expandedBodyWidth : COLLAPSED_BODY_WIDTH_PX;
   const targetHeight = expanded ? expandedHeight : collapsedHeight;
 
-  const initialClipPathD = useMemo(
-    () =>
-      isFlush
-        ? buildFlushEarSilhouettePath(targetWidth, targetHeight, cornerRadius, topEarRadius)
-        : '',
-    [cornerRadius, isFlush, targetHeight, targetWidth, topEarRadius],
-  );
-  const initialBorderPathD = useMemo(
-    () =>
-      isFlush
-        ? buildFlushEarBorderPath(targetWidth, targetHeight, cornerRadius, topEarRadius)
-        : '',
-    [cornerRadius, isFlush, targetHeight, targetWidth, topEarRadius],
-  );
-
-  const borderRadiusStyle = isFlush
-    ? {
-        borderTopLeftRadius: 0,
-        borderTopRightRadius: 0,
-        borderBottomLeftRadius: 0,
-        borderBottomRightRadius: 0,
-      }
-    : {
-        borderTopLeftRadius: cornerRadius,
-        borderTopRightRadius: cornerRadius,
-        borderBottomLeftRadius: cornerRadius,
-        borderBottomRightRadius: cornerRadius,
-      };
+  const borderRadiusStyle = {
+    borderTopLeftRadius: cornerRadius,
+    borderTopRightRadius: cornerRadius,
+    borderBottomLeftRadius: cornerRadius,
+    borderBottomRightRadius: cornerRadius,
+  };
 
   const springTransition = prefersReducedMotion
     ? { duration: 0.16 }
@@ -959,9 +897,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   return (
     <div
-      style={macFlushTopOffset > 0 ? { paddingTop: macFlushTopOffset } : undefined}
       className={`flex flex-col items-center w-full h-full pointer-events-none ${
-        isFlush || inTauri ? 'pt-0' : 'pt-2.5'
+        inTauri ? 'pt-0' : isFlush ? 'pt-[2px]' : 'pt-2.5'
       }`}
     >
       <motion.div
@@ -1009,66 +946,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
           e.stopPropagation();
           openContextMenuAt(e.clientX, e.clientY);
         }}
-        style={isFlush && initialClipPathD ? { clipPath: `path("${initialClipPathD}")` } : undefined}
         className={`pointer-events-auto relative overflow-hidden ${
           expanded ? 'toprail-glass' : 'toprail-pill-glass'
-        } ${completionFlash && !expanded && !isFlush ? 'toprail-completion-glow' : ''}`}
+        } ${completionFlash && !expanded ? 'toprail-completion-glow' : ''}`}
       >
-        {/* Crisp open-top SVG hairline following concave ears + vertical sides + rounded bottom (zero top edge line) */}
-        {isFlush && (
-          <svg
-            ref={borderSvgRef}
-            data-flush-ear-border="true"
-            viewBox={`0 0 ${targetWidth} ${targetHeight}`}
-            preserveAspectRatio="none"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 w-full h-full z-30 overflow-visible"
-          >
-            <defs>
-              <linearGradient id={borderGradId} x1="0" y1="0" x2="0" y2="1">
-                {completionFlash && !expanded ? (
-                  <>
-                    <stop offset="0%" stopColor="rgba(52, 211, 153, 0.0)" />
-                    <stop offset="16%" stopColor="rgba(52, 211, 153, 0.95)" />
-                    <stop offset="100%" stopColor="rgba(52, 211, 153, 0.95)" />
-                  </>
-                ) : expanded ? (
-                  <>
-                    <stop offset="0%" stopColor="rgba(255, 255, 255, 0.0)" />
-                    <stop offset="14%" stopColor="rgba(255, 255, 255, 0.14)" />
-                    <stop offset="52%" stopColor="rgba(255, 255, 255, 0.08)" />
-                    <stop offset="100%" stopColor="rgba(255, 255, 255, 0.04)" />
-                  </>
-                ) : (
-                  <>
-                    <stop offset="0%" stopColor="rgba(255, 255, 255, 0.0)" />
-                    <stop offset="22%" stopColor="rgba(255, 255, 255, 0.10)" />
-                    <stop offset="100%" stopColor="rgba(255, 255, 255, 0.08)" />
-                  </>
-                )}
-              </linearGradient>
-            </defs>
-            <path
-              ref={borderPathRef}
-              d={initialBorderPathD}
-              fill="none"
-              stroke={`url(#${borderGradId})`}
-              strokeWidth={completionFlash && !expanded ? 3 : 2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
-            />
-          </svg>
-        )}
-
-        <div
-          style={
-            topEarRadius > 0
-              ? { paddingLeft: topEarRadius, paddingRight: topEarRadius }
-              : undefined
-          }
-          className="relative z-10 flex flex-col w-full h-full box-border"
-        >
+        <div className="relative z-10 flex flex-col w-full h-full box-border">
         <AnimatePresence mode="wait" initial={false}>
           {!expanded ? (
             <motion.div

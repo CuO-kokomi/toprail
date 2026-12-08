@@ -1745,6 +1745,71 @@ mod tests {
     }
 
     #[test]
+    fn inward_rounded_mask_bitmap_rounds_all_four_corners() {
+        let width = 280.0;
+        let height = 182.0;
+        let radius = 24.0;
+        let scale = 2.0;
+
+        let rep = MacOsWindowController::build_rounded_mask_bitmap(
+            width, height, radius, false, 0.0, scale,
+        )
+        .expect("inward rounded Retina bitmap should render");
+
+        let px_w = rep.pixelsWide();
+        let px_h = rep.pixelsHigh();
+        assert_eq!(px_w, (width * scale) as isize);
+        assert_eq!(px_h, (height * scale) as isize);
+
+        let alpha_at = |x_pt: f64, y_from_top_pt: f64| -> u8 {
+            let px = (x_pt * scale).round().clamp(0.0, (px_w - 1) as f64) as isize;
+            let py = (y_from_top_pt * scale)
+                .round()
+                .clamp(0.0, (px_h - 1) as f64) as isize;
+            let color = rep
+                .colorAtX_y(px, py)
+                .expect("bitmap pixel color should be readable");
+            (color.alphaComponent() * 255.0).round() as u8
+        };
+
+        // All 4 outer corners must be strictly transparent (inward rounded rect).
+        assert_eq!(
+            alpha_at(1.0, 1.0),
+            0,
+            "top-left outer corner must be transparent"
+        );
+        assert_eq!(
+            alpha_at(width - 1.5, 1.0),
+            0,
+            "top-right outer corner must be transparent"
+        );
+        assert_eq!(
+            alpha_at(1.0, height - 1.5),
+            0,
+            "bottom-left outer corner must be transparent"
+        );
+        assert_eq!(
+            alpha_at(width - 1.5, height - 1.5),
+            0,
+            "bottom-right outer corner must be transparent"
+        );
+
+        // Top/bottom edges past corner radius & center body must be opaque.
+        assert!(
+            alpha_at(radius + 4.0, 2.0) > 200,
+            "top edge center must be opaque"
+        );
+        assert!(
+            alpha_at(width / 2.0, height / 2.0) > 200,
+            "center body must be opaque"
+        );
+        assert!(
+            alpha_at(radius + 4.0, height - 2.0) > 200,
+            "bottom edge center must be opaque"
+        );
+    }
+
+    #[test]
     fn concave_top_ear_mask_bitmap_has_exact_orientation_and_geometry() {
         let width = 280.0;
         let height = 182.0;

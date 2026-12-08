@@ -98,7 +98,7 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* Signature Liquid Glass shell with ultra-subtle fading rim (zero top border when flush-to-top) */
+/* Signature Liquid Glass shell with crisp all-around inward-rounded fading rim */
 .toprail-glass {
   background: var(--toprail-glass-bg);
   backdrop-filter: blur(var(--toprail-glass-blur)) saturate(170%);
@@ -132,11 +132,6 @@ body,
   z-index: 20;
 }
 
-/* Flush-to-top uses the exact open-top SVG concave-ear hairline instead of rectangular ::before */
-.toprail-glass[data-flush-top="true"]::before {
-  display: none;
-}
-
 /* Under native macOS NSVisualEffectView, disable redundant CSS backdrop-filter so desktop blur shines cleanly */
 [data-native-vibrancy="true"] .toprail-glass {
   backdrop-filter: none;
@@ -154,7 +149,9 @@ body,
 
 .toprail-pill-glass[data-flush-top="true"] {
   background: #030406;
-  box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.52);
+  box-shadow:
+    0 8px 20px -6px rgba(0, 0, 0, 0.52),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .toprail-popover-glass {
