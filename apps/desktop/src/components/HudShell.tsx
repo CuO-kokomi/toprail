@@ -132,6 +132,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const prevPendingAttentionRef = useRef<boolean>(false);
   const lastReportedRectRef = useRef<ActiveRect | null>(null);
   const prevNativeHoveredRef = useRef<boolean>(false);
+  const resyncHandlesRef = useRef<{
+    raf: number | null;
+    t150: ReturnType<typeof setTimeout> | null;
+    t400: ReturnType<typeof setTimeout> | null;
+  }>({ raf: null, t150: null, t400: null });
 
   const [draggingId, setDraggingId] = useState<WidgetId | null>(null);
   const [removeReady, setRemoveReady] = useState(false);
@@ -173,14 +178,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   );
   const activeWidgetsRef = useRef(activeWidgets);
   activeWidgetsRef.current = activeWidgets;
-
-  // Keep viewportSize reactive so dynamic island width & fallback menu always clamp cleanly.
-  useEffect(() => {
-    const onResize = () =>
-      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   // Close quick menu when clicking outside the island/menu.
   useEffect(() => {
@@ -348,9 +345,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     : isFlush
       ? 17
       : 18;
-  const squareTopCorners = false;
+  const squareTopCorners = !expanded && isFlush;
 
-  // Sync exact ActiveRect geometry and native macOS all-4-corners vibrancy mask metadata
+  // Sync exact ActiveRect geometry and native behind-window vibrancy mask/region metadata
   // to the Tauri backend on every mount, mode switch, resize, and spring morph frame.
   const syncActiveRect = useCallback(() => {
     const el = islandRef.current;
@@ -389,12 +386,102 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     reportActiveRect(next);
   }, [cornerRadius, expanded, reportActiveRect, squareTopCorners, topEarRadius, wantsKeyboard]);
 
+  const syncActiveRectRef = useRef(syncActiveRect);
+  syncActiveRectRef.current = syncActiveRect;
+
+  const clearScheduledResyncs = useCallback(() => {
+    const handles = resyncHandlesRef.current;
+    if (handles.raf !== null) {
+      cancelAnimationFrame(handles.raf);
+      handles.raf = null;
+    }
+    if (handles.t150 !== null) {
+      clearTimeout(handles.t150);
+      handles.t150 = null;
+    }
+    if (handles.t400 !== null) {
+      clearTimeout(handles.t400);
+      handles.t400 = null;
+    }
+  }, []);
+
+  const scheduleTransitionResync = useCallback(() => {
+    lastReportedRectRef.current = null;
+    if (typeof window !== 'undefined') {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      setViewportSize((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height },
+      );
+    }
+    clearScheduledResyncs();
+    resyncHandlesRef.current.raf = requestAnimationFrame(() => {
+      resyncHandlesRef.current.raf = null;
+      lastReportedRectRef.current = null;
+      syncActiveRectRef.current();
+    });
+    resyncHandlesRef.current.t150 = setTimeout(() => {
+      resyncHandlesRef.current.t150 = null;
+      lastReportedRectRef.current = null;
+      if (typeof window !== 'undefined') {
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        setViewportSize((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height },
+        );
+      }
+      syncActiveRectRef.current();
+    }, 150);
+    resyncHandlesRef.current.t400 = setTimeout(() => {
+      resyncHandlesRef.current.t400 = null;
+      lastReportedRectRef.current = null;
+      if (typeof window !== 'undefined') {
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        setViewportSize((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height },
+        );
+      }
+      syncActiveRectRef.current();
+    }, 400);
+  }, [clearScheduledResyncs]);
+
+  // Keep viewportSize reactive & force ActiveRect resync on window resize (display hotplug / DPI change).
+  useEffect(() => {
+    const onResize = () => scheduleTransitionResync();
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      clearScheduledResyncs();
+    };
+  }, [clearScheduledResyncs, scheduleTransitionResync]);
+
+  // Force ActiveRect invalidation & staggered reflow sync whenever host monitor metrics change.
+  useEffect(() => {
+    if (!monitorMetrics) return;
+    scheduleTransitionResync();
+    return () => clearScheduledResyncs();
+  }, [
+    clearScheduledResyncs,
+    monitorMetrics,
+    monitorMetrics?.id,
+    monitorMetrics?.width_logical,
+    monitorMetrics?.height_logical,
+    monitorMetrics?.scale_factor,
+    monitorMetrics?.origin_x,
+    monitorMetrics?.origin_y,
+    scheduleTransitionResync,
+  ]);
+
   useEffect(() => {
     syncActiveRect();
     const el = islandRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const obs = new ResizeObserver(() => syncActiveRect());
     obs.observe(el);
+    if (typeof document !== 'undefined' && document.documentElement) {
+      obs.observe(document.documentElement);
+    }
     return () => obs.disconnect();
   }, [
     syncActiveRect,
@@ -407,8 +494,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     settings.placement,
     activeWidgets.length,
     viewportWidth,
+    viewportHeight,
     monitorMetrics?.id,
     monitorMetrics?.width_logical,
+    monitorMetrics?.height_logical,
+    monitorMetrics?.scale_factor,
   ]);
 
   // Drive expand/collapse cleanly from native OS hit-test hover transitions in Tauri.
@@ -742,8 +832,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const targetHeight = expanded ? expandedHeight : collapsedHeight;
 
   const borderRadiusStyle = {
-    borderTopLeftRadius: cornerRadius,
-    borderTopRightRadius: cornerRadius,
+    borderTopLeftRadius: squareTopCorners ? 0 : cornerRadius,
+    borderTopRightRadius: squareTopCorners ? 0 : cornerRadius,
     borderBottomLeftRadius: cornerRadius,
     borderBottomRightRadius: cornerRadius,
   };
@@ -905,6 +995,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         ref={islandRef}
         initial={false}
         data-flush-top={isFlush ? 'true' : 'false'}
+        data-square-top-corners={squareTopCorners ? 'true' : 'false'}
         data-top-ear-radius={topEarRadius}
         data-hud-expanded={expanded ? 'true' : 'false'}
         data-peek-active={showPeekLine ? 'true' : 'false'}
@@ -948,7 +1039,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         }}
         className={`pointer-events-auto relative overflow-hidden ${
           expanded ? 'toprail-glass' : 'toprail-pill-glass'
-        } ${completionFlash && !expanded ? 'toprail-completion-glow' : ''}`}
+        } ${squareTopCorners ? 'rounded-t-none border border-white/[0.08] border-t-0' : ''} ${
+          completionFlash && !expanded ? 'toprail-completion-glow' : ''
+        }`}
       >
         <div className="relative z-10 flex flex-col w-full h-full box-border">
         <AnimatePresence mode="wait" initial={false}>

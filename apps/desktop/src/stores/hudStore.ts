@@ -714,7 +714,10 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
 
   applyCostUpdate: (costSummary) => set({ costSummary }),
 
-  applyMonitorUpdate: (monitorMetrics) => set({ monitorMetrics }),
+  applyMonitorUpdate: (monitorMetrics) =>
+    set({
+      monitorMetrics: { ...monitorMetrics },
+    }),
 
   applyClipboardUpdate: (clipboard) => set({ clipboard }),
 
