@@ -1051,7 +1051,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
           e.stopPropagation();
           openContextMenuAt(e.clientX, e.clientY);
         }}
-        className={`pointer-events-auto relative overflow-hidden ${
+        className={`pointer-events-auto relative overflow-hidden shrink-0 ${
           expanded ? 'toprail-glass' : 'toprail-pill-glass'
         } ${squareTopCorners ? 'rounded-t-none' : ''} ${
           completionFlash && !expanded ? 'toprail-completion-glow' : ''
