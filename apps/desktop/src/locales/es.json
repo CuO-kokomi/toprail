@@ -487,6 +487,7 @@
     "glass_label": "Tema cristal",
     "glass_obsidian": "Obsidiana (Oscuro)",
     "glass_frosted": "Esmerilado (Translúcido)",
+    "glass_clear": "Claro (transparente)",
     "overlay_mode_label": "Vista de la paleta",
     "overlay_centered": "Ventana Spotlight centrada",
     "overlay_inline": "Integrada en la barra",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "Traducir captura OCR",
     "shortcut_palette_label": "Alternar paleta Spotlight",
     "collapsed_quota_ring_label": "Anillo de cuota (contraído)",
-    "collapsed_quota_ring_desc": "Mostrar el anillo de cuota restante alrededor del icono del agente izquierdo"
+    "collapsed_quota_ring_desc": "Mostrar el anillo de cuota restante alrededor del icono del agente izquierdo",
+    "collapsed_top_rounding_label": "Esquinas superiores redondeadas (contraído)",
+    "collapsed_top_rounding_desc": "Redondea las esquinas superiores izquierda/derecha de la píldora contraída pegada al borde; desactivado mantiene el borde recto"
   },
   "demo": {
     "badge": "Vista previa web",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "Salir de Toprail",
-    "peek_on_status_change": "Vista rápida al cambiar estado"
+    "peek_on_status_change": "Vista rápida al cambiar estado",
+    "flush_corners_rounded": "Esquinas superiores redondeadas (contraído)"
   }
 }

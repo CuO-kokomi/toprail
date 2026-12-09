@@ -487,6 +487,7 @@
     "glass_label": "Glass Theme",
     "glass_obsidian": "Obsidian (Deep)",
     "glass_frosted": "Frosted (Sheer)",
+    "glass_clear": "Clear (Transparent)",
     "overlay_mode_label": "Palette Presentation",
     "overlay_centered": "Centered Spotlight Overlay",
     "overlay_inline": "Inline Expanded Island",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "Screenshot OCR Translate",
     "shortcut_palette_label": "Toggle Spotlight Palette",
     "collapsed_quota_ring_label": "Collapsed Quota Ring",
-    "collapsed_quota_ring_desc": "Show remaining subscription quota ring around the collapsed left-ear agent icon"
+    "collapsed_quota_ring_desc": "Show remaining subscription quota ring around the collapsed left-ear agent icon",
+    "collapsed_top_rounding_label": "Rounded collapsed top corners",
+    "collapsed_top_rounding_desc": "Round the top-left/top-right corners of the collapsed flush-top pill; off keeps a square edge flush with the screen."
   },
   "demo": {
     "badge": "Browser Preview",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "Quit Toprail",
-    "peek_on_status_change": "Status-Change Peek"
+    "peek_on_status_change": "Status-Change Peek",
+    "flush_corners_rounded": "Rounded collapsed top corners"
   }
 }

@@ -23,8 +23,8 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::Graphics::Dwm::{
     DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW,
-    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWMWCP_DONOTROUND, DWMWCP_ROUND,
+    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SetWindowRgn, HMONITOR, MONITORINFO,
@@ -56,10 +56,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetMenu,
     GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GWL_EXSTYLE,
+    GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GWL_EXSTYLE, GWL_STYLE,
     HWND_TOPMOST, SM_CMONITORS, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SW_RESTORE, SW_SHOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    SWP_NOSIZE, SW_RESTORE, SW_SHOW, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_SYSMENU,
 };
 
 use crate::clipboard_guard::ClipboardInspection;
@@ -124,25 +124,79 @@ fn acrylic_gradient_for_theme(theme: GlassTheme) -> u32 {
     match theme {
         GlassTheme::Obsidian => abgr(0xB8, 12, 14, 20),
         GlassTheme::Frosted => abgr(0x78, 24, 28, 40),
+        // Clear never enables native Acrylic; this tint is only a defensive fallback.
+        GlassTheme::Clear => abgr(0x40, 8, 10, 14),
     }
 }
 
-fn extend_dwm_frame_and_dark_mode(hwnd: HWND) {
-    let margins = MARGINS {
-        cxLeftWidth: -1,
-        cxRightWidth: -1,
-        cyTopHeight: -1,
-        cyBottomHeight: -1,
-    };
+fn set_dwm_dark_mode(hwnd: HWND) {
     let dark_mode: u32 = 1;
     unsafe {
-        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
             (&dark_mode as *const u32).cast(),
             std::mem::size_of::<u32>() as u32,
         );
+    }
+}
+
+/// Suppresses the Windows 11 DWM window border so no white 1px hairline frames the island.
+fn set_dwm_border_none(hwnd: HWND) {
+    let none: u32 = DWMWA_COLOR_NONE;
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            (&none as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
+}
+
+/// Toggles the DWM glass frame extension. `-1` margins are required for the Windows 11
+/// system backdrop (Mica/Acrylic); zero margins remove the frame (and its 1px border) for the
+/// Windows 10 accent-Acrylic fallback and for all non-vibrancy states.
+fn set_dwm_frame_extended(hwnd: HWND, extended: bool) {
+    let margins = if extended {
+        MARGINS {
+            cxLeftWidth: -1,
+            cxRightWidth: -1,
+            cyTopHeight: -1,
+            cyBottomHeight: -1,
+        }
+    } else {
+        MARGINS {
+            cxLeftWidth: 0,
+            cxRightWidth: 0,
+            cyTopHeight: 0,
+            cyBottomHeight: 0,
+        }
+    };
+    unsafe {
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+    }
+}
+
+/// Removes `WS_CAPTION`/`WS_SYSMENU` from the frameless HUD. Without this, Windows 11 renders
+/// the standard non-client caption over the extended frame/backdrop — which is exactly the stray
+/// close `X` that appears at the island's top-right edge.
+fn strip_native_caption(hwnd: HWND) {
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let stripped = style & !((WS_CAPTION | WS_SYSMENU) as isize);
+        if stripped != style {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, stripped);
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS,
+            );
+        }
     }
 }
 
@@ -186,7 +240,7 @@ struct HudVisualKey {
 fn compute_hud_visual_key(rect: &ActiveRect, theme: GlassTheme) -> HudVisualKey {
     HudVisualKey {
         expanded: rect.expanded,
-        vibrancy_active: rect.expanded && rect.vibrancy_enabled,
+        vibrancy_active: rect.expanded && rect.vibrancy_enabled && theme != GlassTheme::Clear,
         square_top_corners: rect.square_top_corners,
         theme,
     }
@@ -479,9 +533,9 @@ impl WindowsWindowController {
     }
 
     fn apply_overlay_vibrancy(hwnd: HWND, theme: GlassTheme) {
-        extend_dwm_frame_and_dark_mode(hwnd);
+        set_dwm_dark_mode(hwnd);
+        set_dwm_border_none(hwnd);
         let preference: i32 = DWMWCP_ROUND;
-        let backdrop: i32 = DWMSBT_TRANSIENTWINDOW;
         unsafe {
             // Applies crisp rounded corners on Windows 11; gracefully ignored on Windows 10.
             let _ = DwmSetWindowAttribute(
@@ -490,6 +544,26 @@ impl WindowsWindowController {
                 (&preference as *const i32).cast(),
                 std::mem::size_of::<i32>() as u32,
             );
+        }
+        if theme == GlassTheme::Clear {
+            // Original transparent look: no native backdrop, no extended frame.
+            set_dwm_frame_extended(hwnd, false);
+            let none_backdrop: i32 = DWMSBT_NONE;
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_SYSTEMBACKDROP_TYPE as u32,
+                    (&none_backdrop as *const i32).cast(),
+                    std::mem::size_of::<i32>() as u32,
+                );
+            }
+            set_window_composition_acrylic(hwnd, false, theme);
+            return;
+        }
+
+        set_dwm_frame_extended(hwnd, true);
+        let backdrop: i32 = DWMSBT_TRANSIENTWINDOW;
+        unsafe {
             // Windows 11 22H2+ native Acrylic transient backdrop (zero drag lag).
             let hr = DwmSetWindowAttribute(
                 hwnd,
@@ -499,6 +573,8 @@ impl WindowsWindowController {
             );
             if hr != 0 {
                 // Windows 10 / pre-22H2 fallback via SetWindowCompositionAttribute Acrylic.
+                // The extended frame is not needed there and would leave a 1px border.
+                set_dwm_frame_extended(hwnd, false);
                 set_window_composition_acrylic(hwnd, true, theme);
             }
         }
@@ -516,8 +592,12 @@ impl WindowsWindowController {
             return;
         }
 
+        strip_native_caption(hwnd);
+        set_dwm_dark_mode(hwnd);
+        set_dwm_border_none(hwnd);
+
         if key.vibrancy_active {
-            extend_dwm_frame_and_dark_mode(hwnd);
+            set_dwm_frame_extended(hwnd, true);
             let preference: i32 = DWMWCP_ROUND;
             let backdrop: i32 = DWMSBT_TRANSIENTWINDOW;
             unsafe {
@@ -535,12 +615,15 @@ impl WindowsWindowController {
                 );
                 if hr != 0 {
                     // Windows 10 / pre-22H2 fallback via SetWindowCompositionAttribute Acrylic.
+                    // Drop the extended frame first so it cannot add a 1px border/caption strip.
+                    set_dwm_frame_extended(hwnd, false);
                     set_window_composition_acrylic(hwnd, true, theme);
                 } else {
                     set_window_composition_acrylic(hwnd, false, theme);
                 }
             }
         } else {
+            set_dwm_frame_extended(hwnd, false);
             let backdrop: i32 = DWMSBT_NONE;
             let preference: i32 = if !key.expanded && key.square_top_corners {
                 DWMWCP_DONOTROUND
@@ -671,7 +754,9 @@ impl PlatformWindowOps for WindowsWindowController {
             // Clear any legacy Win32 window region so DWM renders full tight-HUD geometry cleanly.
             let _ = SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
         }
-        extend_dwm_frame_and_dark_mode(hwnd);
+        strip_native_caption(hwnd);
+        set_dwm_dark_mode(hwnd);
+        set_dwm_border_none(hwnd);
 
         let (mut initial_rect, glass_theme) = self
             .inner

@@ -487,6 +487,7 @@
     "glass_label": "Tema de vidro",
     "glass_obsidian": "Obsidiana (Profundo)",
     "glass_frosted": "Fosco (Translúcido)",
+    "glass_clear": "Claro (transparente)",
     "overlay_mode_label": "Modo da paleta",
     "overlay_centered": "Overlay Spotlight centralizado",
     "overlay_inline": "Integrado na barra",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "Traduzir captura OCR",
     "shortcut_palette_label": "Alternar paleta Spotlight",
     "collapsed_quota_ring_label": "Anel de cota (recolhido)",
-    "collapsed_quota_ring_desc": "Exibir anel de cota de assinatura restante ao redor do ícone esquerdo do agente"
+    "collapsed_quota_ring_desc": "Exibir anel de cota de assinatura restante ao redor do ícone esquerdo do agente",
+    "collapsed_top_rounding_label": "Cantos superiores arredondados (recolhido)",
+    "collapsed_top_rounding_desc": "Arredonda os cantos superiores esquerdo/direito da pílula recolhida junto ao topo; desativado mantém o canto reto"
   },
   "demo": {
     "badge": "Prévia no navegador",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "Sair do Toprail",
-    "peek_on_status_change": "Espiada ao mudar status"
+    "peek_on_status_change": "Espiada ao mudar status",
+    "flush_corners_rounded": "Cantos superiores arredondados (recolhido)"
   }
 }

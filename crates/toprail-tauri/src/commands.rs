@@ -201,6 +201,8 @@ pub struct ContextMenuLabels {
     pub placement_floating_top: String,
     pub glass_obsidian: String,
     pub glass_frosted: String,
+    pub glass_clear: String,
+    pub flush_corners_rounded: String,
     pub peek_on_status_change: String,
     pub lock_open: String,
     pub language: String,
@@ -217,23 +219,26 @@ pub fn show_hud_context_menu(
     state: State<'_, Arc<AppState>>,
     labels: ContextMenuLabels,
 ) -> Result<(), String> {
-    let (placement, glass_theme, peek_on_status_change, current_locale) = state
-        .settings
-        .lock()
-        .map(|s| {
-            (
-                s.placement,
-                s.glass_theme,
-                s.peek_on_status_change,
-                s.locale.clone(),
-            )
-        })
-        .unwrap_or((
-            PlacementMode::FlushTop,
-            GlassTheme::Obsidian,
-            true,
-            "en".into(),
-        ));
+    let (placement, glass_theme, flush_corners_rounded, peek_on_status_change, current_locale) =
+        state
+            .settings
+            .lock()
+            .map(|s| {
+                (
+                    s.placement,
+                    s.glass_theme,
+                    s.flush_collapsed_top_rounded,
+                    s.peek_on_status_change,
+                    s.locale.clone(),
+                )
+            })
+            .unwrap_or((
+                PlacementMode::FlushTop,
+                GlassTheme::Obsidian,
+                false,
+                true,
+                "en".into(),
+            ));
 
     let app_for_menu = app.clone();
     app.run_on_main_thread(move || {
@@ -272,6 +277,17 @@ pub fn show_hud_context_menu(
             let frosted = CheckMenuItemBuilder::with_id("ctx_glass_frosted", &labels.glass_frosted)
                 .checked(glass_theme == GlassTheme::Frosted)
                 .build(&app_for_menu)?;
+            let clear_theme = CheckMenuItemBuilder::with_id("ctx_glass_clear", &labels.glass_clear)
+                .checked(glass_theme == GlassTheme::Clear)
+                .build(&app_for_menu)?;
+
+            let sep_corners = PredefinedMenuItem::separator(&app_for_menu)?;
+            let rounded_corners = CheckMenuItemBuilder::with_id(
+                "ctx_flush_corners_rounded",
+                &labels.flush_corners_rounded,
+            )
+            .checked(flush_corners_rounded)
+            .build(&app_for_menu)?;
 
             let sep3 = PredefinedMenuItem::separator(&app_for_menu)?;
             let peek_item =
@@ -309,6 +325,9 @@ pub fn show_hud_context_menu(
                     &sep2,
                     &obsidian,
                     &frosted,
+                    &clear_theme,
+                    &sep_corners,
+                    &rounded_corners,
                     &sep3,
                     &peek_item,
                     &lock_item,

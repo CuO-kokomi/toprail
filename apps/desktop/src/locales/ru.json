@@ -487,6 +487,7 @@
     "glass_label": "Стиль стекла",
     "glass_obsidian": "Обсидиан (глубокий)",
     "glass_frosted": "Матовое стекло",
+    "glass_clear": "Прозрачная (без блюра)",
     "overlay_mode_label": "Режим палитры",
     "overlay_centered": "По центру экрана (Spotlight)",
     "overlay_inline": "Внутри раскрытой панели",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "Перевод скриншота (OCR)",
     "shortcut_palette_label": "Показать/скрыть палитру",
     "collapsed_quota_ring_label": "Кольцо квоты (свёрнуто)",
-    "collapsed_quota_ring_desc": "Показывать кольцо оставшейся подписной квоты вокруг левой иконки агента"
+    "collapsed_quota_ring_desc": "Показывать кольцо оставшейся подписной квоты вокруг левой иконки агента",
+    "collapsed_top_rounding_label": "Скруглённые верхние углы (свёрнуто)",
+    "collapsed_top_rounding_desc": "Скругляет верхние левый/правый углы свёрнутой капсулы у верхнего края; выкл. — прямые углы"
   },
   "demo": {
     "badge": "Превью в браузере",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "Выйти из Toprail",
-    "peek_on_status_change": "Подсказка при смене статуса"
+    "peek_on_status_change": "Подсказка при смене статуса",
+    "flush_corners_rounded": "Скруглённые верхние углы (свёрнуто)"
   }
 }

@@ -359,7 +359,7 @@ export interface WidgetConfig {
 
 export type PlacementMode = 'flush_top' | 'floating_top';
 export type OverlayMode = 'centered_overlay' | 'inline_island';
-export type GlassTheme = 'obsidian' | 'frosted';
+export type GlassTheme = 'obsidian' | 'frosted' | 'clear';
 
 export interface AppSettings {
   locale: string;
@@ -369,6 +369,7 @@ export interface AppSettings {
   peek_notifications: boolean;
   peek_on_status_change: boolean;
   show_collapsed_quota_ring: boolean;
+  flush_collapsed_top_rounded: boolean;
   desktop_notifications: boolean;
   sound_effects: boolean;
   launch_at_login: boolean;
@@ -665,6 +666,8 @@ export interface ContextMenuLabels {
   placement_floating_top: string;
   glass_obsidian: string;
   glass_frosted: string;
+  glass_clear: string;
+  flush_corners_rounded: string;
   peek_on_status_change: string;
   lock_open: string;
   language: string;

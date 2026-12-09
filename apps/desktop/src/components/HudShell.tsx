@@ -374,7 +374,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     : isFlush
       ? 17
       : 18;
-  const squareTopCorners = !expanded && isFlush;
+  const squareTopCorners =
+    !expanded && isFlush && !settings.flush_collapsed_top_rounded;
 
   // Sync exact ActiveRect geometry and native behind-window vibrancy mask/region metadata
   // to the Tauri backend on every mount, mode switch, resize, and spring morph frame.
@@ -382,34 +383,19 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     const el = islandRef.current;
     if (!el) return;
 
-    const next: ActiveRect = isWindowsTightHud
-      ? {
-          x: 0,
-          y: 0,
-          width: Math.ceil(targetWidth),
-          height: Math.ceil(targetHeight),
-          wants_keyboard: wantsKeyboard,
-          expanded,
-          corner_radius: cornerRadius,
-          top_ear_radius: topEarRadius,
-          square_top_corners: squareTopCorners,
-          vibrancy_enabled: expanded,
-        }
-      : (() => {
-          const rect = el.getBoundingClientRect();
-          return {
-            x: Math.round(rect.left),
-            y: Math.round(rect.top),
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-            wants_keyboard: wantsKeyboard,
-            expanded,
-            corner_radius: cornerRadius,
-            top_ear_radius: topEarRadius,
-            square_top_corners: squareTopCorners,
-            vibrancy_enabled: expanded,
-          };
-        })();
+    const rect = el.getBoundingClientRect();
+    const next: ActiveRect = {
+      x: Math.round(rect.left),
+      y: Math.round(rect.top),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      wants_keyboard: wantsKeyboard,
+      expanded,
+      corner_radius: cornerRadius,
+      top_ear_radius: topEarRadius,
+      square_top_corners: squareTopCorners,
+      vibrancy_enabled: expanded && settings.glass_theme !== 'clear',
+    };
     const prev = lastReportedRectRef.current;
     if (
       prev &&
@@ -431,11 +417,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, [
     cornerRadius,
     expanded,
-    isWindowsTightHud,
     reportActiveRect,
+    settings.glass_theme,
     squareTopCorners,
-    targetHeight,
-    targetWidth,
     topEarRadius,
     wantsKeyboard,
   ]);
@@ -821,6 +805,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       placement_floating_top: t('settings_view.placement_floating_top'),
       glass_obsidian: t('settings_view.glass_obsidian'),
       glass_frosted: t('settings_view.glass_frosted'),
+      glass_clear: t('settings_view.glass_clear'),
+      flush_corners_rounded: t('context_menu.flush_corners_rounded'),
       peek_on_status_change: t('context_menu.peek_on_status_change'),
       lock_open: locked ? t('hud.unlock_open') : t('hud.lock_open'),
       language: t('hud.switch_language'),
@@ -1067,7 +1053,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         }}
         className={`pointer-events-auto relative overflow-hidden ${
           expanded ? 'toprail-glass' : 'toprail-pill-glass'
-        } ${squareTopCorners ? 'rounded-t-none border border-white/[0.08] border-t-0' : ''} ${
+        } ${squareTopCorners ? 'rounded-t-none' : ''} ${
           completionFlash && !expanded ? 'toprail-completion-glow' : ''
         }`}
       >
@@ -1522,10 +1508,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
-                      void updateSettings({
-                        glass_theme:
-                          settings.glass_theme === 'obsidian' ? 'frosted' : 'obsidian',
-                      });
+                      const nextGlass =
+                        settings.glass_theme === 'obsidian'
+                          ? 'frosted'
+                          : settings.glass_theme === 'frosted'
+                            ? 'clear'
+                            : 'obsidian';
+                      void updateSettings({ glass_theme: nextGlass });
                     }}
                     className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
                   >
@@ -1534,10 +1523,35 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       <span className="truncate">{t('hud.toggle_glass')}</span>
                     </span>
                     <span className="text-[10px] text-white/55 shrink-0">
-                      {settings.glass_theme === 'obsidian'
-                        ? t('settings_view.glass_obsidian').split(/[（(]/)[0].trim()
-                        : t('settings_view.glass_frosted').split(/[（(]/)[0].trim()}
+                      {t(`settings_view.glass_${settings.glass_theme}`)
+                        .split(/[（(]/)[0]
+                        .trim()}
                     </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={settings.flush_collapsed_top_rounded}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void updateSettings({
+                        flush_collapsed_top_rounded: !settings.flush_collapsed_top_rounded,
+                      });
+                    }}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <PanelTop className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      <span className="truncate">{t('context_menu.flush_corners_rounded')}</span>
+                    </span>
+                    <Check
+                      className={`w-3 h-3 shrink-0 ${
+                        settings.flush_collapsed_top_rounded
+                          ? 'text-emerald-400'
+                          : 'text-transparent'
+                      }`}
+                    />
                   </button>
 
                   <button

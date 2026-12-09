@@ -73,6 +73,7 @@ export function createDefaultSettings(): AppSettings {
     peek_notifications: true,
     peek_on_status_change: true,
     show_collapsed_quota_ring: true,
+    flush_collapsed_top_rounded: false,
     desktop_notifications: true,
     sound_effects: false,
     launch_at_login: false,

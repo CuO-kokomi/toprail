@@ -152,6 +152,8 @@ pub enum GlassTheme {
     #[default]
     Obsidian,
     Frosted,
+    /// Fully transparent shell: no native behind-window blur (no Mica/Acrylic/vibrancy).
+    Clear,
 }
 
 /// User-persisted application preferences.
@@ -170,6 +172,10 @@ pub struct AppSettings {
     pub peek_on_status_change: bool,
     #[serde(default = "default_true")]
     pub show_collapsed_quota_ring: bool,
+    /// Rounds the top-left/top-right corners of the collapsed flush-top pill.
+    /// `false` (default) keeps the pill square-topped so it merges with the screen edge.
+    #[serde(default)]
+    pub flush_collapsed_top_rounded: bool,
     pub desktop_notifications: bool,
     pub sound_effects: bool,
     pub launch_at_login: bool,
@@ -222,6 +228,7 @@ impl Default for AppSettings {
             peek_notifications: true,
             peek_on_status_change: true,
             show_collapsed_quota_ring: true,
+            flush_collapsed_top_rounded: false,
             desktop_notifications: true,
             sound_effects: false,
             launch_at_login: false,

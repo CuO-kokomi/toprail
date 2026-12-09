@@ -92,6 +92,18 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                 }
             }
         }
+        "ctx_flush_corners_rounded" => {
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                let updated = state.settings.lock().ok().map(|mut s| {
+                    s.flush_collapsed_top_rounded = !s.flush_collapsed_top_rounded;
+                    s.clone()
+                });
+                if let Some(settings) = updated {
+                    save_settings_to_disk(&settings);
+                    let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
+                }
+            }
+        }
         "ctx_placement_flush" | "ctx_placement_floating" => {
             let placement = if id == "ctx_placement_flush" {
                 PlacementMode::FlushTop
@@ -115,11 +127,11 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                 }
             }
         }
-        "ctx_glass_obsidian" | "ctx_glass_frosted" => {
-            let glass_theme = if id == "ctx_glass_obsidian" {
-                GlassTheme::Obsidian
-            } else {
-                GlassTheme::Frosted
+        "ctx_glass_obsidian" | "ctx_glass_frosted" | "ctx_glass_clear" => {
+            let glass_theme = match id {
+                "ctx_glass_obsidian" => GlassTheme::Obsidian,
+                "ctx_glass_frosted" => GlassTheme::Frosted,
+                _ => GlassTheme::Clear,
             };
             if let Some(state) = app.try_state::<Arc<AppState>>() {
                 let updated = state.settings.lock().ok().map(|mut s| {

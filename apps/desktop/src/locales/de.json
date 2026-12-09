@@ -487,6 +487,7 @@
     "glass_label": "Glas-Design",
     "glass_obsidian": "Obsidian (Tiefdunkel)",
     "glass_frosted": "Mattglas (Transparent)",
+    "glass_clear": "Klar (transparent)",
     "overlay_mode_label": "Paletten-Ansicht",
     "overlay_centered": "Zentriertes Spotlight-Overlay",
     "overlay_inline": "Inline in der Leiste",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "Screenshot-OCR übersetzen",
     "shortcut_palette_label": "Spotlight-Palette umschalten",
     "collapsed_quota_ring_label": "Kontingent-Ring (eingeklappt)",
-    "collapsed_quota_ring_desc": "Verbleibendes Abo-Kontingent als Ring um das linke Agent-Symbol anzeigen"
+    "collapsed_quota_ring_desc": "Verbleibendes Abo-Kontingent als Ring um das linke Agent-Symbol anzeigen",
+    "collapsed_top_rounding_label": "Abgerundete obere Ecken (eingeklappt)",
+    "collapsed_top_rounding_desc": "Rundet die oberen linken/rechten Ecken der eingeklappten, oben bündigen Pille ab; aus lässt sie eckig"
   },
   "demo": {
     "badge": "Browser-Vorschau",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "Toprail beenden",
-    "peek_on_status_change": "Statuswechsel-Peek"
+    "peek_on_status_change": "Statuswechsel-Peek",
+    "flush_corners_rounded": "Abgerundete obere Ecken (eingeklappt)"
   }
 }

@@ -105,6 +105,8 @@ fn material_for_glass_theme(theme: GlassTheme) -> NSVisualEffectMaterial {
     match theme {
         GlassTheme::Obsidian => NSVisualEffectMaterial::HUDWindow,
         GlassTheme::Frosted => NSVisualEffectMaterial::FullScreenUI,
+        // Clear disables native vibrancy entirely; the material is never shown.
+        GlassTheme::Clear => NSVisualEffectMaterial::HUDWindow,
     }
 }
 
@@ -587,27 +589,23 @@ impl MacOsWindowController {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         vev.setMaterial(material_for_glass_theme(theme));
-        if !rect.vibrancy_enabled || !rect.expanded || rect.width <= 1.0 || rect.height <= 1.0 {
+        if !rect.vibrancy_enabled
+            || !rect.expanded
+            || theme == GlassTheme::Clear
+            || rect.width <= 1.0
+            || rect.height <= 1.0
+        {
             vev.setHidden(true);
         } else if let Some(content_view) = window.contentView() {
             let bounds = content_view.bounds();
             let is_flipped = content_view.isFlipped();
+            // No inset: the alpha mask already follows the WebView's exact rounded silhouette.
+            // Any inset leaves a hairline strip where the desktop shows through at the screen
+            // edge (the visible "seam" above a flush-top island).
             let (vx, vy, vw, vh) =
                 active_rect_to_macos_view_frame(rect, bounds.size.height, is_flipped);
-            // Inset by 0.5pt along rounded sides (never top when flush) so the behind-window
-            // vibrancy backing stays strictly inside the WebView shell curve.
-            let side_inset = 0.5_f64;
-            let top_inset = if rect.square_top_corners { 0.0 } else { 0.5 };
-            let adj_x = vx + side_inset;
-            let adj_w = (vw - side_inset * 2.0).max(0.0);
-            let adj_h = (vh - top_inset - side_inset).max(0.0);
-            let adj_y = if is_flipped {
-                vy + top_inset
-            } else {
-                vy + side_inset
-            };
             let (clamped_x, clamped_y, clamped_w, clamped_h) =
-                clamp_vibrancy_frame_to_bounds(adj_x, adj_y, adj_w, adj_h, bounds);
+                clamp_vibrancy_frame_to_bounds(vx, vy, vw, vh, bounds);
             if clamped_w < 1.0 || clamped_h < 1.0 {
                 vev.setHidden(true);
             } else {
@@ -620,7 +618,7 @@ impl MacOsWindowController {
                     vev,
                     clamped_w,
                     clamped_h,
-                    (rect.corner_radius - 0.5).max(0.0),
+                    rect.corner_radius.max(0.0),
                     rect.square_top_corners,
                     if rect.square_top_corners {
                         rect.top_ear_radius.max(0.0)
@@ -1213,6 +1211,7 @@ impl PlatformWindowOps for MacOsWindowController {
                 let vev: &NSVisualEffectView =
                     unsafe { &*(overlay_ptr as *const NSVisualEffectView) };
                 vev.setMaterial(material_for_glass_theme(theme));
+                vev.setHidden(theme == GlassTheme::Clear);
             }
         }
         Ok(())
@@ -1259,6 +1258,7 @@ impl PlatformWindowOps for MacOsWindowController {
             if let Some(ptr) = existing {
                 let vev: &NSVisualEffectView = unsafe { &*(ptr as *const NSVisualEffectView) };
                 vev.setMaterial(material_for_glass_theme(theme));
+                vev.setHidden(theme == GlassTheme::Clear);
                 Self::apply_vibrancy_mask_image(
                     vev,
                     bounds.size.width,
@@ -1286,6 +1286,7 @@ impl PlatformWindowOps for MacOsWindowController {
                     scale,
                     &mut overlay_mask_key,
                 );
+                vev.setHidden(theme == GlassTheme::Clear);
                 content_view.addSubview_positioned_relativeTo(
                     &vev,
                     NSWindowOrderingMode::Below,

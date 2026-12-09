@@ -182,8 +182,8 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               <span className="text-[11.5px] font-semibold text-white">
                 {t('settings_view.glass_label')}
               </span>
-              <div className="grid grid-cols-2 gap-1">
-                {(['obsidian', 'frosted'] as GlassTheme[]).map((theme) => (
+              <div className="grid grid-cols-3 gap-1">
+                {(['obsidian', 'frosted', 'clear'] as GlassTheme[]).map((theme) => (
                   <button
                     key={theme}
                     type="button"
@@ -245,6 +245,13 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               checked={settings.show_collapsed_quota_ring}
               testId="show_collapsed_quota_ring"
               onChange={(val) => void updateSettings({ show_collapsed_quota_ring: val })}
+            />
+            <ToggleRow
+              label={t('settings_view.collapsed_top_rounding_label')}
+              description={t('settings_view.collapsed_top_rounding_desc')}
+              checked={settings.flush_collapsed_top_rounded}
+              testId="flush_collapsed_top_rounded"
+              onChange={(val) => void updateSettings({ flush_collapsed_top_rounded: val })}
             />
             <ToggleRow
               label={t('settings_view.desktop_notif_label')}

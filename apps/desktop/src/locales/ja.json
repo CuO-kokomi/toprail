@@ -487,6 +487,7 @@
     "glass_label": "ガラステーマ",
     "glass_obsidian": "オブシディアン（深色）",
     "glass_frosted": "フロスト（透過）",
+    "glass_clear": "クリア（透明）",
     "overlay_mode_label": "パレット表示形式",
     "overlay_centered": "中央スポットライト表示",
     "overlay_inline": "レール内インライン展開",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "スクリーンショット OCR 翻訳",
     "shortcut_palette_label": "パレットを切り替え",
     "collapsed_quota_ring_label": "折りたたみ時の残量リング",
-    "collapsed_quota_ring_desc": "折りたたみ時の左側エージェントアイコン周囲に残りサブスクリプション枠を表示"
+    "collapsed_quota_ring_desc": "折りたたみ時の左側エージェントアイコン周囲に残りサブスクリプション枠を表示",
+    "collapsed_top_rounding_label": "格納時の上部角丸",
+    "collapsed_top_rounding_desc": "画面上端に密着した格納ピルの左上/右上を角丸にします。オフなら直角のままです"
   },
   "demo": {
     "badge": "ブラウザプレビュー",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "Toprail を終了",
-    "peek_on_status_change": "状態変化時にピーク表示"
+    "peek_on_status_change": "状態変化時にピーク表示",
+    "flush_corners_rounded": "格納時の上部角丸"
   }
 }

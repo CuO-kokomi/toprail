@@ -137,6 +137,7 @@ export default function App() {
     /win/i.test(navigator.platform || navigator.userAgent);
   const usesNativeVibrancy =
     inTauri &&
+    settings.glass_theme !== 'clear' &&
     (windowingCapability !== null
       ? windowingCapability === 'mac_os_ns_panel' ||
         windowingCapability === 'windows_win32_topmost'

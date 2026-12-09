@@ -50,6 +50,23 @@
   --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
 }
 
+/* Clear theme: the original transparent look — no native blur, sheer dark tint only. */
+[data-glass-theme="clear"] {
+  --toprail-glass-bg: rgba(8, 10, 14, 0.42);
+  --toprail-glass-pill: rgba(5, 6, 9, 0.92);
+  --toprail-glass-blur: 0px;
+  --toprail-card-bg: rgba(255, 255, 255, 0.07);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.11);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.055);
+  --toprail-border: rgba(255, 255, 255, 0.06);
+  --toprail-border-strong: rgba(255, 255, 255, 0.1);
+  --toprail-rim-top: rgba(255, 255, 255, 0.05);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.02);
+  --toprail-rim-bottom: rgba(255, 255, 255, 0.005);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.05);
+  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.01);
+}
+
 /* Native macOS NSVisualEffectView & Windows Acrylic behind-window vibrancy:
  * Keep WebView tint ultra-sheer so the real desktop wallpaper & apps blur cleanly through. */
 [data-native-vibrancy="true"] {

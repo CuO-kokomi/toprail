@@ -487,6 +487,7 @@
     "glass_label": "玻璃質感主題",
     "glass_obsidian": "黑曜石（深邃）",
     "glass_frosted": "霧面玻璃（通透）",
+    "glass_clear": "透明（無毛玻璃）",
     "overlay_mode_label": "指令面板呈現",
     "overlay_centered": "置中聚焦浮層",
     "overlay_inline": "頂部列內嵌展開",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "截圖 OCR 翻譯",
     "shortcut_palette_label": "切換懸浮面板",
     "collapsed_quota_ring_label": "收合態左耳額度環",
-    "collapsed_quota_ring_desc": "在收合態左側 Agent 圖示外圈顯示剩餘訂閱額度進度環"
+    "collapsed_quota_ring_desc": "在收合態左側 Agent 圖示外圈顯示剩餘訂閱額度進度環",
+    "collapsed_top_rounding_label": "收合態頂部圓角",
+    "collapsed_top_rounding_desc": "貼頂收合態左上/右上角改為圓角；關閉則保持直角，完全貼合螢幕邊緣"
   },
   "demo": {
     "badge": "瀏覽器預覽",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "結束 Toprail",
-    "peek_on_status_change": "狀態變更探出提醒"
+    "peek_on_status_change": "狀態變更探出提醒",
+    "flush_corners_rounded": "收合態頂部圓角"
   }
 }

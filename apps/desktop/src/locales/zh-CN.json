@@ -487,6 +487,7 @@
     "glass_label": "玻璃质感主题",
     "glass_obsidian": "曜石黑（深邃）",
     "glass_frosted": "雾面玻璃（通透）",
+    "glass_clear": "透明（无毛玻璃）",
     "overlay_mode_label": "命令面板形态",
     "overlay_centered": "居中聚焦浮层",
     "overlay_inline": "顶部栏内嵌展开",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "截图 OCR 翻译",
     "shortcut_palette_label": "切换悬浮面板",
     "collapsed_quota_ring_label": "收起态左耳额度环",
-    "collapsed_quota_ring_desc": "在收起态左侧 Agent 图标外圈显示剩余订阅额度进度环"
+    "collapsed_quota_ring_desc": "在收起态左侧 Agent 图标外圈显示剩余订阅额度进度环",
+    "collapsed_top_rounding_label": "收起态顶部圆角",
+    "collapsed_top_rounding_desc": "贴顶收起态左上/右上角改为圆角；关闭则保持直角，完全贴合屏幕边缘"
   },
   "demo": {
     "badge": "浏览器预览",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "退出 Toprail",
-    "peek_on_status_change": "状态变更探出提醒"
+    "peek_on_status_change": "状态变更探出提醒",
+    "flush_corners_rounded": "收起态顶部圆角"
   }
 }

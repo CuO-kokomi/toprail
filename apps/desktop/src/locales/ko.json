@@ -487,6 +487,7 @@
     "glass_label": "글래스 테마",
     "glass_obsidian": "옵시디언 (딥)",
     "glass_frosted": "프로스트 (투명)",
+    "glass_clear": "투명 (블러 없음)",
     "overlay_mode_label": "팔레트 표시 방식",
     "overlay_centered": "중앙 스포트라이트 오버레이",
     "overlay_inline": "레일 내부 인라인 확장",
@@ -513,7 +514,9 @@
     "shortcut_screenshot_label": "스크린샷 OCR 번역",
     "shortcut_palette_label": "스포트라이트 팔레트 전환",
     "collapsed_quota_ring_label": "접힘 상태 할당량 링",
-    "collapsed_quota_ring_desc": "접힌 알약의 왼쪽 에이전트 아이콘 주위에 남은 구독 할당량 링을 표시"
+    "collapsed_quota_ring_desc": "접힌 알약의 왼쪽 에이전트 아이콘 주위에 남은 구독 할당량 링을 표시",
+    "collapsed_top_rounding_label": "접힌 상태 상단 모서리 둥글게",
+    "collapsed_top_rounding_desc": "화면 상단에 붙은 접힌 알약의 왼쪽/오른쪽 위 모서리를 둥글게 합니다. 끄면 직각으로 유지됩니다"
   },
   "demo": {
     "badge": "브라우저 미리보기",
@@ -527,6 +530,7 @@
   },
   "context_menu": {
     "quit": "Toprail 종료",
-    "peek_on_status_change": "상태 변경 시 피크 알림"
+    "peek_on_status_change": "상태 변경 시 피크 알림",
+    "flush_corners_rounded": "접힌 상태 상단 모서리 둥글게"
   }
 }
