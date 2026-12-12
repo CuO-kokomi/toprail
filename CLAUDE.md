@@ -27,7 +27,7 @@ See `docs/WINDOWS-DEBUG.md` for environment setup, the current Windows TODO list
 Win32/DWM debugging playbook. Keep this file in sync when platform invariants change.
 
 ## Architecture map
-- `crates/toprail-platform/src/windows.rs` — Win32 HUD window (tight bounds, DWM Acrylic, hover, clipboard, OCR).
+- `crates/toprail-platform/src/windows.rs` — Win32 HUD window (tight bounds, DWM setup, hover, clipboard, OCR).
 - `crates/toprail-platform/src/macos.rs` — NSPanel, vibrancy mask, coordinate conversion.
 - `crates/toprail-tauri/src/runtime.rs` — window assembly + native HUD context menu events.
 - `crates/toprail-tauri/src/commands.rs` — Tauri commands + native context menu construction.
@@ -45,16 +45,19 @@ Win32/DWM debugging playbook. Keep this file in sync when platform invariants ch
 3. **Do not swap island content with `AnimatePresence` exit delays.** The size animation and the
    content swap are independent; a delayed exit leaves expanded content squeezed inside a shrunken
    island. Content must switch instantly with `expanded`.
-4. **The HUD's Acrylic lives on a separate glass layer, never on the WebView2 HWND.** The HUD is a
-   `WS_EX_LAYERED` transparent WebView2 window: `DWMWA_SYSTEMBACKDROP_TYPE` reports success there
-   but never paints behind it, and the `DwmExtendFrameIntoClientArea(-1)` frame it requires leaves
-   a light caption band on the flush top edge. The frost instead goes on a click-through
-   `STATIC` popup pinned directly below the HUD (the `NSVisualEffectView` analogue), using
-   `SetWindowCompositionAttribute` (`ACCENT_ENABLE_ACRYLICBLURBEHIND`) and a `SetWindowRgn` round
-   rect (squared top ORed in for collapsed flush-top). The HUD itself stays unclipped and
-   blur-free so its CSS corners and spring-animated radii render exactly as on macOS. Strip
-   `WS_CAPTION | WS_SYSMENU` + `SWP_FRAMECHANGED` (tao keeps `WS_SYSMENU`, which makes DWM draw a
-   stray close X), and set `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE` to kill the 1px white border.
+4. **The island's silhouette belongs to CSS on Windows; no native material follows it.** DWM
+   composites both the accent-policy Acrylic and `DWMWA_SYSTEMBACKDROP_TYPE` *outside* the window
+   region, and `DWMWA_WINDOW_CORNER_PREFERENCE` only offers fixed ~8px / square corners. Measured on
+   Win11 build 26300 / 125%: `SetWindowRgn` clips only app-painted pixels (plain, layered, colorkey-
+   layered, and `DWM_BB_BLURREGION` windows all kept square 0.72-alpha accent corners), so a native
+   frost layer can only be square or 8px — never the island's 17/24px CSS radius. The HUD therefore
+   draws no native behind-window material: the glass comes from the CSS tokens via
+   `[data-native-vibrancy="false"]` (the same opaque fallback Linux uses), `App.tsx` reserves
+   `usesNativeVibrancy` for macOS, and the Windows controller keeps the HUD transparent, unclipped
+   and blur-free (`DWMSBT_NONE`, `DWMWCP_DONOTROUND`, `DWMWA_BORDER_COLOR = NONE`, no caption).
+   Collapsing while a native context menu is open strands the island's native geometry, so the HUD
+   ignores hover exits while the menu is up and the backend emits `toprail://hud-menu-closed` once
+   `popup_menu` returns.
 5. **macOS vibrancy frame must equal the island rect** — no 0.5pt inset, or a desktop hairline shows
    above the flush-top island.
 6. Keep platform code behind `#[cfg(...)]`; never break the macOS/Linux paths when fixing Windows.

@@ -7,6 +7,8 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { listen } from '@tauri-apps/api/event';
+import { cursorPosition, getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Activity,
   BellRing,
@@ -146,6 +148,19 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const [langSubmenuOpen, setLangSubmenuOpen] = useState(false);
+  // The native context menu takes the pointer away from the WebView (a DOM mouseleave fires) and
+  // blocks the main thread while it is open. Collapsing then would run the island's size animation
+  // while the native HWND is frozen at the old bounds, so hover-exit collapses are suppressed until
+  // the menu reports that it has closed.
+  const nativeMenuOpenRef = useRef(false);
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
+  const draggingIdRef = useRef(draggingId);
+  draggingIdRef.current = draggingId;
+  const inlineModeRef = useRef(inlineMode);
+  inlineModeRef.current = inlineMode;
+  const hudInputFocusedRef = useRef(hudInputFocused);
+  hudInputFocusedRef.current = hudInputFocused;
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
     typeof window !== 'undefined'
       ? { width: window.innerWidth, height: window.innerHeight }
@@ -559,6 +574,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         locked ||
         draggingId !== null ||
         menuOpen ||
+        nativeMenuOpenRef.current ||
         inlineMode !== 'widgets' ||
         hudInputFocused
       ) {
@@ -751,12 +767,83 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     };
   }, [reorderWidgets, toggleWidget]);
 
-  const cancelPendingCollapse = () => {
+  const cancelPendingCollapse = useCallback(() => {
     if (collapseTimerRef.current) {
       clearTimeout(collapseTimerRef.current);
       collapseTimerRef.current = null;
     }
-  };
+  }, []);
+
+  // True while the OS cursor is inside the island's on-screen rect. Used after the native menu
+  // closes: the menu swallowed the pointer events, so the DOM cannot tell us whether the cursor
+  // is still over the island.
+  const cursorOverIsland = useCallback(async (): Promise<boolean> => {
+    const el = islandRef.current;
+    if (!el) return false;
+    try {
+      const win = getCurrentWindow();
+      const [cursor, origin, scale] = await Promise.all([
+        cursorPosition(),
+        win.innerPosition(),
+        win.scaleFactor(),
+      ]);
+      const rect = el.getBoundingClientRect();
+      const x = (cursor.x - origin.x) / scale;
+      const y = (cursor.y - origin.y) / scale;
+      return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const finishNativeContextMenu = useCallback(() => {
+    if (!nativeMenuOpenRef.current) return;
+    nativeMenuOpenRef.current = false;
+    if (
+      lockedRef.current ||
+      draggingIdRef.current !== null ||
+      inlineModeRef.current !== 'widgets' ||
+      hudInputFocusedRef.current
+    ) {
+      return;
+    }
+    void cursorOverIsland().then((inside) => {
+      // A new menu may have opened while we were querying the cursor.
+      if (nativeMenuOpenRef.current) return;
+      if (inside) {
+        // The menu swallowed the pointer events; resync hover so a later exit collapses normally.
+        setHovered(true);
+        return;
+      }
+      setHovered(false);
+      cancelPendingCollapse();
+      collapseTimerRef.current = setTimeout(() => {
+        setExpanded(false);
+      }, 140);
+    });
+  }, [cancelPendingCollapse, cursorOverIsland, setExpanded, setHovered]);
+
+  // The native menu emits this after `popup_menu` returns (i.e. once it is dismissed). Keep the
+  // listener subscribed once; `finishNativeContextMenu` is looked up through a ref so re-renders
+  // never leave a gap where the event could be missed.
+  const finishNativeMenuRef = useRef(finishNativeContextMenu);
+  finishNativeMenuRef.current = finishNativeContextMenu;
+  useEffect(() => {
+    if (!inTauri) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen('toprail://hud-menu-closed', () => finishNativeMenuRef.current()).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [inTauri]);
 
   const handleMouseEnter = () => {
     cancelPendingCollapse();
@@ -774,6 +861,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       locked ||
       draggingId !== null ||
       menuOpen ||
+      nativeMenuOpenRef.current ||
       inlineMode !== 'widgets' ||
       hudInputFocused
     ) {
@@ -825,7 +913,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       if (inTauri) {
         setMenuOpen(false);
         setLangSubmenuOpen(false);
-        void tauriBridge.showHudContextMenu(buildContextMenuLabels());
+        nativeMenuOpenRef.current = true;
+        void tauriBridge.showHudContextMenu(buildContextMenuLabels()).catch(() => {
+          // The menu could not even be queued; the menu-closed event will never arrive.
+          nativeMenuOpenRef.current = false;
+        });
         return;
       }
       setMenuAnchor({ x: Math.round(clientX), y: Math.round(clientY) });

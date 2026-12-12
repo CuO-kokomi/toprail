@@ -135,19 +135,26 @@ export default function App() {
   const isWindowsPlatform =
     typeof navigator !== 'undefined' &&
     /win/i.test(navigator.platform || navigator.userAgent);
+  // Only macOS composites a native behind-window material (`NSVisualEffectView`) that can be
+  // masked to the island's arbitrary CSS silhouette. Windows DWM draws its Acrylic/system backdrop
+  // outside the window region (fixed ~8px corner preference), so it cannot follow the 17/24px CSS
+  // radius; the HUD therefore renders the CSS glass tokens instead (same opaque fallback Linux uses).
   const usesNativeVibrancy =
     inTauri &&
     settings.glass_theme !== 'clear' &&
     (windowingCapability !== null
-      ? windowingCapability === 'mac_os_ns_panel' ||
-        windowingCapability === 'windows_win32_topmost'
-      : isMacPlatform || isWindowsPlatform);
+      ? windowingCapability === 'mac_os_ns_panel'
+      : isMacPlatform);
 
   // Reflect active glass theme & native behind-window vibrancy on document root for CSS tokens.
   useEffect(() => {
     document.documentElement.dataset.glassTheme = settings.glass_theme;
     document.documentElement.dataset.nativeVibrancy = usesNativeVibrancy ? 'true' : 'false';
-  }, [settings.glass_theme, usesNativeVibrancy]);
+    // With no native blur to hide desktop text, the Windows fallback needs a denser tint than the
+    // browser/Linux canvas (see index.css).
+    document.documentElement.dataset.platform =
+      inTauri && isWindowsPlatform ? 'windows' : 'other';
+  }, [inTauri, isWindowsPlatform, settings.glass_theme, usesNativeVibrancy]);
 
   const switchDemoShell = (shell: 'hud' | 'overlay', tab?: OverlayTab) => {
     if (tab) {
@@ -163,6 +170,7 @@ export default function App() {
     <div
       data-glass-theme={settings.glass_theme}
       data-native-vibrancy={usesNativeVibrancy ? 'true' : 'false'}
+      data-platform={inTauri && isWindowsPlatform ? 'windows' : 'other'}
       className={`w-full h-full ${inTauri ? 'bg-transparent' : 'toprail-demo-backdrop'}`}
     >
       {route.shell === 'overlay' ? (

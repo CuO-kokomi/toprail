@@ -34,6 +34,9 @@ pub const EVENT_OPEN_OVERLAY_TAB: &str = "toprail://open-overlay-tab";
 pub const EVENT_CLIPBOARD_UPDATED: &str = "toprail://clipboard-updated";
 pub const EVENT_SETTINGS_UPDATED: &str = "toprail://settings-updated";
 pub const EVENT_HUD_CONTEXT_ACTION: &str = "toprail://hud-context-action";
+/// Emitted after the native HUD context menu closes (popup_menu returns) so the island does not
+/// stay collapsed behind a stale menu-sized glass during the popup.
+pub const EVENT_HUD_MENU_CLOSED: &str = "toprail://hud-menu-closed";
 
 /// Cleanly tears down hover tracking, deletes `runtime.json`, shuts down the loopback server,
 /// and exits the Tauri application.

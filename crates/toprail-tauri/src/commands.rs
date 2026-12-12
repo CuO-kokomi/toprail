@@ -31,7 +31,7 @@ use crate::runtime::{
     emit_fleet_snapshot, open_or_toggle_overlay, open_or_toggle_overlay_with_payload,
     quit_app_cleanly, refresh_history_and_cost, snapshot_clipboard_once, sync_global_shortcuts,
     trigger_agy_cli_usage_if_needed, trigger_claude_cli_usage_if_needed, EVENT_CLIPBOARD_UPDATED,
-    EVENT_SETTINGS_UPDATED,
+    EVENT_HUD_MENU_CLOSED, EVENT_SETTINGS_UPDATED,
 };
 use crate::state::{
     resolve_hook_binary_path, save_quick_launch_to_disk, save_settings_to_disk, AppState,
@@ -243,6 +243,7 @@ pub fn show_hud_context_menu(
     let app_for_menu = app.clone();
     app.run_on_main_thread(move || {
         let Some(win) = app_for_menu.get_webview_window("hud") else {
+            let _ = app_for_menu.emit(EVENT_HUD_MENU_CLOSED, ());
             return;
         };
 
@@ -348,6 +349,9 @@ pub fn show_hud_context_menu(
                 tracing::warn!(error = %err, "failed to build native HUD context menu");
             }
         }
+        // popup_menu blocks until the menu is dismissed; tell the HUD so it can resume its
+        // hover/collapse logic with the correct pointer state.
+        let _ = app_for_menu.emit(EVENT_HUD_MENU_CLOSED, ());
     })
     .map_err(|e| e.to_string())
 }

@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use toprail_core::{ActiveRect, BuiltinAppRole, GlassTheme, PlacementMode, SpawnSpec};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, GlobalFree, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM, POINT, RECT,
+    CloseHandle, GlobalFree, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM, POINT, RECT,
 };
 use windows_sys::Win32::Graphics::Dwm::{
     DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW,
@@ -27,8 +27,8 @@ use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromPoint,
-    MonitorFromWindow, SetWindowRgn, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, RGN_OR,
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SetWindowRgn, HMONITOR, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
@@ -53,14 +53,13 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_C, VK_CONTROL, VK_LMENU, VK_MENU, VK_RMENU,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, GetCursorPos,
-    GetForegroundWindow, GetGUIThreadInfo, GetMenu, GetSystemMetrics, GetWindowLongPtrW,
-    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, RegisterClassExW,
-    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, GUITHREADINFO,
-    GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST,
-    SM_CMONITORS, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WNDCLASSEXW, WS_CAPTION, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WS_SYSMENU,
+    BringWindowToTop, EnumWindows, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetMenu,
+    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GWL_EXSTYLE, GWL_STYLE,
+    HWND_TOPMOST, SM_CMONITORS, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SW_RESTORE, SW_SHOW, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_SYSMENU,
 };
 
 use crate::clipboard_guard::ClipboardInspection;
@@ -82,9 +81,6 @@ const WCA_ACCENT_POLICY: u32 = 19;
 const ACCENT_DISABLED: u32 = 0;
 const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
 const ACCENT_FLAG_ENABLE_GRADIENT: u32 = 2;
-
-const GLASS_LAYER_CLASS: &str = "ToprailGlassLayer";
-const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
 
 #[repr(C)]
 struct AccentPolicy {
@@ -182,151 +178,6 @@ fn set_dwm_frame_extended(hwnd: HWND, extended: bool) {
     }
 }
 
-/// Shapes the separate Acrylic layer to the island's silhouette. DWM's own corner preference
-/// only rounds by a fixed ~8px and cannot follow the island's 17/24pt CSS radius, so the layer is
-/// clipped with a GDI region instead; it never clips the HUD's WebView2, so CSS corners and their
-/// spring animation stay pixel-identical to macOS. The region is in physical layer pixels and
-/// tracks every resize.
-fn apply_glass_window_region(hwnd: HWND, rect: &ActiveRect, w_px: i32, h_px: i32, scale: f64) {
-    if w_px < 2 || h_px < 2 {
-        return;
-    }
-    let radius_px = (rect.corner_radius.max(0.0) * scale.clamp(1.0, 4.0)).round() as i32;
-    let radius_px = radius_px.clamp(0, w_px.min(h_px) / 2);
-    if radius_px <= 0 {
-        unsafe {
-            let _ = SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
-        }
-        return;
-    }
-
-    unsafe {
-        let rgn = CreateRoundRectRgn(0, 0, w_px + 1, h_px + 1, radius_px * 2, radius_px * 2);
-        if rgn.is_null() {
-            return;
-        }
-        if rect.square_top_corners {
-            // Keep the flush-top edge squared: OR a full-width strip over the top rounding.
-            let top = CreateRectRgn(0, 0, w_px + 1, radius_px + 1);
-            if !top.is_null() {
-                let _ = CombineRgn(rgn, rgn, top, RGN_OR);
-                let _ = DeleteObject(top);
-            }
-        }
-        if SetWindowRgn(hwnd, rgn, 1) == 0 {
-            // Ownership only transfers to the window when SetWindowRgn succeeds.
-            let _ = DeleteObject(rgn);
-        }
-    }
-}
-
-/// Registers the brush-less window class used for the Acrylic layer. A plain `STATIC` control
-/// paints its white background as soon as the app's message loop dispatches `WM_PAINT`, which
-/// hides the accent-policy blur; this class has no background brush and defers to
-/// `DefWindowProcW`, leaving the Acrylic surface visible.
-fn register_glass_layer_class() -> bool {
-    static STATE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-    match STATE.load(Ordering::Acquire) {
-        1 => true,
-        2 => false,
-        _ => {
-            let class_name = wide_null(GLASS_LAYER_CLASS);
-            let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
-            let mut wc: WNDCLASSEXW = unsafe { std::mem::zeroed() };
-            wc.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
-            wc.lpfnWndProc = Some(DefWindowProcW);
-            wc.hInstance = instance;
-            wc.lpszClassName = class_name.as_ptr();
-            let atom = unsafe { RegisterClassExW(&wc) };
-            let ok = atom != 0 || unsafe { GetLastError() } == ERROR_CLASS_ALREADY_EXISTS;
-            STATE.store(if ok { 1 } else { 2 }, Ordering::Release);
-            ok
-        }
-    }
-}
-
-/// Creates the window-level Acrylic layer that sits directly behind the HUD, the Windows analogue
-/// of macOS's `NSVisualEffectView`. The HUD window itself stays unclipped and blur-free so the
-/// WebView2 renders the island's CSS silhouette (and its spring-animated radii) verbatim.
-fn create_glass_layer(
-    rect: &ActiveRect,
-    x_px: i32,
-    y_px: i32,
-    w_px: i32,
-    h_px: i32,
-    scale: f64,
-) -> HWND {
-    if !register_glass_layer_class() {
-        return std::ptr::null_mut();
-    }
-    let class = wide_null(GLASS_LAYER_CLASS);
-    let title = wide_null("");
-    // No WS_EX_LAYERED: the accent policy supplies the composition, and a plain click-through
-    // popup cannot intercept hover or clicks meant for the HUD above it.
-    let ex_style = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
-    unsafe {
-        let hwnd = CreateWindowExW(
-            ex_style,
-            class.as_ptr(),
-            title.as_ptr(),
-            WS_POPUP,
-            x_px,
-            y_px,
-            w_px,
-            h_px,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null(),
-        );
-        if hwnd.is_null() {
-            return hwnd;
-        }
-        apply_glass_window_region(hwnd, rect, w_px, h_px, scale);
-        hwnd
-    }
-}
-
-/// Mirrors the HUD's bounds onto the Acrylic layer and pins it directly below the HUD in the
-/// topmost band, so it is only ever visible through the HUD's transparent pixels.
-fn sync_glass_layer(
-    hud: HWND,
-    glass: HWND,
-    rect: &ActiveRect,
-    target: (i32, i32, i32, i32),
-    scale: f64,
-) {
-    let (x_px, y_px, w_px, h_px) = target;
-    unsafe {
-        SetWindowPos(glass, hud, x_px, y_px, w_px, h_px, SWP_NOACTIVATE);
-    }
-    apply_glass_window_region(glass, rect, w_px, h_px, scale);
-}
-
-/// Shows the Acrylic layer only while the frontend asks for native vibrancy (expanded, non-Clear
-/// theme), matching how macOS hides its `NSVisualEffectView` on collapse.
-fn set_glass_layer_visible(hud: HWND, glass: HWND, visible: bool, theme: GlassTheme) {
-    unsafe {
-        if visible {
-            set_window_composition_acrylic(glass, true, theme);
-            ShowWindow(glass, SW_SHOWNOACTIVATE);
-            // Showing can raise the window within the topmost band; re-pin it behind the HUD.
-            SetWindowPos(
-                glass,
-                hud,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
-        } else {
-            ShowWindow(glass, SW_HIDE);
-            set_window_composition_acrylic(glass, false, theme);
-        }
-    }
-}
-
 /// Removes `WS_CAPTION`/`WS_SYSMENU` from the frameless HUD. Without this, Windows 11 renders
 /// the standard non-client caption over the extended frame/backdrop — which is exactly the stray
 /// close `X` that appears at the island's top-right edge.
@@ -381,7 +232,6 @@ fn set_window_composition_acrylic(hwnd: HWND, enabled: bool, theme: GlassTheme) 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct HudVisualKey {
     expanded: bool,
-    vibrancy_active: bool,
     square_top_corners: bool,
     theme: GlassTheme,
 }
@@ -389,7 +239,6 @@ struct HudVisualKey {
 fn compute_hud_visual_key(rect: &ActiveRect, theme: GlassTheme) -> HudVisualKey {
     HudVisualKey {
         expanded: rect.expanded,
-        vibrancy_active: rect.expanded && rect.vibrancy_enabled && theme != GlassTheme::Clear,
         square_top_corners: rect.square_top_corners,
         theme,
     }
@@ -436,8 +285,6 @@ fn cursor_inside_window_rect(
 #[derive(Default)]
 struct WindowsWindowInner {
     hwnd: Option<isize>,
-    /// Separate Acrylic layer pinned directly behind the HUD (macOS `NSVisualEffectView` analogue).
-    glass_hwnd: Option<isize>,
     overlay_hwnd: Option<isize>,
     envelope: HudEnvelope,
     placement: PlacementMode,
@@ -551,7 +398,6 @@ impl WindowsWindowController {
 
     fn apply_tight_bounds_for_metrics(
         hwnd: HWND,
-        glass: Option<HWND>,
         rect: &ActiveRect,
         placement: PlacementMode,
         metrics: &MonitorMetrics,
@@ -574,9 +420,6 @@ impl WindowsWindowController {
                 SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
             );
         }
-        if let Some(glass) = glass {
-            sync_glass_layer(hwnd, glass, rect, target, metrics.scale_factor);
-        }
         *bounds_cache = Some(target);
     }
 
@@ -588,15 +431,7 @@ impl WindowsWindowController {
         force: bool,
     ) -> MonitorMetrics {
         let metrics = Self::active_monitor_metrics();
-        Self::apply_tight_bounds_for_metrics(
-            hwnd,
-            None,
-            rect,
-            placement,
-            &metrics,
-            bounds_cache,
-            force,
-        );
+        Self::apply_tight_bounds_for_metrics(hwnd, rect, placement, &metrics, bounds_cache, force);
         metrics
     }
 
@@ -743,9 +578,16 @@ impl WindowsWindowController {
         }
     }
 
+    /// Windows owns no native behind-window material: both the accent-policy Acrylic and the
+    /// DWM system backdrop are composited by DWM *outside* the window region, so they can only be
+    /// square or rounded at DWM's fixed ~8px corner preference. The island's silhouette (24px
+    /// expanded / 17-18px collapsed, with square flush-top corners) is therefore rendered entirely
+    /// by the WebView's CSS, exactly like macOS; the CSS glass tokens also switch to their opaque
+    /// fallback because there is no native blur to see through. Setting `DWMSBT_NONE` plus
+    /// `DWMWCP_DONOTROUND` keeps DWM from adding a border, backdrop or shadow to the transparent
+    /// HUD underlay.
     fn apply_hud_backdrop_and_corners(
         hwnd: HWND,
-        glass: Option<HWND>,
         rect: &ActiveRect,
         theme: GlassTheme,
         cache_slot: &mut Option<HudVisualKey>,
@@ -759,64 +601,30 @@ impl WindowsWindowController {
         strip_native_caption(hwnd);
         set_dwm_dark_mode(hwnd);
         set_dwm_border_none(hwnd);
-
-        if key.vibrancy_active {
-            // The frost lives on the separate glass HWND behind this one (the macOS
-            // `NSVisualEffectView` analogue). `DWMWA_SYSTEMBACKDROP_TYPE` reports success on the
-            // layered WebView2 HUD but never paints; the accent-policy Acrylic on the glass layer
-            // does composite, and keeping it off the HUD means CSS corners/spring radii are never
-            // clipped by a window region. DWM's own ~8px rounding is disabled too: the CSS
-            // silhouette is authoritative and its radius is smaller than 8px early in the spring.
-            set_dwm_frame_extended(hwnd, false);
-            let preference: i32 = DWMWCP_DONOTROUND;
-            let backdrop: i32 = DWMSBT_NONE;
-            unsafe {
-                let _ = DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-                    (&preference as *const i32).cast(),
-                    std::mem::size_of::<i32>() as u32,
-                );
-                let _ = DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_SYSTEMBACKDROP_TYPE as u32,
-                    (&backdrop as *const i32).cast(),
-                    std::mem::size_of::<i32>() as u32,
-                );
-            }
-            set_window_composition_acrylic(hwnd, false, theme);
-            if let Some(glass) = glass {
-                set_glass_layer_visible(hwnd, glass, true, theme);
-            }
-        } else {
-            set_dwm_frame_extended(hwnd, false);
-            let backdrop: i32 = DWMSBT_NONE;
-            let preference: i32 = DWMWCP_DONOTROUND;
-            unsafe {
-                let _ = DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_SYSTEMBACKDROP_TYPE as u32,
-                    (&backdrop as *const i32).cast(),
-                    std::mem::size_of::<i32>() as u32,
-                );
-                set_window_composition_acrylic(hwnd, false, theme);
-                let _ = DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-                    (&preference as *const i32).cast(),
-                    std::mem::size_of::<i32>() as u32,
-                );
-            }
-            if let Some(glass) = glass {
-                set_glass_layer_visible(hwnd, glass, false, theme);
-            }
+        set_dwm_frame_extended(hwnd, false);
+        set_window_composition_acrylic(hwnd, false, theme);
+        let backdrop: i32 = DWMSBT_NONE;
+        let preference: i32 = DWMWCP_DONOTROUND;
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE as u32,
+                (&backdrop as *const i32).cast(),
+                std::mem::size_of::<i32>() as u32,
+            );
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                (&preference as *const i32).cast(),
+                std::mem::size_of::<i32>() as u32,
+            );
         }
 
         *cache_slot = Some(key);
     }
 
     fn check_monitor_changes(inner_arc: &Arc<Mutex<WindowsWindowInner>>) {
-        let (hwnd_raw, glass_hwnd, placement, rect, glass_theme, prev_monitor, prev_count, cb) = {
+        let (hwnd_raw, placement, rect, glass_theme, prev_monitor, prev_count, cb) = {
             let Ok(guard) = inner_arc.lock() else {
                 return;
             };
@@ -825,7 +633,6 @@ impl WindowsWindowController {
             };
             (
                 hwnd,
-                guard.glass_hwnd,
                 guard.placement,
                 guard.region.rect,
                 guard.glass_theme,
@@ -836,7 +643,6 @@ impl WindowsWindowController {
         };
 
         let hwnd = hwnd_raw as HWND;
-        let glass = glass_hwnd.map(|g| g as HWND);
         if Self::is_menu_active(hwnd) {
             return;
         }
@@ -861,7 +667,6 @@ impl WindowsWindowController {
             let mut bounds_cache = None;
             Self::apply_tight_bounds_for_metrics(
                 hwnd,
-                glass,
                 &rect,
                 placement,
                 &current_metrics,
@@ -869,14 +674,7 @@ impl WindowsWindowController {
                 true,
             );
             let mut visual_cache = None;
-            Self::apply_hud_backdrop_and_corners(
-                hwnd,
-                glass,
-                &rect,
-                glass_theme,
-                &mut visual_cache,
-                true,
-            );
+            Self::apply_hud_backdrop_and_corners(hwnd, &rect, glass_theme, &mut visual_cache, true);
             if let Ok(mut guard) = inner_arc.lock() {
                 guard.last_monitor = Some(current_metrics.clone());
                 guard.last_monitor_count = current_count;
@@ -893,14 +691,6 @@ impl WindowsWindowController {
 impl Drop for WindowsWindowController {
     fn drop(&mut self) {
         self.stop_hover_tracking();
-        if let Ok(guard) = self.inner.lock() {
-            if let Some(glass) = guard.glass_hwnd {
-                unsafe {
-                    // Only succeeds on the owning thread; process exit reclaims it otherwise.
-                    let _ = DestroyWindow(glass as HWND);
-                }
-            }
-        }
     }
 }
 
@@ -957,28 +747,9 @@ impl PlatformWindowOps for WindowsWindowController {
             Self::apply_tight_bounds(hwnd, &initial_rect, placement, &mut bounds_cache, true);
         let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
 
-        if let Ok(guard) = self.inner.lock() {
-            if let Some(prev) = guard.glass_hwnd {
-                // A previous configure pass may have created one already (e.g. dev reload).
-                unsafe {
-                    let _ = DestroyWindow(prev as HWND);
-                }
-            }
-        }
-        let glass = bounds_cache.and_then(|(x, y, w, h)| {
-            let layer = create_glass_layer(&initial_rect, x, y, w, h, metrics.scale_factor);
-            if layer.is_null() {
-                tracing::warn!("failed to create the Windows Acrylic glass layer; HUD stays clear");
-                None
-            } else {
-                Some(layer)
-            }
-        });
-
         let mut visual_cache = None;
         Self::apply_hud_backdrop_and_corners(
             hwnd,
-            glass,
             &initial_rect,
             glass_theme,
             &mut visual_cache,
@@ -987,7 +758,6 @@ impl PlatformWindowOps for WindowsWindowController {
 
         if let Ok(mut guard) = self.inner.lock() {
             guard.hwnd = Some(hwnd_raw);
-            guard.glass_hwnd = glass.map(|g| g as isize);
             guard.envelope = envelope;
             guard.placement = placement;
             guard.region.rect = initial_rect;
@@ -1000,31 +770,19 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn set_glass_theme(&self, theme: GlassTheme) -> Result<(), PlatformError> {
-        let (hud_hwnd_raw, glass_hwnd_raw, overlay_hwnd_raw, rect) = {
+        let (hud_hwnd_raw, overlay_hwnd_raw, rect) = {
             let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
             guard.glass_theme = theme;
             guard.last_hud_visual_key = None;
-            (
-                guard.hwnd,
-                guard.glass_hwnd,
-                guard.overlay_hwnd,
-                guard.region.rect,
-            )
+            (guard.hwnd, guard.overlay_hwnd, guard.region.rect)
         };
 
         if let Some(h) = hud_hwnd_raw {
             let hwnd = h as HWND;
             let mut visual_cache = None;
-            Self::apply_hud_backdrop_and_corners(
-                hwnd,
-                glass_hwnd_raw.map(|g| g as HWND),
-                &rect,
-                theme,
-                &mut visual_cache,
-                true,
-            );
+            Self::apply_hud_backdrop_and_corners(hwnd, &rect, theme, &mut visual_cache, true);
             if let Ok(mut guard) = self.inner.lock() {
                 guard.last_hud_visual_key = visual_cache;
             }
@@ -1107,20 +865,11 @@ impl PlatformWindowOps for WindowsWindowController {
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
         let wants_keyboard = rect.wants_keyboard;
-        let (
-            hwnd_raw,
-            glass_hwnd,
-            placement,
-            glass_theme,
-            cached_monitor,
-            mut bounds_cache,
-            mut visual_cache,
-        ) = {
+        let (hwnd_raw, placement, glass_theme, cached_monitor, mut bounds_cache, mut visual_cache) = {
             if let Ok(mut guard) = self.inner.lock() {
                 guard.region.rect = rect;
                 (
                     guard.hwnd,
-                    guard.glass_hwnd,
                     guard.placement,
                     guard.glass_theme,
                     guard.last_monitor.clone(),
@@ -1129,7 +878,6 @@ impl PlatformWindowOps for WindowsWindowController {
                 )
             } else {
                 (
-                    None,
                     None,
                     PlacementMode::FlushTop,
                     GlassTheme::Obsidian,
@@ -1141,11 +889,9 @@ impl PlatformWindowOps for WindowsWindowController {
         };
         if let Some(h) = hwnd_raw {
             let hwnd = h as HWND;
-            let glass = glass_hwnd.map(|g| g as HWND);
             let metrics = cached_monitor.unwrap_or_else(|| Self::window_monitor_metrics(hwnd));
             Self::apply_tight_bounds_for_metrics(
                 hwnd,
-                glass,
                 &rect,
                 placement,
                 &metrics,
@@ -1154,7 +900,6 @@ impl PlatformWindowOps for WindowsWindowController {
             );
             Self::apply_hud_backdrop_and_corners(
                 hwnd,
-                glass,
                 &rect,
                 glass_theme,
                 &mut visual_cache,
@@ -1184,29 +929,22 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError> {
-        let (hwnd_raw, glass_hwnd, rect, glass_theme) = {
+        let (hwnd_raw, rect, glass_theme) = {
             let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
             guard.placement = placement;
             guard.last_hud_bounds = None;
-            (
-                guard.hwnd,
-                guard.glass_hwnd,
-                guard.region.rect,
-                guard.glass_theme,
-            )
+            (guard.hwnd, guard.region.rect, guard.glass_theme)
         };
         if let Some(h) = hwnd_raw {
             let hwnd = h as HWND;
-            let glass = glass_hwnd.map(|g| g as HWND);
             let mut bounds_cache = None;
             // Keep the HUD anchored to the monitor it already occupies: the cursor may be on a
             // different screen (mixed-DPI), and placement/theme changes must not teleport it.
             let metrics = Self::window_monitor_metrics(hwnd);
             Self::apply_tight_bounds_for_metrics(
                 hwnd,
-                glass,
                 &rect,
                 placement,
                 &metrics,
@@ -1214,14 +952,7 @@ impl PlatformWindowOps for WindowsWindowController {
                 true,
             );
             let mut visual_cache = None;
-            Self::apply_hud_backdrop_and_corners(
-                hwnd,
-                glass,
-                &rect,
-                glass_theme,
-                &mut visual_cache,
-                true,
-            );
+            Self::apply_hud_backdrop_and_corners(hwnd, &rect, glass_theme, &mut visual_cache, true);
             let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
             if let Ok(mut guard) = self.inner.lock() {
                 guard.last_monitor = Some(metrics);
@@ -1282,13 +1013,12 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn reposition_hud_window(&self) -> Result<Option<MonitorMetrics>, PlatformError> {
-        let (hwnd_raw, glass_hwnd, placement, rect, glass_theme, cb) = {
+        let (hwnd_raw, placement, rect, glass_theme, cb) = {
             let guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
             (
                 guard.hwnd,
-                guard.glass_hwnd,
                 guard.placement,
                 guard.region.rect,
                 guard.glass_theme,
@@ -1299,14 +1029,12 @@ impl PlatformWindowOps for WindowsWindowController {
             return Ok(self.current_monitor_metrics());
         };
         let hwnd = h as HWND;
-        let glass = glass_hwnd.map(|g| g as HWND);
         let mut bounds_cache = None;
         // Reposition relative to the monitor the HUD is already on, not wherever the pointer
         // happens to be (the pointer may sit on a mixed-DPI second monitor).
         let metrics = Self::window_monitor_metrics(hwnd);
         Self::apply_tight_bounds_for_metrics(
             hwnd,
-            glass,
             &rect,
             placement,
             &metrics,
@@ -1315,14 +1043,7 @@ impl PlatformWindowOps for WindowsWindowController {
         );
         let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
         let mut visual_cache = None;
-        Self::apply_hud_backdrop_and_corners(
-            hwnd,
-            glass,
-            &rect,
-            glass_theme,
-            &mut visual_cache,
-            true,
-        );
+        Self::apply_hud_backdrop_and_corners(hwnd, &rect, glass_theme, &mut visual_cache, true);
         if let Ok(mut guard) = self.inner.lock() {
             guard.last_monitor = Some(metrics.clone());
             guard.last_monitor_count = mon_count;
@@ -2065,11 +1786,11 @@ mod tests {
         );
 
         let visual_expanded = compute_hud_visual_key(&expanded, GlassTheme::Obsidian);
-        assert!(visual_expanded.vibrancy_active);
+        assert!(visual_expanded.expanded);
         assert!(!visual_expanded.square_top_corners);
 
         let visual_collapsed = compute_hud_visual_key(&collapsed, GlassTheme::Obsidian);
-        assert!(!visual_collapsed.vibrancy_active);
+        assert!(!visual_collapsed.expanded);
         assert!(visual_collapsed.square_top_corners);
 
         let win_rect = RECT {

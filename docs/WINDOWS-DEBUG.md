@@ -62,33 +62,33 @@ cd apps\desktop; npm run typecheck; npm run build
 ## 已经做过的关键修复（不要回退）
 1. **HUD 窗口必须紧贴岛体**：`compute_tight_hud_bounds` 按 `ActiveRect` 顶部居中、DPI 缩放。
    未改回 1720×396 的大透明窗口：紧贴几何仍是 hit-test、DPI 与窗口跟随动画的基础。
-   补充（2026-12 实测）：`SetWindowCompositionAttribute` 的 accent Acrylic 会被
-   `SetWindowRgn` 裁切（圆角/顶部方角都有效），但 DWM system backdrop 对透明 WebView2
-   根本不落笔（见第 3 条），所以别把「大窗口 + region」当成 backdrop 的替代方案。
 2. **前端每帧上报实际 `getBoundingClientRect()`**：窗口跟随 spring 动画；岛体必须有 `shrink-0`
    （flex 子项会被压回容器高度，导致窗口永远长不高、展开被裁）。
-3. **HUD 的毛玻璃走 composition-attribute Acrylic，且必须放在独立的玻璃层上**
-   （Win11 build 26300 / 125% 实测）：HUD 是 `WS_EX_LAYERED` 透明 WebView2 窗口，
-   `DWMWA_SYSTEMBACKDROP_TYPE=TRANSIENTWINDOW` 返回成功但完全不绘制；为它开启的
-   `DwmExtendFrameIntoClientArea(-1)` 会在贴顶边留下 6–7px 的浅色 caption 带。
-   `SetWindowCompositionAttribute`（`ACCENT_ENABLE_ACRYLICBLURBEHIND`）能真正合成，
-   但**不能直接挂在 HUD 窗口上再配合 `SetWindowRgn` 裁切**：窗口 region 会把 WebView2
-   的内容一起裁掉，而前端的圆角（0/17/24px）和 spring 动画是逐帧插值的，原生 region 只会
-   跳到目标半径，展开/收起时圆角会突跳、内容被咬掉一块，观感与 macOS 完全不同。
-   现在的做法与 macOS 的 `NSVisualEffectView` 对齐：另建一个 click-through 的 `STATIC`
-   顶层窗口作为「玻璃层」，钉在 HUD 正下方（同一 topmost 带、按 HUD 的 rect 每帧同步），
-   Acrylic 与 `SetWindowRgn`（圆角 + 收缩贴顶方角）都只作用于玻璃层；HUD 本身保持无
-   region、无 Acrylic，只渲染 CSS，因此圆角尺寸与动画天然与 macOS 一致。
-   `set_dwm_frame_extended` 不再需要 `SWP_FRAMECHANGED`（HUD 从不开扩展 frame）。
-4. **去掉系统关闭 X / 白边**：`strip_native_caption` 移除 `WS_CAPTION|WS_SYSMENU` 并 `SWP_FRAMECHANGED`；
+3. **Windows 上岛体轮廓完全由 CSS 决定，后台不加任何原生材质**（Win11 build 26300 / 125% 实测）。
+   DWM 的 accent Acrylic（`SetWindowCompositionAttribute`）和 system backdrop
+   （`DWMWA_SYSTEMBACKDROP_TYPE`）都在 **window region 之外**合成：`SetWindowRgn` 只裁 app 自己
+   画的像素。实测普通窗口、`WS_EX_LAYERED` 窗口、colorkey 分层窗口、以及带
+   `DWM_BB_BLURREGION` 的窗口，0.72-alpha 的 Acrylic 四角全都保持方形；DWM 自己的
+   `DWMWA_WINDOW_CORNER_PREFERENCE` 只有固定 ~8px 或方角。也就是说原生毛玻璃要么方角、要么 8px，
+   **无法跟随岛体的 17/24px CSS 圆角**（之前方形磨砂角 + 1px 边缘线就是这么来的）。
+   因此 Windows HUD 不再挂任何原生玻璃层/accents：玻璃观感由 CSS token 提供
+   （`App.tsx` 只对 macOS 打开 `usesNativeVibrancy`，Windows 走和 Linux 相同的
+   `[data-native-vibrancy="false"]` 不透明兜底），HUD 保持透明、无 region、无 blur。
+   Windows 侧固定 `DWMSBT_NONE`、`DWMWCP_DONOTROUND`、`DWMWA_BORDER_COLOR=NONE`，
+   并移除 `WS_CAPTION|WS_SYSMENU`。
+4. **原生右键菜单不能触发收起**：菜单盖住光标会让 WebView 收到 mouseleave，而主线程阻塞在
+   `popup_menu` 里无法同步窗口/玻璃几何，收缩后的岛体会把旧尺寸的毛玻璃留在屏幕上。
+   HUD 在 `nativeMenuOpenRef` 为真时忽略 hover 退出，后端在 `popup_menu` 返回后 emit
+   `toprail://hud-menu-closed`，前端再按真实光标位置恢复 hover/收起。
+5. **去掉系统关闭 X / 白边**：`strip_native_caption` 移除 `WS_CAPTION|WS_SYSMENU` 并 `SWP_FRAMECHANGED`；
    `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE`。
-5. **macOS 贴顶缝**：NSVisualEffectView 不得内缩 0.5pt。
-6. 新增 `GlassTheme::Clear`（透明、无原生模糊）与 `flush_collapsed_top_rounded`（收缩态顶部圆角）。
-7. **内容切换必须跟 `expanded` 同步**：不要把展开/收起内容放在带 exit 延迟的 `AnimatePresence` 里，
+6. **macOS 贴顶缝**：NSVisualEffectView 不得内缩 0.5pt。
+7. 新增 `GlassTheme::Clear`（透明、无原生模糊）与 `flush_collapsed_top_rounded`（收缩态顶部圆角）。
+8. **内容切换必须跟 `expanded` 同步**：不要把展开/收起内容放在带 exit 延迟的 `AnimatePresence` 里，
    否则收缩时展开态内容会被挤在窄岛体里（macOS 上已复现并修复，commit `d773316`）。
-8. **悬停不能抢键盘焦点**：`wantsKeyboard` 只包含真正需要输入的界面（输入框、内联模式），
+9. **悬停不能抢键盘焦点**：`wantsKeyboard` 只包含真正需要输入的界面（输入框、内联模式），
    `clipboard_opt_in` 只是后台监听开关，不能让它把普通悬停展开变成 `SetForegroundWindow`。
-9. **隐藏窗口不能抢前台**：`overlay` 与 `hud` 一样需要 `"focus": false`，否则启动时
+10. **隐藏窗口不能抢前台**：`overlay` 与 `hud` 一样需要 `"focus": false`，否则启动时
    `center + alwaysOnTop` 的隐藏 overlay 会把前台从用户当前应用抢走。
 
 ## 本机复现环境（2026-12，Windows 原生）
@@ -99,13 +99,14 @@ cd apps\desktop; npm run typecheck; npm run build
 ### 复现/验证记录
 | 现象 | 结论 |
 | --- | --- |
-| 展开态毛玻璃覆盖不全 / 位置错 | 原生 DWM backdrop 在透明 WebView2 上不绘制；改用 accent Acrylic 后覆盖完整 |
-| 岛体四角外溢磨砂（CSS 24px vs DWM ~8px） | `SetWindowRgn` 只裁切独立玻璃层；HUD 内容不裁，收缩贴顶态方角正确 |
+| 展开态毛玻璃覆盖不全 / 位置错 | 原生 DWM backdrop 在透明 WebView2 上不绘制；accent Acrylic 能合成，但无法跟随岛体圆角（见下一行），最终由 CSS 兜底 token 覆盖整个岛体 |
+| 岛体四角外溢磨砂 / 展开态没有圆角、有 1px 边框线 | 原生 Acrylic 在 region 外合成（普通/分层/colorkey/BlurRegion 窗口实测均方角），DWM corner preference 只有 ~8px；Windows 不再使用任何原生材质，圆角完全由 CSS 决定 |
+| 右键菜单打开时岛体塌陷、留下大方块毛玻璃 | 菜单夺走指针触发 mouseleave，主线程又阻塞在 `popup_menu`；现在菜单打开期间忽略 hover 退出，菜单关闭后按真实光标位置恢复 |
 | 贴顶约 6–7px 浅色条带 | `DwmExtendFrameIntoClientArea(-1)` 的 caption 带；HUD 不再开启扩展 frame |
 | 右上角 X / 1px 白边 | `strip_native_caption` + `DWMWA_BORDER_COLOR=NONE` 已覆盖，未见回归 |
 | 悬停展开抢走前台键盘焦点 | `clipboard_opt_in` 被算进 `wantsKeyboard`；移除后悬停不再改变前台，点击输入框仍能正常聚焦 |
 | 启动时前台被抢 | 隐藏 overlay 缺 `focus:false`；修复后启动前台保持不变 |
-| 展开动画是否卡顿 | 逐帧采样 26 帧（~60ms/帧）：窗口跟随 spring 从 325×73 → 1603×228，约 440ms 到位，轻微 overshoot 后稳定，无卡帧；圆角随 CSS spring 插值，与 macOS 同源 |
+| 展开动画是否卡顿 | 逐帧采样 26 帧（~60ms/帧）：窗口跟随 spring 从 325×73 → 1603×228，约 440ms 到位，轻微 overshoot 后稳定，无卡帧；圆角由 CSS 插值，与 macOS 同源 |
 | Clear 主题 | 原生右键菜单切换验证：透明、无模糊，符合预期 |
 | 多显示器 / 混合 DPI | 本机单屏无法实测；代码改为按 HWND 所在显示器取 metrics（见下） |
 

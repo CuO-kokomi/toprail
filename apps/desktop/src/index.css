@@ -67,7 +67,7 @@
   --toprail-card-rim-bottom: rgba(255, 255, 255, 0.01);
 }
 
-/* Native macOS NSVisualEffectView & Windows Acrylic behind-window vibrancy:
+/* Native macOS NSVisualEffectView vibrancy:
  * Keep WebView tint ultra-sheer so the real desktop wallpaper & apps blur cleanly through. */
 [data-native-vibrancy="true"] {
   --toprail-glass-bg: rgba(0, 0, 0, 0.2);
@@ -93,6 +93,18 @@
   --toprail-rim-bottom: rgba(255, 255, 255, 0.01);
   --toprail-card-rim-top: rgba(255, 255, 255, 0.1);
   --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
+}
+
+/* Windows has no native behind-window blur that can follow the island's CSS radius (DWM materials
+ * ignore the window region), so the desktop stays sharp behind the WebView. Carry the glass with a
+ * denser tint than the browser/Linux canvas so desktop text does not read through the island; the
+ * collapsed pill already uses 0.96. Clear keeps its fully transparent token. */
+[data-platform="windows"][data-native-vibrancy="false"]:not([data-glass-theme="clear"]) {
+  --toprail-glass-bg: rgba(14, 16, 22, 0.95);
+}
+
+[data-platform="windows"][data-native-vibrancy="false"][data-glass-theme="frosted"] {
+  --toprail-glass-bg: rgba(24, 28, 40, 0.92);
 }
 
 html,
