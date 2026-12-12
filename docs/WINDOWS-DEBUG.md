@@ -67,14 +67,19 @@ cd apps\desktop; npm run typecheck; npm run build
    根本不落笔（见第 3 条），所以别把「大窗口 + region」当成 backdrop 的替代方案。
 2. **前端每帧上报实际 `getBoundingClientRect()`**：窗口跟随 spring 动画；岛体必须有 `shrink-0`
    （flex 子项会被压回容器高度，导致窗口永远长不高、展开被裁）。
-3. **HUD 的毛玻璃走 composition-attribute Acrylic，不走 DWM backdrop**
+3. **HUD 的毛玻璃走 composition-attribute Acrylic，且必须放在独立的玻璃层上**
    （Win11 build 26300 / 125% 实测）：HUD 是 `WS_EX_LAYERED` 透明 WebView2 窗口，
    `DWMWA_SYSTEMBACKDROP_TYPE=TRANSIENTWINDOW` 返回成功但完全不绘制；为它开启的
    `DwmExtendFrameIntoClientArea(-1)` 会在贴顶边留下 6–7px 的浅色 caption 带。
-   `SetWindowCompositionAttribute`（`ACCENT_ENABLE_ACRYLICBLURBEHIND`）能真正合成到
-   WebView2 后面，因此所有 Windows 版本都用它，并把 frame margins 清零、
-   `SWP_FRAMECHANGED` 让 caption 带立即消失。随后 `SetWindowRgn` 把窗口级磨砂裁成
-   岛体轮廓（圆角 17/24pt，收缩贴顶态用矩形 OR 出方角）。
+   `SetWindowCompositionAttribute`（`ACCENT_ENABLE_ACRYLICBLURBEHIND`）能真正合成，
+   但**不能直接挂在 HUD 窗口上再配合 `SetWindowRgn` 裁切**：窗口 region 会把 WebView2
+   的内容一起裁掉，而前端的圆角（0/17/24px）和 spring 动画是逐帧插值的，原生 region 只会
+   跳到目标半径，展开/收起时圆角会突跳、内容被咬掉一块，观感与 macOS 完全不同。
+   现在的做法与 macOS 的 `NSVisualEffectView` 对齐：另建一个 click-through 的 `STATIC`
+   顶层窗口作为「玻璃层」，钉在 HUD 正下方（同一 topmost 带、按 HUD 的 rect 每帧同步），
+   Acrylic 与 `SetWindowRgn`（圆角 + 收缩贴顶方角）都只作用于玻璃层；HUD 本身保持无
+   region、无 Acrylic，只渲染 CSS，因此圆角尺寸与动画天然与 macOS 一致。
+   `set_dwm_frame_extended` 不再需要 `SWP_FRAMECHANGED`（HUD 从不开扩展 frame）。
 4. **去掉系统关闭 X / 白边**：`strip_native_caption` 移除 `WS_CAPTION|WS_SYSMENU` 并 `SWP_FRAMECHANGED`；
    `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE`。
 5. **macOS 贴顶缝**：NSVisualEffectView 不得内缩 0.5pt。
@@ -95,12 +100,12 @@ cd apps\desktop; npm run typecheck; npm run build
 | 现象 | 结论 |
 | --- | --- |
 | 展开态毛玻璃覆盖不全 / 位置错 | 原生 DWM backdrop 在透明 WebView2 上不绘制；改用 accent Acrylic 后覆盖完整 |
-| 岛体四角外溢磨砂（CSS 24px vs DWM ~8px） | `SetWindowRgn` 按 `corner_radius` 裁切后四角干净；收缩贴顶态保持方角 |
-| 贴顶约 6–7px 浅色条带 | `DwmExtendFrameIntoClientArea(-1)` 的 caption 带；清零 margins + `SWP_FRAMECHANGED` 后消失 |
+| 岛体四角外溢磨砂（CSS 24px vs DWM ~8px） | `SetWindowRgn` 只裁切独立玻璃层；HUD 内容不裁，收缩贴顶态方角正确 |
+| 贴顶约 6–7px 浅色条带 | `DwmExtendFrameIntoClientArea(-1)` 的 caption 带；HUD 不再开启扩展 frame |
 | 右上角 X / 1px 白边 | `strip_native_caption` + `DWMWA_BORDER_COLOR=NONE` 已覆盖，未见回归 |
 | 悬停展开抢走前台键盘焦点 | `clipboard_opt_in` 被算进 `wantsKeyboard`；移除后悬停不再改变前台，点击输入框仍能正常聚焦 |
 | 启动时前台被抢 | 隐藏 overlay 缺 `focus:false`；修复后启动前台保持不变 |
-| 展开动画是否卡顿 | 逐帧采样 26 帧（~60ms/帧）：窗口跟随 spring 从 325×73 → 1603×228，约 440ms 到位，轻微 overshoot 后稳定，无卡帧；展开时 widget 条按岛体宽度居中裁切属设计行为 |
+| 展开动画是否卡顿 | 逐帧采样 26 帧（~60ms/帧）：窗口跟随 spring 从 325×73 → 1603×228，约 440ms 到位，轻微 overshoot 后稳定，无卡帧；圆角随 CSS spring 插值，与 macOS 同源 |
 | Clear 主题 | 原生右键菜单切换验证：透明、无模糊，符合预期 |
 | 多显示器 / 混合 DPI | 本机单屏无法实测；代码改为按 HWND 所在显示器取 metrics（见下） |
 
