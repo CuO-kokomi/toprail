@@ -22,6 +22,10 @@ node scripts/check-i18n.ts --require-all
 Windows release bundle (native Windows): `npm --prefix apps/desktop run tauri -- build --bundles nsis`
 (CI also builds msi; require a Windows host).
 
+## Windows-native debugging
+See `docs/WINDOWS-DEBUG.md` for environment setup, the current Windows TODO list, and the
+Win32/DWM debugging playbook. Keep this file in sync when platform invariants change.
+
 ## Architecture map
 - `crates/toprail-platform/src/windows.rs` — Win32 HUD window (tight bounds, DWM Acrylic, hover, clipboard, OCR).
 - `crates/toprail-platform/src/macos.rs` — NSPanel, vibrancy mask, coordinate conversion.
