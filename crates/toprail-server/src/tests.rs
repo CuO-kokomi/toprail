@@ -50,10 +50,19 @@ async fn send_raw_http(
         match stream.read(&mut chunk).await {
             Ok(0) => break,
             Ok(n) => raw.extend_from_slice(&chunk[..n]),
-            Err(err) if err.kind() == std::io::ErrorKind::ConnectionReset && !raw.is_empty() => {
+            // Windows reports an early server close as WSAECONNABORTED
+            // (`ConnectionAborted`) rather than `ConnectionReset`; both are a clean EOF once
+            // the response bytes have arrived.
+            Err(err)
+                if !raw.is_empty()
+                    && matches!(
+                        err.kind(),
+                        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
+                    ) =>
+            {
                 break;
             }
-            Err(err) => panic!("read response: {err:?}"),
+            Err(err) => panic!("read response to {method} {path}: {err:?}"),
         }
     }
 
@@ -272,7 +281,12 @@ async fn rejects_401_auth_403_origin_403_invalid_host_and_413_oversized_body() {
     }
 
     // 7. Body exceeding 512 KiB -> 413 Payload Too Large
-    let huge = vec![b'a'; 512 * 1024 + 64];
+    //
+    // The cap is enforced from `Content-Length` before the body is read, so only the declared
+    // length is sent. Writing the real payload races the server's early close: Windows aborts
+    // a connection closed with unread bytes in its receive queue, which can discard the 413
+    // response before the client reads it (Linux happens to deliver it first).
+    let oversized_len = (512 * 1024 + 64).to_string();
     let resp = send_raw_http(
         handle.addr,
         "POST",
@@ -281,8 +295,9 @@ async fn rejects_401_auth_403_origin_403_invalid_host_and_413_oversized_body() {
             ("Host", &host),
             ("Authorization", &bearer),
             ("Content-Type", "application/json"),
+            ("Content-Length", &oversized_len),
         ],
-        Some(&huge),
+        None,
     )
     .await;
     assert_eq!(resp.status, 413);
