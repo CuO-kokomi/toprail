@@ -286,6 +286,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     [fleet.sessions],
   );
 
+  // Only interactive text surfaces need OS keyboard focus. Clipboard-history opt-in is a
+  // background watcher and must never turn a plain hover-expand into a focus grab.
   const wantsKeyboard =
     expanded &&
     (hudInputFocused ||
@@ -294,8 +296,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       inlineMode === 'settings' ||
       inlineMode === 'question' ||
       inlineMode === 'doctor' ||
-      inlineMode === 'cost' ||
-      settings.clipboard_opt_in);
+      inlineMode === 'cost');
 
   // Release inline keyboard focus cleanly when the island collapses or another OS app takes focus.
   useEffect(() => {
