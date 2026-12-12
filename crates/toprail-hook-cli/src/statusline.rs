@@ -194,8 +194,12 @@ fn pipe_to_original_command<W: Write>(
         {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            // `args(["/C", cmd])` would backslash-escape the command's own quotes, and
+            // `cmd.exe` does not treat `\` as an escape character: `-File "C:\path with space"`
+            // would arrive as literal quote characters. `raw_arg` appends the command line
+            // untouched, exactly as a user typing `cmd /C <cmd>` would.
             let mut c = Command::new("cmd");
-            c.args(["/C", cmd]).creation_flags(CREATE_NO_WINDOW);
+            c.arg("/C").raw_arg(cmd).creation_flags(CREATE_NO_WINDOW);
             c
         }
         #[cfg(not(windows))]

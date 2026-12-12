@@ -380,10 +380,36 @@ fn statusline_forwards_to_server_caches_locally_and_passes_through_byte_for_byte
     let original_stdin =
         b"{\"model\":\"claude-sonnet-4-6\",\"cost\":{\"total_cost_usd\":0.42},\"label\":\"\xe2\x9c\xa8 intact\"}\n";
 
+    // Windows line-oriented tools (`findstr`, `sort`, `more`) either normalize line endings or
+    // treat LF-only input as no lines at all, so a byte-for-byte passthrough needs a raw stream
+    // copy. PowerShell's console streams preserve the exact bytes. The helper lives outside
+    // `tmp`: a path containing both "toprail" and "statusline" would match the recursion guard
+    // that protects the real statusline wrapper from calling itself.
     #[cfg(not(windows))]
     let passthrough_cmd = "cat".to_string();
     #[cfg(windows)]
-    let passthrough_cmd = "findstr \"^.*$\"".to_string();
+    let passthrough_script = {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let script = std::env::temp_dir().join(format!(
+            "win-passthrough-{}-{nanos}.ps1",
+            std::process::id()
+        ));
+        fs::write(
+            &script,
+            "$i=[Console]::OpenStandardInput();$o=[Console]::OpenStandardOutput();\
+             $b=New-Object byte[] 4096;while(($n=$i.Read($b,0,4096)) -gt 0){$o.Write($b,0,$n)}",
+        )
+        .expect("write passthrough script");
+        script
+    };
+    #[cfg(windows)]
+    let passthrough_cmd = format!(
+        "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{}\"",
+        passthrough_script.display()
+    );
 
     let opts = StatuslineOptions {
         agent: "claude-code".to_string(),
@@ -424,6 +450,8 @@ fn statusline_forwards_to_server_caches_locally_and_passes_through_byte_for_byte
     assert_eq!(code_offline, 0);
     assert_eq!(out_offline.as_slice(), original_stdin.as_slice());
 
+    #[cfg(windows)]
+    let _ = fs::remove_file(&passthrough_script);
     let _ = fs::remove_dir_all(&tmp);
 }
 
