@@ -181,6 +181,22 @@ body,
   box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.52);
 }
 
+/* The Windows HUD window is exactly the island's ActiveRect, so an outer box-shadow cannot paint
+ * past it: it fills the transparent rounded-corner cutouts and then stops on the window's square
+ * corner, reading as a hard wedge/line at the island's corners (Windows draws no native panel
+ * shadow to replace it). Keep the inset rim and drop every outer shadow. */
+[data-platform="windows"] .toprail-glass {
+  box-shadow: none;
+}
+
+[data-platform="windows"] .toprail-pill-glass {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+[data-platform="windows"] .toprail-pill-glass[data-flush-top="true"] {
+  box-shadow: none;
+}
+
 .toprail-popover-glass {
   background: rgba(14, 17, 24, 0.94);
   backdrop-filter: blur(24px) saturate(160%);

@@ -55,6 +55,10 @@ Win32/DWM debugging playbook. Keep this file in sync when platform invariants ch
    `[data-native-vibrancy="false"]` (the same opaque fallback Linux uses), `App.tsx` reserves
    `usesNativeVibrancy` for macOS, and the Windows controller keeps the HUD transparent, unclipped
    and blur-free (`DWMSBT_NONE`, `DWMWCP_DONOTROUND`, `DWMWA_BORDER_COLOR = NONE`, no caption).
+   Because the window is exactly the island rect, an outer CSS `box-shadow` can only paint inside
+   the transparent corner cutouts and then stops on the window's square corner — a hard wedge/line
+   at all four corners — so `index.css` drops outer shadows on `[data-platform="windows"]` and keeps
+   only the inset rim; Windows has no native panel shadow to replace it.
    Collapsing while a native context menu is open strands the island's native geometry, so the HUD
    ignores hover exits while the menu is up and the backend emits `toprail://hud-menu-closed` once
    `popup_menu` returns.

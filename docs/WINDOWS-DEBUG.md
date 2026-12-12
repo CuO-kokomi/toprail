@@ -76,6 +76,9 @@ cd apps\desktop; npm run typecheck; npm run build
    `[data-native-vibrancy="false"]` 不透明兜底），HUD 保持透明、无 region、无 blur。
    Windows 侧固定 `DWMSBT_NONE`、`DWMWCP_DONOTROUND`、`DWMWA_BORDER_COLOR=NONE`，
    并移除 `WS_CAPTION|WS_SYSMENU`。
+   窗口紧贴岛体矩形，所以外层 `box-shadow` 只能画进透明的圆角切口里、再在窗口方角处被硬切，
+   表现为四角的灰色楔形/边线（macOS 有系统 panel 阴影，Windows 没有）：
+   `index.css` 对 `[data-platform="windows"]` 去掉所有外阴影，只保留 inset rim。
 4. **原生右键菜单不能触发收起**：菜单盖住光标会让 WebView 收到 mouseleave，而主线程阻塞在
    `popup_menu` 里无法同步窗口/玻璃几何，收缩后的岛体会把旧尺寸的毛玻璃留在屏幕上。
    HUD 在 `nativeMenuOpenRef` 为真时忽略 hover 退出，后端在 `popup_menu` 返回后 emit
@@ -101,6 +104,7 @@ cd apps\desktop; npm run typecheck; npm run build
 | --- | --- |
 | 展开态毛玻璃覆盖不全 / 位置错 | 原生 DWM backdrop 在透明 WebView2 上不绘制；accent Acrylic 能合成，但无法跟随岛体圆角（见下一行），最终由 CSS 兜底 token 覆盖整个岛体 |
 | 岛体四角外溢磨砂 / 展开态没有圆角、有 1px 边框线 | 原生 Acrylic 在 region 外合成（普通/分层/colorkey/BlurRegion 窗口实测均方角），DWM corner preference 只有 ~8px；Windows 不再使用任何原生材质，圆角完全由 CSS 决定 |
+| 左下/右下圆角外侧的灰边、硬切楔形 | 外层 `box-shadow` 被紧贴窗口的矩形裁掉：阴影填满透明圆角切口后在窗口方角处戛然而止；Windows 去掉外阴影，只留 inset rim |
 | 右键菜单打开时岛体塌陷、留下大方块毛玻璃 | 菜单夺走指针触发 mouseleave，主线程又阻塞在 `popup_menu`；现在菜单打开期间忽略 hover 退出，菜单关闭后按真实光标位置恢复 |
 | 贴顶约 6–7px 浅色条带 | `DwmExtendFrameIntoClientArea(-1)` 的 caption 带；HUD 不再开启扩展 frame |
 | 右上角 X / 1px 白边 | `strip_native_caption` + `DWMWA_BORDER_COLOR=NONE` 已覆盖，未见回归 |
