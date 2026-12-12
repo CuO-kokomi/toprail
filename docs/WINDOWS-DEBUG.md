@@ -60,28 +60,77 @@ cd apps\desktop; npm run typecheck; npm run build
 | `crates/toprail-core/src/config.rs` | `AppSettings` / `GlassTheme`（serde snake_case） |
 
 ## 已经做过的关键修复（不要回退）
-1. **HUD 窗口必须紧贴岛体**：`compute_tight_hud_bounds` 按 `ActiveRect` 顶部居中、DPI 缩放；
-   绝不能再恢复成 1720×396 的固定大透明窗口——DWM Acrylic 是窗口级效果、无视 `SetWindowRgn`，
-   否则展开态整块大窗会被糊成暗色矩形。
+1. **HUD 窗口必须紧贴岛体**：`compute_tight_hud_bounds` 按 `ActiveRect` 顶部居中、DPI 缩放。
+   未改回 1720×396 的大透明窗口：紧贴几何仍是 hit-test、DPI 与窗口跟随动画的基础。
+   补充（2026-12 实测）：`SetWindowCompositionAttribute` 的 accent Acrylic 会被
+   `SetWindowRgn` 裁切（圆角/顶部方角都有效），但 DWM system backdrop 对透明 WebView2
+   根本不落笔（见第 3 条），所以别把「大窗口 + region」当成 backdrop 的替代方案。
 2. **前端每帧上报实际 `getBoundingClientRect()`**：窗口跟随 spring 动画；岛体必须有 `shrink-0`
    （flex 子项会被压回容器高度，导致窗口永远长不高、展开被裁）。
-3. **DWM frame 处理**：Win11 22H2+ 用 `DWMWA_SYSTEMBACKDROP_TYPE=TRANSIENTWINDOW`（需扩展 frame）；
-   Win10/老版本回落 `SetWindowCompositionAttribute` Acrylic（必须把 frame margins 清零）。
+3. **HUD 的毛玻璃走 composition-attribute Acrylic，不走 DWM backdrop**
+   （Win11 build 26300 / 125% 实测）：HUD 是 `WS_EX_LAYERED` 透明 WebView2 窗口，
+   `DWMWA_SYSTEMBACKDROP_TYPE=TRANSIENTWINDOW` 返回成功但完全不绘制；为它开启的
+   `DwmExtendFrameIntoClientArea(-1)` 会在贴顶边留下 6–7px 的浅色 caption 带。
+   `SetWindowCompositionAttribute`（`ACCENT_ENABLE_ACRYLICBLURBEHIND`）能真正合成到
+   WebView2 后面，因此所有 Windows 版本都用它，并把 frame margins 清零、
+   `SWP_FRAMECHANGED` 让 caption 带立即消失。随后 `SetWindowRgn` 把窗口级磨砂裁成
+   岛体轮廓（圆角 17/24pt，收缩贴顶态用矩形 OR 出方角）。
 4. **去掉系统关闭 X / 白边**：`strip_native_caption` 移除 `WS_CAPTION|WS_SYSMENU` 并 `SWP_FRAMECHANGED`；
    `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE`。
 5. **macOS 贴顶缝**：NSVisualEffectView 不得内缩 0.5pt。
 6. 新增 `GlassTheme::Clear`（透明、无原生模糊）与 `flush_collapsed_top_rounded`（收缩态顶部圆角）。
 7. **内容切换必须跟 `expanded` 同步**：不要把展开/收起内容放在带 exit 延迟的 `AnimatePresence` 里，
    否则收缩时展开态内容会被挤在窄岛体里（macOS 上已复现并修复，commit `d773316`）。
+8. **悬停不能抢键盘焦点**：`wantsKeyboard` 只包含真正需要输入的界面（输入框、内联模式），
+   `clipboard_opt_in` 只是后台监听开关，不能让它把普通悬停展开变成 `SetForegroundWindow`。
+9. **隐藏窗口不能抢前台**：`overlay` 与 `hud` 一样需要 `"focus": false`，否则启动时
+   `center + alwaysOnTop` 的隐藏 overlay 会把前台从用户当前应用抢走。
+
+## 本机复现环境（2026-12，Windows 原生）
+- Windows 11 Home China，build **26300**（UBR 9974），WebView2 常青版
+- 单显示器 2560×1440 物理，**125%** 缩放（逻辑 2048×1152）
+- 代码基线：`9e82709` + 本批 Windows 修复
+
+### 复现/验证记录
+| 现象 | 结论 |
+| --- | --- |
+| 展开态毛玻璃覆盖不全 / 位置错 | 原生 DWM backdrop 在透明 WebView2 上不绘制；改用 accent Acrylic 后覆盖完整 |
+| 岛体四角外溢磨砂（CSS 24px vs DWM ~8px） | `SetWindowRgn` 按 `corner_radius` 裁切后四角干净；收缩贴顶态保持方角 |
+| 贴顶约 6–7px 浅色条带 | `DwmExtendFrameIntoClientArea(-1)` 的 caption 带；清零 margins + `SWP_FRAMECHANGED` 后消失 |
+| 右上角 X / 1px 白边 | `strip_native_caption` + `DWMWA_BORDER_COLOR=NONE` 已覆盖，未见回归 |
+| 悬停展开抢走前台键盘焦点 | `clipboard_opt_in` 被算进 `wantsKeyboard`；移除后悬停不再改变前台，点击输入框仍能正常聚焦 |
+| 启动时前台被抢 | 隐藏 overlay 缺 `focus:false`；修复后启动前台保持不变 |
+| 展开动画是否卡顿 | 逐帧采样 26 帧（~60ms/帧）：窗口跟随 spring 从 325×73 → 1603×228，约 440ms 到位，轻微 overshoot 后稳定，无卡帧；展开时 widget 条按岛体宽度居中裁切属设计行为 |
+| Clear 主题 | 原生右键菜单切换验证：透明、无模糊，符合预期 |
+| 多显示器 / 混合 DPI | 本机单屏无法实测；代码改为按 HWND 所在显示器取 metrics（见下） |
+
+### 仍未验证 / 已知瑕疵
+- **多显示器 + 混合 DPI**：`set_placement` / `reposition_hud_window` 已改为使用
+  `window_monitor_metrics(hwnd)`（不再用光标所在屏），但需要在真·多屏机器上复测。
+- **原生右键菜单是浅色**：Win32 `#32768` 菜单跟随系统主题，与暗色 HUD 不一致；
+  属系统菜单限制，除非自绘菜单，暂不改。
+- 应用以「光标已在 HUD 内」的状态启动时，首次 hover 事件可能丢失（sticky `cursor_inside`）；
+  离开再进入即恢复，暂未处理。
 
 ## 当前待办（由用户/主会话补充具体现象）
-- [ ] 毛玻璃是否覆盖完整展开区域、位置是否与岛体像素级一致
-- [ ] 展开高度是否完整（曾因 flex shrink 被裁）
-- [ ] 右上角 X / 白边 / 顶部缝隙是否彻底消失
-- [ ] 接显示器、切分辨率、混合 DPI 下位置与毛玻璃是否正确
-- [ ] 展开/收起动画是否流畅（当前逐帧 SetWindowPos，若卡顿需换策略）
-- [ ] 透明/Clear 主题观感是否符合预期
+- [x] 毛玻璃是否覆盖完整展开区域、位置是否与岛体像素级一致
+- [x] 展开高度是否完整（曾因 flex shrink 被裁）
+- [x] 右上角 X / 白边 / 顶部缝隙是否彻底消失
+- [ ] 接显示器、切分辨率、混合 DPI 下位置与毛玻璃是否正确（代码已改，待多屏实测）
+- [x] 展开/收起动画是否流畅（逐帧采样无卡顿）
+- [x] 透明/Clear 主题观感是否符合预期
 - [ ] （待补）其他 Windows 专属问题
+
+## Windows 测试注意
+- 服务器测试里提前关闭的连接在 Windows 上表现为 `WSAECONNABORTED`
+  （`ErrorKind::ConnectionAborted`），不是 `ConnectionReset`。
+- 413 用例只发送声明的 `Content-Length`：真实发送超大 body 会和服务器提前关闭竞争，
+  Windows 在有未读数据时用 RST 关闭连接，可能把 413 响应一起丢掉。
+- `findstr` / `sort` / `more` 等行式工具会把 LF-only 输入当空输入或改写成 CRLF；
+  需要字节级透传时用 PowerShell 的 `[Console]::OpenStandardInput()` 原始流拷贝。
+- `cmd /C` 的命令串必须用 `raw_arg` 传入；`args(["/C", cmd])` 会给引号加反斜杠转义，
+  而 cmd.exe 不认反斜杠转义，带引号的透传命令会解析失败。
+
 
 ## 调试建议
 - 确认用户系统版本：`[Environment]::OSVersion.Version`（Win11 22H2 = build 22621+）。
