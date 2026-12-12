@@ -1014,7 +1014,17 @@ impl PlatformWindowOps for WindowsWindowController {
         if let Some(h) = hwnd_raw {
             let hwnd = h as HWND;
             let mut bounds_cache = None;
-            let metrics = Self::apply_tight_bounds(hwnd, &rect, placement, &mut bounds_cache, true);
+            // Keep the HUD anchored to the monitor it already occupies: the cursor may be on a
+            // different screen (mixed-DPI), and placement/theme changes must not teleport it.
+            let metrics = Self::window_monitor_metrics(hwnd);
+            Self::apply_tight_bounds_for_metrics(
+                hwnd,
+                &rect,
+                placement,
+                &metrics,
+                &mut bounds_cache,
+                true,
+            );
             let mut visual_cache = None;
             Self::apply_hud_backdrop_and_corners(hwnd, &rect, glass_theme, &mut visual_cache, true);
             let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
@@ -1094,7 +1104,17 @@ impl PlatformWindowOps for WindowsWindowController {
         };
         let hwnd = h as HWND;
         let mut bounds_cache = None;
-        let metrics = Self::apply_tight_bounds(hwnd, &rect, placement, &mut bounds_cache, true);
+        // Reposition relative to the monitor the HUD is already on, not wherever the pointer
+        // happens to be (the pointer may sit on a mixed-DPI second monitor).
+        let metrics = Self::window_monitor_metrics(hwnd);
+        Self::apply_tight_bounds_for_metrics(
+            hwnd,
+            &rect,
+            placement,
+            &metrics,
+            &mut bounds_cache,
+            true,
+        );
         let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
         let mut visual_cache = None;
         Self::apply_hud_backdrop_and_corners(hwnd, &rect, glass_theme, &mut visual_cache, true);
