@@ -1058,13 +1058,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         }`}
       >
         <div className="relative z-10 flex flex-col w-full h-full box-border">
-        <AnimatePresence mode="wait" initial={false}>
           {!expanded ? (
             <motion.div
               key="collapsed"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
               transition={{ duration: prefersReducedMotion ? 0.08 : 0.14 }}
               className="flex flex-col w-full h-full"
             >
@@ -1273,7 +1271,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               key={`expanded-${inlineMode}`}
               initial={{ opacity: 0, scale: prefersReducedMotion ? 1 : 0.97 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
               transition={{ duration: prefersReducedMotion ? 0.08 : 0.16 }}
               className="relative flex flex-col w-full h-full"
             >
@@ -1422,7 +1419,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               )}
             </motion.div>
           )}
-        </AnimatePresence>
         </div>
       </motion.div>
 
