@@ -27,8 +27,8 @@ use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SetWindowRgn, HMONITOR, MONITORINFO,
-    MONITOR_DEFAULTTONEAREST,
+    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromPoint,
+    MonitorFromWindow, SetWindowRgn, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, RGN_OR,
 };
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
@@ -175,6 +175,54 @@ fn set_dwm_frame_extended(hwnd: HWND, extended: bool) {
     };
     unsafe {
         let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+        // DWM caches frame geometry; force a non-client recalculation so the caption band
+        // disappears immediately instead of lingering until the next user resize.
+        let _ = SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+}
+
+/// Clips the HUD HWND (and therefore the window-level Acrylic backdrop) to the island's actual
+/// rounded silhouette. DWM's own corner preference only rounds by a fixed ~8px and cannot follow
+/// the island's 17/24pt CSS radius, so the native frost would otherwise spill into the four
+/// corner cut-outs. The region is expressed in physical window pixels and tracks every resize.
+fn apply_hud_window_region(hwnd: HWND, rect: &ActiveRect, w_px: i32, h_px: i32, scale: f64) {
+    if w_px < 2 || h_px < 2 {
+        return;
+    }
+    let radius_px = (rect.corner_radius.max(0.0) * scale.clamp(1.0, 4.0)).round() as i32;
+    let radius_px = radius_px.clamp(0, w_px.min(h_px) / 2);
+    if radius_px <= 0 {
+        unsafe {
+            let _ = SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
+        }
+        return;
+    }
+
+    unsafe {
+        let rgn = CreateRoundRectRgn(0, 0, w_px + 1, h_px + 1, radius_px * 2, radius_px * 2);
+        if rgn.is_null() {
+            return;
+        }
+        if rect.square_top_corners {
+            // Keep the flush-top edge squared: OR a full-width strip over the top rounding.
+            let top = CreateRectRgn(0, 0, w_px + 1, radius_px + 1);
+            if !top.is_null() {
+                let _ = CombineRgn(rgn, rgn, top, RGN_OR);
+                let _ = DeleteObject(top);
+            }
+        }
+        if SetWindowRgn(hwnd, rgn, 1) == 0 {
+            // Ownership only transfers to the window when SetWindowRgn succeeds.
+            let _ = DeleteObject(rgn);
+        }
     }
 }
 
@@ -422,6 +470,7 @@ impl WindowsWindowController {
                 SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
             );
         }
+        apply_hud_window_region(hwnd, rect, w_px, h_px, metrics.scale_factor);
         *bounds_cache = Some(target);
     }
 
@@ -597,9 +646,14 @@ impl WindowsWindowController {
         set_dwm_border_none(hwnd);
 
         if key.vibrancy_active {
-            set_dwm_frame_extended(hwnd, true);
+            // Tauri's transparent HUD is a layered WebView2 window. `DWMWA_SYSTEMBACKDROP_TYPE`
+            // reports success on Windows 11 but never paints behind that composition surface, and
+            // the `DwmExtendFrameIntoClientArea(-1)` frame it requires draws a light caption band
+            // over the island's flush top edge. The accent-policy Acrylic (the Win10 path) does
+            // composite behind WebView2, so use it on every Windows build and clear the frame.
+            set_dwm_frame_extended(hwnd, false);
             let preference: i32 = DWMWCP_ROUND;
-            let backdrop: i32 = DWMSBT_TRANSIENTWINDOW;
+            let backdrop: i32 = DWMSBT_NONE;
             unsafe {
                 let _ = DwmSetWindowAttribute(
                     hwnd,
@@ -607,21 +661,14 @@ impl WindowsWindowController {
                     (&preference as *const i32).cast(),
                     std::mem::size_of::<i32>() as u32,
                 );
-                let hr = DwmSetWindowAttribute(
+                let _ = DwmSetWindowAttribute(
                     hwnd,
                     DWMWA_SYSTEMBACKDROP_TYPE as u32,
                     (&backdrop as *const i32).cast(),
                     std::mem::size_of::<i32>() as u32,
                 );
-                if hr != 0 {
-                    // Windows 10 / pre-22H2 fallback via SetWindowCompositionAttribute Acrylic.
-                    // Drop the extended frame first so it cannot add a 1px border/caption strip.
-                    set_dwm_frame_extended(hwnd, false);
-                    set_window_composition_acrylic(hwnd, true, theme);
-                } else {
-                    set_window_composition_acrylic(hwnd, false, theme);
-                }
             }
+            set_window_composition_acrylic(hwnd, true, theme);
         } else {
             set_dwm_frame_extended(hwnd, false);
             let backdrop: i32 = DWMSBT_NONE;

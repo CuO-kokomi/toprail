@@ -45,8 +45,13 @@ Win32/DWM debugging playbook. Keep this file in sync when platform invariants ch
 3. **Do not swap island content with `AnimatePresence` exit delays.** The size animation and the
    content swap are independent; a delayed exit leaves expanded content squeezed inside a shrunken
    island. Content must switch instantly with `expanded`.
-4. **Win11 backdrop needs an extended frame** (`DwmExtendFrameIntoClientArea(-1)`); the Win10 accent
-   fallback must clear frame margins instead. Strip `WS_CAPTION | WS_SYSMENU` + `SWP_FRAMECHANGED`
+4. **The HUD's Acrylic is the composition-attribute path, not a DWM backdrop.** The HUD is a
+   `WS_EX_LAYERED` transparent WebView2 window: `DWMWA_SYSTEMBACKDROP_TYPE` reports success there
+   but never paints behind it, and the `DwmExtendFrameIntoClientArea(-1)` frame it requires leaves
+   a light caption band on the flush top edge. Use `SetWindowCompositionAttribute`
+   (`ACCENT_ENABLE_ACRYLICBLURBEHIND`) with frame margins cleared and a `SWP_FRAMECHANGED` pass,
+   then clip the window-level frost to the island silhouette with `SetWindowRgn` (round rect,
+   squared top ORed in for collapsed flush-top). Strip `WS_CAPTION | WS_SYSMENU` + `SWP_FRAMECHANGED`
    (tao keeps `WS_SYSMENU`, which makes DWM draw a stray close X), and set
    `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE` to kill the 1px white border.
 5. **macOS vibrancy frame must equal the island rect** — no 0.5pt inset, or a desktop hairline shows
