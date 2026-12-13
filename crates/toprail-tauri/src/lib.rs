@@ -20,6 +20,9 @@ pub fn run() {
         )
         .try_init();
 
+    #[cfg(target_os = "windows")]
+    toprail_platform::windows::enable_dark_mode_menus();
+
     let app_state = Arc::new(AppState::new());
     let state_for_setup = Arc::clone(&app_state);
     let state_for_exit = Arc::clone(&app_state);

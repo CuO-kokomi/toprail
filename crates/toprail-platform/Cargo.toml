@@ -64,6 +64,30 @@ objc2-foundation = { version = "0.3", features = [
 objc2-quartz-core = { version = "0.3", features = ["CALayer", "CATransaction"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+tracing.workspace = true
+windows = { version = "0.58.0", features = [
+    "implement",
+    "Foundation",
+    "Foundation_Numerics",
+    "Graphics",
+    "Graphics_Effects",
+    "System",
+    "UI",
+    "UI_Composition",
+    "UI_Composition_Desktop",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Composition",
+    "Win32_System_WinRT_Graphics_Direct2D",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.58.0"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

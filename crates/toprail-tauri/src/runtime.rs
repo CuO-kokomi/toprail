@@ -374,20 +374,47 @@ pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
             if event.state != ShortcutState::Pressed {
                 return;
             }
-            // Read AXSelectedText while the user's source app is still frontmost (zero nag if untrusted),
-            // falling back cleanly to the native OS clipboard.
-            let draft_text = clipboard_guard::read_selection_or_clipboard_text();
-            let has_text = draft_text.as_deref().is_some_and(|s| !s.trim().is_empty());
-            let _ = open_or_toggle_overlay_with_payload(
-                app_handle,
-                true,
-                Some(OpenOverlayTabPayload {
-                    tab: OverlayTab::Translator,
-                    draft_text,
-                    auto_run: has_text,
-                    focus_input: !has_text,
-                }),
-            );
+            // Read selection while the user's source app is still frontmost (zero nag if untrusted),
+            // falling back cleanly to the native OS clipboard. On Windows, offload the brief
+            // SendInput Ctrl+C wait to a blocking task so the Win32 message loop stays responsive.
+            #[cfg(target_os = "windows")]
+            {
+                let app_clone = app_handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    let draft_text = tokio::task::spawn_blocking(
+                        clipboard_guard::read_selection_or_clipboard_text,
+                    )
+                    .await
+                    .ok()
+                    .flatten();
+                    let has_text = draft_text.as_deref().is_some_and(|s| !s.trim().is_empty());
+                    let _ = open_or_toggle_overlay_with_payload(
+                        &app_clone,
+                        true,
+                        Some(OpenOverlayTabPayload {
+                            tab: OverlayTab::Translator,
+                            draft_text,
+                            auto_run: has_text,
+                            focus_input: !has_text,
+                        }),
+                    );
+                });
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let draft_text = clipboard_guard::read_selection_or_clipboard_text();
+                let has_text = draft_text.as_deref().is_some_and(|s| !s.trim().is_empty());
+                let _ = open_or_toggle_overlay_with_payload(
+                    app_handle,
+                    true,
+                    Some(OpenOverlayTabPayload {
+                        tab: OverlayTab::Translator,
+                        draft_text,
+                        auto_run: has_text,
+                        focus_input: !has_text,
+                    }),
+                );
+            }
         }) {
             Ok(()) => {
                 tracing::info!(shortcut = %selection_sc, "registered selection-translate global shortcut");
