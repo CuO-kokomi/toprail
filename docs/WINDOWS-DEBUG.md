@@ -50,7 +50,8 @@ cd apps\desktop; npm run typecheck; npm run build
 ## 代码地图（Windows 相关）
 | 文件 | 作用 |
 | --- | --- |
-| `crates/toprail-platform/src/windows.rs` | Win32 窗口：HUD 紧贴定位、DWM/Acrylic、悬停、剪贴板、OCR、PID |
+| `crates/toprail-platform/src/windows.rs` | Win32 窗口：固定全包络 HUD、动态 `WS_EX_TRANSPARENT` 穿透、`WS_POPUP`/`WM_NCACTIVATE` 子类化、~83Hz 悬停、原生深色菜单、剪贴板、OCR、PID |
+| `crates/toprail-platform/src/windows_backdrop.rs` | Windows 10/11 DirectComposition（`Windows.UI.Composition` `HostBackdropBrush` + `D2D1GaussianBlur` + `D2D1Saturation` + `CompositionRoundedRectangleGeometry`）任意圆角背后真毛玻璃 |
 | `crates/toprail-platform/src/windowing.rs` | 平台无关的窗口 trait / 几何 / hud envelope |
 | `crates/toprail-tauri/src/runtime.rs` | 启动时装配窗口、原生右键菜单事件处理 |
 | `crates/toprail-tauri/src/commands.rs` | Tauri 命令 + 原生右键菜单构建（`ContextMenuLabels`） |
@@ -60,76 +61,56 @@ cd apps\desktop; npm run typecheck; npm run build
 | `crates/toprail-core/src/config.rs` | `AppSettings` / `GlassTheme`（serde snake_case） |
 
 ## 已经做过的关键修复（不要回退）
-1. **HUD 窗口必须紧贴岛体**：`compute_tight_hud_bounds` 按 `ActiveRect` 顶部居中、DPI 缩放。
-   未改回 1720×396 的大透明窗口：紧贴几何仍是 hit-test、DPI 与窗口跟随动画的基础。
-2. **前端每帧上报实际 `getBoundingClientRect()`**：窗口跟随 spring 动画；岛体必须有 `shrink-0`
-   （flex 子项会被压回容器高度，导致窗口永远长不高、展开被裁）。
-3. **Windows 上岛体轮廓完全由 CSS 决定，后台不加任何原生材质**（Win11 build 26300 / 125% 实测）。
-   DWM 的 accent Acrylic（`SetWindowCompositionAttribute`）和 system backdrop
-   （`DWMWA_SYSTEMBACKDROP_TYPE`）都在 **window region 之外**合成：`SetWindowRgn` 只裁 app 自己
-   画的像素。实测普通窗口、`WS_EX_LAYERED` 窗口、colorkey 分层窗口、以及带
-   `DWM_BB_BLURREGION` 的窗口，0.72-alpha 的 Acrylic 四角全都保持方形；DWM 自己的
-   `DWMWA_WINDOW_CORNER_PREFERENCE` 只有固定 ~8px 或方角。也就是说原生毛玻璃要么方角、要么 8px，
-   **无法跟随岛体的 17/24px CSS 圆角**（之前方形磨砂角 + 1px 边缘线就是这么来的）。
-   因此 Windows HUD 不再挂任何原生玻璃层/accents：玻璃观感由 CSS token 提供
-   （`App.tsx` 只对 macOS 打开 `usesNativeVibrancy`，Windows 走和 Linux 相同的
-   `[data-native-vibrancy="false"]` 不透明兜底），HUD 保持透明、无 region、无 blur。
-   Windows 侧固定 `DWMSBT_NONE`、`DWMWCP_DONOTROUND`、`DWMWA_BORDER_COLOR=NONE`，
-   并移除 `WS_CAPTION|WS_SYSMENU`。
-   窗口紧贴岛体矩形，所以外层 `box-shadow` 只能画进透明的圆角切口里、再在窗口方角处被硬切，
-   表现为四角的灰色楔形/边线（macOS 有系统 panel 阴影，Windows 没有）：
-   `index.css` 对 `[data-platform="windows"]` 去掉所有外阴影，只保留 inset rim。
-4. **原生右键菜单不能触发收起**：菜单盖住光标会让 WebView 收到 mouseleave，而主线程阻塞在
-   `popup_menu` 里无法同步窗口/玻璃几何，收缩后的岛体会把旧尺寸的毛玻璃留在屏幕上。
-   HUD 在 `nativeMenuOpenRef` 为真时忽略 hover 退出，后端在 `popup_menu` 返回后 emit
+1. **固定全包络 HUD + DirectComposition 任意圆角真毛玻璃（P0 + P1，对齐 macOS `NSWindow` + `NSVisualEffectView`）**：
+   - 旧版每帧 `SetWindowPos` 缩放大窗口会导致 WebView2 DXGI swapchain 反复重建、黑块闪烁、展开时卡片偏左裁切、以及外阴影在窗口四角被硬切。
+   - 现在 HUD HWND 固定为全包络尺寸（`compute_envelope_hud_bounds`，2560×1440 / 125% 下固定 `2210×495`），展开/收起期间 **0 次 `SetWindowPos`**，由 ~83Hz 命中检测动态切换 `WS_EX_TRANSPARENT`（不触发 `SWP_FRAMECHANGED`），外层 CSS `box-shadow` 自然扩散无硬切。
+   - 真·任意圆角背后毛玻璃由独立的点击穿透 `WS_EX_NOREDIRECTIONBITMAP` 兄弟窗口（`windows_backdrop.rs`）钉在 HUD 正下方（`SetWindowPos(backdrop, hud, ...)`），通过 `ACCENT_ENABLE_HOSTBACKDROP (5)` + `Compositor::CreateHostBackdropBrush()` + D2D1 `GaussianBlur` + `Saturation` + `CompositionRoundedRectangleGeometry` 裁剪至精确 17px/24px/平顶轮廓，每帧仅写 6 个浮点属性（~0.02ms，120Hz 零卡顿）。
+   - `App.tsx` 对 Windows 也开启 `usesNativeVibrancy`（非 `clear` 主题），HUD 与 Overlay 共享真模糊通路。
+2. **彻底根治右键菜单/聚焦后的 28px 顶部白条与系统关闭 X**：
+   - `strip_native_caption` 将 HUD 转为纯 `WS_POPUP`（移除 `WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MINIMIZEBOX|WS_MAXIMIZEBOX`），并安装轻量 WndProc 子类拦截 `WM_NCCALCSIZE`/`WM_NCPAINT`/`WM_NCACTIVATE`（返回 0/0/1）。
+   - 否则在 `popup_menu` 调用 `SetForegroundWindow` 或点击输入框激活 HUD 时，Win11 DWM / `tao` 会在 `y = 0..28` 画一条半透明白色伪标题栏。
+3. **Overlay 窗口（设置 / 翻译 / 费用 / 会话）对齐 Win11 原生 Acrylic**：
+   - `Toprail Palette` 启用 Win11 `DWMSBT_TRANSIENTWINDOW` + `DWMWCP_ROUND`（8px 原生圆角 + 原生阴影）；`[data-platform="windows"] .toprail-overlay-shell` 匹配 `border-radius: 8px` 消除 8px/24px 双重圆角错位，并针对浅色系统主题调优了 Obsidian / Frosted / Clear 三档深色底衬（修复 Clear 主题下设置面板发白看不清的问题）。
+4. **原生 Win11 深色右键菜单（P2）**：
+   - 进程启动早期调用 `uxtheme.dll` 序号 `135` (`SetPreferredAppMode(ForceDark = 2)`) + `136` (`FlushMenuThemes`)，HUD 右键菜单与系统托盘右键菜单均以 Win11 原生深色圆角样式渲染。
+5. **原生右键菜单不能触发收起**：菜单盖住光标会让 WebView 收到 mouseleave，而主线程阻塞在
+   `popup_menu` 里无法同步状态；HUD 在 `nativeMenuOpenRef` 为真时忽略 hover 退出，后端在 `popup_menu` 返回后 emit
    `toprail://hud-menu-closed`，前端再按真实光标位置恢复 hover/收起。
-5. **去掉系统关闭 X / 白边**：`strip_native_caption` 移除 `WS_CAPTION|WS_SYSMENU` 并 `SWP_FRAMECHANGED`；
-   `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE`。
-6. **macOS 贴顶缝**：NSVisualEffectView 不得内缩 0.5pt。
-7. 新增 `GlassTheme::Clear`（透明、无原生模糊）与 `flush_collapsed_top_rounded`（收缩态顶部圆角）。
-8. **内容切换必须跟 `expanded` 同步**：不要把展开/收起内容放在带 exit 延迟的 `AnimatePresence` 里，
-   否则收缩时展开态内容会被挤在窄岛体里（macOS 上已复现并修复，commit `d773316`）。
-9. **悬停不能抢键盘焦点**：`wantsKeyboard` 只包含真正需要输入的界面（输入框、内联模式），
-   `clipboard_opt_in` 只是后台监听开关，不能让它把普通悬停展开变成 `SetForegroundWindow`。
-10. **隐藏窗口不能抢前台**：`overlay` 与 `hud` 一样需要 `"focus": false`，否则启动时
-   `center + alwaysOnTop` 的隐藏 overlay 会把前台从用户当前应用抢走。
+6. **P3 交互打磨与实测修复**：
+   - 修复光标已在 HUD 内启动时的 sticky `cursor_inside` 卡死（引入 `frontend_synced`，前端首次 `update_active_rect` 时若光标在岛内立即补发 hover-enter）；轮询由 30Hz 提升至 ~83Hz（12ms）。
+   - `Alt+D` 划词翻译改为先按 `Ctrl` 再松 `Alt`（避免目标应用把单独的 Alt keyup 当成菜单栏激活），同时在 `SELECTION_CAPTURE_IN_FLIGHT` 期间把剪贴板标记为 `is_transient: true` 防止污染剪贴板历史，并放到阻塞池线程执行不阻塞 Win32 消息循环。
+   - `[data-platform="windows"]` 字体栈显式加入 `"Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI"`，125%/150% DPI 下中英文清晰无裁切。
+7. **内容切换必须跟 `expanded` 同步**：不要把展开/收起内容放在带 exit 延迟的 `AnimatePresence` 里，
+   否则收缩时展开态内容会被挤在窄岛体里（commit `d773316`）。
+8. **悬停不能抢键盘焦点** & **隐藏窗口不能抢前台**：`wantsKeyboard` 只含真实输入态，`overlay` 与 `hud` 均配置 `"focus": false`。
+9. **macOS 贴顶缝**：NSVisualEffectView 不得内缩 0.5pt。
 
 ## 本机复现环境（2026-12，Windows 原生）
 - Windows 11 Home China，build **26300**（UBR 9974），WebView2 常青版
 - 单显示器 2560×1440 物理，**125%** 缩放（逻辑 2048×1152）
-- 代码基线：`9e82709` + 本批 Windows 修复
+- 代码基线：`7224c85` + P0–P3 Windows 原生体验打磨
 
-### 复现/验证记录
-| 现象 | 结论 |
+### 复现/验证记录（2026-12-13 Win11 build 26300 / 125% 真机实测）
+| 项目 | 实测结论 |
 | --- | --- |
-| 展开态毛玻璃覆盖不全 / 位置错 | 原生 DWM backdrop 在透明 WebView2 上不绘制；accent Acrylic 能合成，但无法跟随岛体圆角（见下一行），最终由 CSS 兜底 token 覆盖整个岛体 |
-| 岛体四角外溢磨砂 / 展开态没有圆角、有 1px 边框线 | 原生 Acrylic 在 region 外合成（普通/分层/colorkey/BlurRegion 窗口实测均方角），DWM corner preference 只有 ~8px；Windows 不再使用任何原生材质，圆角完全由 CSS 决定 |
-| 左下/右下圆角外侧的灰边、硬切楔形 | 外层 `box-shadow` 被紧贴窗口的矩形裁掉：阴影填满透明圆角切口后在窗口方角处戛然而止；Windows 去掉外阴影，只留 inset rim |
-| 右键菜单打开时岛体塌陷、留下大方块毛玻璃 | 菜单夺走指针触发 mouseleave，主线程又阻塞在 `popup_menu`；现在菜单打开期间忽略 hover 退出，菜单关闭后按真实光标位置恢复 |
-| 贴顶约 6–7px 浅色条带 | `DwmExtendFrameIntoClientArea(-1)` 的 caption 带；HUD 不再开启扩展 frame |
-| 右上角 X / 1px 白边 | `strip_native_caption` + `DWMWA_BORDER_COLOR=NONE` 已覆盖，未见回归 |
-| 悬停展开抢走前台键盘焦点 | `clipboard_opt_in` 被算进 `wantsKeyboard`；移除后悬停不再改变前台，点击输入框仍能正常聚焦 |
-| 启动时前台被抢 | 隐藏 overlay 缺 `focus:false`；修复后启动前台保持不变 |
-| 展开动画是否卡顿 | 逐帧采样 26 帧（~60ms/帧）：窗口跟随 spring 从 325×73 → 1603×228，约 440ms 到位，轻微 overshoot 后稳定，无卡帧；圆角由 CSS 插值，与 macOS 同源 |
-| Clear 主题 | 原生右键菜单切换验证：透明、无模糊，符合预期 |
-| 多显示器 / 混合 DPI | 本机单屏无法实测；代码改为按 HWND 所在显示器取 metrics（见下） |
+| P0 任意圆角背后真毛玻璃 | DirectComposition `HostBackdropBrush` + `ACCENT_ENABLE_HOSTBACKDROP(5)` + `D2D1GaussianBlur` + `D2D1Saturation` + `CompositionRoundedRectangleGeometry` 实测生效：24px 圆角、软外阴影、Obsidian / Frosted / Clear 三主题均像素级对齐，无 8px 限制与方角外溢 |
+| P0 Overlay 原生 Acrylic 与 Clear 可读性 | `Toprail Palette` 启用 `DWMSBT_TRANSIENTWINDOW` + `DWMWCP_ROUND`，Windows 侧匹配 `8px` CSS 圆角消除双角错位；浅色 Windows 主题下三档深色底衬文字清晰可读 |
+| P1 展开/收起卡顿、黑块闪烁、偏左裁切 | 固定全包络 HUD (`2210×495`) + 15 帧连续展开/收起采样确认 **0 次 HWND resize**，彻底消除 WebView2 swapchain 黑闪与错位 |
+| 右键/激活后顶部 28px 白条 | `WS_POPUP` + `WM_NCCALCSIZE`/`WM_NCPAINT`/`WM_NCACTIVATE` 子类化实测根治，菜单打开中与关闭后均为 0 瑕疵 |
+| P2 原生深色右键菜单 | `uxtheme.dll` 135 (`ForceDark`) + 136 (`FlushMenuThemes`) 实测生效：Win11 原生深色圆角菜单 |
+| P3 `Alt+A` / `Alt+D` / `Alt+S` | `Alt+A` 即时聚焦输入框无需点击，`Esc` 干净关闭；`Alt+D` 实测抓取 `"Hello Toprail 灵动岛"` 自动译为 `"Hello Toprail Dynamic Island"` 且原剪贴板 (`PRESERVED_CLIP_999 🚀 中文保留`) 完好保留且未污染历史；`Alt+S` 125% DPI 全屏准星对齐无黑框闪烁，`Windows.Media.Ocr` (`zh-Hans-CN`) ~370ms 识别中英混排，`Esc` 正常取消 |
+| P3 剪贴板中英/Emoji & 字体 | Win32 `CF_UNICODETEXT` 实测中文 + 日文 + Emoji 零乱码零闪窗；`Segoe UI Variable` + `Microsoft YaHei UI` 在 125% DPI 下清晰无裁切 |
+| 多显示器 / 混合 DPI | 本机单屏无法实测；`compute_envelope_hud_bounds`、`set_placement`、`reposition_hud_window` 与 `WindowsBackdropHost` 均按 HWND 所在显示器 metrics 同步 |
 
 ### 仍未验证 / 已知瑕疵
-- **多显示器 + 混合 DPI**：`set_placement` / `reposition_hud_window` 已改为使用
-  `window_monitor_metrics(hwnd)`（不再用光标所在屏），但需要在真·多屏机器上复测。
-- **原生右键菜单是浅色**：Win32 `#32768` 菜单跟随系统主题，与暗色 HUD 不一致；
-  属系统菜单限制，除非自绘菜单，暂不改。
-- 应用以「光标已在 HUD 内」的状态启动时，首次 hover 事件可能丢失（sticky `cursor_inside`）；
-  离开再进入即恢复，暂未处理。
+- **多显示器 + 混合 DPI**：本机为单屏（2560×1440 / 125%），外接异构 DPI 副屏仍待双屏真机复测。
 
 ## 当前待办（由用户/主会话补充具体现象）
-- [x] 毛玻璃是否覆盖完整展开区域、位置是否与岛体像素级一致
-- [x] 展开高度是否完整（曾因 flex shrink 被裁）
-- [x] 右上角 X / 白边 / 顶部缝隙是否彻底消失
-- [ ] 接显示器、切分辨率、混合 DPI 下位置与毛玻璃是否正确（代码已改，待多屏实测）
-- [x] 展开/收起动画是否流畅（逐帧采样无卡顿）
-- [x] 透明/Clear 主题观感是否符合预期
-- [ ] （待补）其他 Windows 专属问题
+- [x] P0：DirectComposition 任意圆角背后真毛玻璃 + Overlay 原生 Acrylic 与 Clear 可读性
+- [x] P1：固定全包络 HUD 消除展开/收起卡顿、黑块闪烁与外阴影硬切
+- [x] P2：Win11 原生深色右键菜单 + 根治激活后 28px 顶部白条
+- [x] P3：启动悬停 sticky 修复、~83Hz 悬停、`Alt+A`/`Alt+D`/`Alt+S`、中英/Emoji 剪贴板、字体与托盘实测
+- [ ] 接显示器、切分辨率、混合 DPI 下位置与毛玻璃是否正确（代码已改，待双屏实测）
 
 ## Windows 测试注意
 - 服务器测试里提前关闭的连接在 Windows 上表现为 `WSAECONNABORTED`

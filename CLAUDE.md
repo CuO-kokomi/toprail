@@ -27,7 +27,8 @@ See `docs/WINDOWS-DEBUG.md` for environment setup, the current Windows TODO list
 Win32/DWM debugging playbook. Keep this file in sync when platform invariants change.
 
 ## Architecture map
-- `crates/toprail-platform/src/windows.rs` — Win32 HUD window (tight bounds, DWM setup, hover, clipboard, OCR).
+- `crates/toprail-platform/src/windows.rs` — Win32 HUD window (fixed full-envelope, dynamic `WS_EX_TRANSPARENT` click-through, `WS_POPUP`/`WM_NCACTIVATE` subclass, ~83Hz hover, dark menus, clipboard, OCR).
+- `crates/toprail-platform/src/windows_backdrop.rs` — Windows 10/11 DirectComposition (`Windows.UI.Composition` `HostBackdropBrush` + `D2D1GaussianBlur` + `D2D1Saturation` + `CompositionRoundedRectangleGeometry`) behind-window rounded Acrylic blur host.
 - `crates/toprail-platform/src/macos.rs` — NSPanel, vibrancy mask, coordinate conversion.
 - `crates/toprail-tauri/src/runtime.rs` — window assembly + native HUD context menu events.
 - `crates/toprail-tauri/src/commands.rs` — Tauri commands + native context menu construction.
@@ -37,31 +38,34 @@ Win32/DWM debugging playbook. Keep this file in sync when platform invariants ch
 - `crates/toprail-core/src/config.rs` — `AppSettings`, `GlassTheme` (snake_case serde).
 
 ## Hard-won invariants (do not regress)
-1. **Windows HUD HWND must tightly match `ActiveRect`** (top-centered, DPI-scaled). DWM Acrylic is a
-   window-level effect and ignores `SetWindowRgn`; a giant transparent window gets entirely frosted.
-2. **Frontend reports the actual `getBoundingClientRect()` every frame** so the window follows spring
-   animations. The island element must stay `shrink-0` — a flex child with `overflow-hidden` collapses
-   to the container height otherwise, and the window can never grow.
+1. **Windows HUD uses a fixed full-envelope transparent HWND + DirectComposition sibling backdrop**
+   (parity with macOS `NSWindow` + `NSVisualEffectView`). Never call `SetWindowPos` on every
+   animation frame — per-frame HWND resizes cause WebView2 DXGI swapchain black flashes, flex
+   misalignment, and shadow clipping. Instead, `hud` stays fixed at `HudEnvelope` bounds with
+   `WS_EX_TRANSPARENT` toggled dynamically by ~83Hz hit-testing against `ActiveRect`, while the
+   click-through `WS_EX_NOREDIRECTIONBITMAP` backdrop HWND (`windows_backdrop.rs`) sits immediately
+   beneath it (`SetWindowPos(backdrop, hud, ...)`), updating only 6 `Windows.UI.Composition` visual
+   floats per frame.
+2. **Frontend reports the actual `getBoundingClientRect()` every frame** so native vibrancy masks
+   (macOS `NSVisualEffectView`, Windows DirectComposition `CompositionRoundedRectangleGeometry`)
+   and hit-test regions follow spring animations 1:1. The island element must stay `shrink-0`.
 3. **Do not swap island content with `AnimatePresence` exit delays.** The size animation and the
    content swap are independent; a delayed exit leaves expanded content squeezed inside a shrunken
    island. Content must switch instantly with `expanded`.
-4. **The island's silhouette belongs to CSS on Windows; no native material follows it.** DWM
-   composites both the accent-policy Acrylic and `DWMWA_SYSTEMBACKDROP_TYPE` *outside* the window
-   region, and `DWMWA_WINDOW_CORNER_PREFERENCE` only offers fixed ~8px / square corners. Measured on
-   Win11 build 26300 / 125%: `SetWindowRgn` clips only app-painted pixels (plain, layered, colorkey-
-   layered, and `DWM_BB_BLURREGION` windows all kept square 0.72-alpha accent corners), so a native
-   frost layer can only be square or 8px — never the island's 17/24px CSS radius. The HUD therefore
-   draws no native behind-window material: the glass comes from the CSS tokens via
-   `[data-native-vibrancy="false"]` (the same opaque fallback Linux uses), `App.tsx` reserves
-   `usesNativeVibrancy` for macOS, and the Windows controller keeps the HUD transparent, unclipped
-   and blur-free (`DWMSBT_NONE`, `DWMWCP_DONOTROUND`, `DWMWA_BORDER_COLOR = NONE`, no caption).
-   Because the window is exactly the island rect, an outer CSS `box-shadow` can only paint inside
-   the transparent corner cutouts and then stops on the window's square corner — a hard wedge/line
-   at all four corners — so `index.css` drops outer shadows on `[data-platform="windows"]` and keeps
-   only the inset rim; Windows has no native panel shadow to replace it.
-   Collapsing while a native context menu is open strands the island's native geometry, so the HUD
-   ignores hover exits while the menu is up and the backend emits `toprail://hud-menu-closed` once
-   `popup_menu` returns.
+4. **Windows behind-window rounded Acrylic uses `Windows.UI.Composition` `HostBackdropBrush` +
+   `ACCENT_ENABLE_HOSTBACKDROP` (`5`) + `D2D1GaussianBlur`/`D2D1Saturation` clipped by
+   `CompositionRoundedRectangleGeometry`.** Standard DWM `DWMWA_SYSTEMBACKDROP_TYPE` /
+   `ACCENT_ENABLE_ACRYLICBLURBEHIND` ignores `SetWindowRgn` (fixed ~8px/square corners), so `hud`
+   itself keeps `DWMSBT_NONE`, `DWMWCP_DONOTROUND`, `DWMWA_BORDER_COLOR = NONE`, `WS_POPUP`, and a
+   `WM_NCCALCSIZE`/`WM_NCPAINT`/`WM_NCACTIVATE` subclass (without the subclass, activating `hud`
+   for `popup_menu` or keyboard focus causes Win11 DWM/`tao` to paint a 28px translucent white bar
+   across `y = 0..28`). The `overlay` window keeps native Win11 `DWMSBT_TRANSIENTWINDOW` +
+   `DWMWCP_ROUND` with matching 8px CSS radius on `[data-platform="windows"]`.
+   Collapsing while a native context menu is open strands hover state, so the HUD ignores hover
+   exits while the menu is up and the backend emits `toprail://hud-menu-closed` once `popup_menu`
+   returns. Native dark Win32 `#32768` menus are enabled at startup via `uxtheme.dll` ordinals 135
+   (`SetPreferredAppMode(ForceDark)`) and 136 (`FlushMenuThemes`).
 5. **macOS vibrancy frame must equal the island rect** — no 0.5pt inset, or a desktop hairline shows
    above the flush-top island.
-6. Keep platform code behind `#[cfg(...)]`; never break the macOS/Linux paths when fixing Windows.
+6. Keep platform code behind `#[cfg(...)]` and `[data-platform="windows"]`; never break the
+   macOS/Linux paths when fixing Windows.
