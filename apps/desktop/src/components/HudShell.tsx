@@ -105,7 +105,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     inlineMode,
     completionFlash,
     peekVisible,
-    windowingCapability,
     monitorMetrics,
     settings,
     fleet,
@@ -327,7 +326,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, []);
 
   const inTauri = isTauriRuntime();
-  const isWindowsTightHud = inTauri && windowingCapability === 'windows_win32_topmost';
   const isFlush = settings.placement === 'flush_top';
   const topEarRadius = 0;
 
@@ -340,9 +338,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const naturalWidgetsWidth =
     widgetCount * CARD_WIDTH_PX + (widgetCount - 1) * cardGap + padX * 2;
 
-  const hostWidth = isWindowsTightHud
-    ? (monitorMetrics?.width_logical ?? Math.max(viewportWidth, 1280))
-    : inTauri && monitorMetrics
+  const hostWidth =
+    inTauri && monitorMetrics
       ? Math.min(viewportWidth, monitorMetrics.width_logical)
       : viewportWidth;
   const maxExpandedWidth = isFlush
@@ -1095,8 +1092,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   return (
     <div
       className={`flex flex-col items-center w-full h-full pointer-events-none ${
-        isWindowsTightHud ? 'overflow-hidden ' : ''
-      }${inTauri || isFlush ? 'pt-0' : 'pt-2.5'}`}
+        inTauri || isFlush ? 'pt-0' : 'pt-2.5'
+      }`}
     >
       <motion.div
         ref={islandRef}

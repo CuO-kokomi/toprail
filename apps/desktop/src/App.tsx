@@ -135,16 +135,16 @@ export default function App() {
   const isWindowsPlatform =
     typeof navigator !== 'undefined' &&
     /win/i.test(navigator.platform || navigator.userAgent);
-  // Only macOS composites a native behind-window material (`NSVisualEffectView`) that can be
-  // masked to the island's arbitrary CSS silhouette. Windows DWM draws its Acrylic/system backdrop
-  // outside the window region (fixed ~8px corner preference), so it cannot follow the 17/24px CSS
-  // radius; the HUD therefore renders the CSS glass tokens instead (same opaque fallback Linux uses).
+  // macOS (`NSVisualEffectView`) and Windows (`Windows.UI.Composition` `HostBackdropBrush` +
+  // `D2D1GaussianBlur` clipped to exact island corners) both composite real GPU-accelerated
+  // behind-window blur under the transparent WebView. `clear` disables native blur on all OSes.
   const usesNativeVibrancy =
     inTauri &&
     settings.glass_theme !== 'clear' &&
     (windowingCapability !== null
-      ? windowingCapability === 'mac_os_ns_panel'
-      : isMacPlatform);
+      ? windowingCapability === 'mac_os_ns_panel' ||
+        windowingCapability === 'windows_win32_topmost'
+      : isMacPlatform || isWindowsPlatform);
 
   // Reflect active glass theme & native behind-window vibrancy on document root for CSS tokens.
   useEffect(() => {

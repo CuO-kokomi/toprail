@@ -95,16 +95,46 @@
   --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
 }
 
-/* Windows has no native behind-window blur that can follow the island's CSS radius (DWM materials
- * ignore the window region), so the desktop stays sharp behind the WebView. Carry the glass with a
- * denser tint than the browser/Linux canvas so desktop text does not read through the island; the
- * collapsed pill already uses 0.96. Clear keeps its fully transparent token. */
+/* Windows crisp CJK + Latin typography & DirectComposition glass refinement. */
+[data-platform="windows"] {
+  font-family:
+    "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Inter", "Noto Sans", system-ui,
+    sans-serif;
+}
+
+/* Fallback opaque tint if native vibrancy is ever disabled on Windows (non-Clear themes). */
 [data-platform="windows"][data-native-vibrancy="false"]:not([data-glass-theme="clear"]) {
-  --toprail-glass-bg: rgba(14, 16, 22, 0.95);
+  --toprail-glass-bg: rgba(14, 16, 22, 0.94);
 }
 
 [data-platform="windows"][data-native-vibrancy="false"][data-glass-theme="frosted"] {
-  --toprail-glass-bg: rgba(24, 28, 40, 0.92);
+  --toprail-glass-bg: rgba(24, 28, 40, 0.9);
+}
+
+/* Windows DirectComposition rounded Acrylic glass: subtle top specular highlight + crisp rim. */
+[data-platform="windows"][data-native-vibrancy="true"] {
+  --toprail-rim-top: rgba(255, 255, 255, 0.14);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.055);
+  --toprail-rim-bottom: rgba(255, 255, 255, 0.015);
+}
+
+/* Windows Overlay window (`Toprail Palette`) uses Win11 native `DWMWCP_ROUND` (~8px) +
+ * `DWMSBT_TRANSIENTWINDOW` Acrylic. Match the outer CSS radius to 8px so there is zero double-corner
+ * mismatch, and stabilize dark tint across Obsidian/Frosted/Clear for crisp readability over light apps. */
+[data-platform="windows"] .toprail-overlay-shell {
+  border-radius: 8px;
+}
+
+[data-platform="windows"][data-native-vibrancy="true"] .toprail-overlay-shell {
+  --toprail-glass-bg: rgba(10, 13, 20, 0.78);
+}
+
+[data-platform="windows"][data-native-vibrancy="true"][data-glass-theme="frosted"] .toprail-overlay-shell {
+  --toprail-glass-bg: rgba(15, 19, 30, 0.64);
+}
+
+[data-platform="windows"][data-glass-theme="clear"] .toprail-overlay-shell {
+  --toprail-glass-bg: rgba(10, 12, 18, 0.86);
 }
 
 html,
@@ -181,20 +211,22 @@ body,
   box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.52);
 }
 
-/* The Windows HUD window is exactly the island's ActiveRect, so an outer box-shadow cannot paint
- * past it: it fills the transparent rounded-corner cutouts and then stops on the window's square
- * corner, reading as a hard wedge/line at the island's corners (Windows draws no native panel
- * shadow to replace it). Keep the inset rim and drop every outer shadow. */
-[data-platform="windows"] .toprail-glass {
-  box-shadow: none;
+/* With the fixed full-envelope HUD HWND on Windows, the island has generous transparent padding on
+ * left, right, and bottom so soft floating shadows paint naturally without corner clipping. */
+[data-platform="windows"][data-native-vibrancy="true"] .toprail-glass {
+  box-shadow:
+    0 14px 30px -10px rgba(0, 0, 0, 0.42),
+    0 4px 12px -4px rgba(0, 0, 0, 0.28);
 }
 
 [data-platform="windows"] .toprail-pill-glass {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 8px 18px -6px rgba(0, 0, 0, 0.48),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
 }
 
 [data-platform="windows"] .toprail-pill-glass[data-flush-top="true"] {
-  box-shadow: none;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.46);
 }
 
 .toprail-popover-glass {

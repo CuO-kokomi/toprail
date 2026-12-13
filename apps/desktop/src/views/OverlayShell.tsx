@@ -78,7 +78,7 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
       className={`flex w-full h-full items-center justify-center ${isPreview ? 'p-3' : 'p-0'}`}
     >
       <div
-        className={`relative flex flex-col w-full h-full rounded-[24px] toprail-glass overflow-hidden text-white ${
+        className={`toprail-overlay-shell relative flex flex-col w-full h-full rounded-[24px] toprail-glass overflow-hidden text-white ${
           isPreview ? 'max-w-[860px] max-h-[520px]' : ''
         }`}
       >
