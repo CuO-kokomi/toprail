@@ -69,8 +69,9 @@ cd apps\desktop; npm run typecheck; npm run build
 2. **彻底根治右键菜单/聚焦后的 28px 顶部白条与系统关闭 X**：
    - `strip_native_caption` 将 HUD 转为纯 `WS_POPUP`（移除 `WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MINIMIZEBOX|WS_MAXIMIZEBOX`），并安装轻量 WndProc 子类拦截 `WM_NCCALCSIZE`/`WM_NCPAINT`/`WM_NCACTIVATE`（返回 0/0/1）。
    - 否则在 `popup_menu` 调用 `SetForegroundWindow` 或点击输入框激活 HUD 时，Win11 DWM / `tao` 会在 `y = 0..28` 画一条半透明白色伪标题栏。
-3. **Overlay 窗口（设置 / 翻译 / 费用 / 会话）对齐 Win11 原生 Acrylic**：
-   - `Toprail Palette` 启用 Win11 `DWMSBT_TRANSIENTWINDOW` + `DWMWCP_ROUND`（8px 原生圆角 + 原生阴影）；`[data-platform="windows"] .toprail-overlay-shell` 匹配 `border-radius: 8px` 消除 8px/24px 双重圆角错位，并针对浅色系统主题调优了 Obsidian / Frosted / Clear 三档深色底衬（修复 Clear 主题下设置面板发白看不清的问题）。
+3. **Overlay 窗口（设置 / 翻译 / 费用 / 会话）升级为与灵动岛同源的 DirectComposition 24px 圆角液态玻璃 + 防卡死修复**：
+   - `Toprail Palette` 同样改用独立的 `WindowsBackdropHost`（DirectComposition `HostBackdropBrush` + `D2D1GaussianBlur` + `D2D1Saturation` + `24px` 圆角），通过 WndProc 子类实时同步 `WM_WINDOWPOSCHANGED` / `WM_SHOWWINDOW`，玻璃质感、饱和度与圆角与灵动岛 100% 一致，且不受 Windows 浅色模式发白影响。
+   - 根治弹出面板卡死：移除 `activate_and_focus_window` 中可能引发跨进程输入队列死锁的 `AttachThreadInput`；消除 `OverlayShell.tsx` 标题栏同时挂 `data-tauri-drag-region` 与 `startDragging()` 的重复拖拽触发；将 `search_sessions`、`get_doctor_report` 及 `update_app_settings` 的磁盘/剪贴板 I/O 移入阻塞池线程；HUD 悬停检测在 Overlay 位于其上方时主动让出穿透，避免重叠区抢点击。
 4. **原生 Win11 深色右键菜单（P2）**：
    - 进程启动早期调用 `uxtheme.dll` 序号 `135` (`SetPreferredAppMode(ForceDark = 2)`) + `136` (`FlushMenuThemes`)，HUD 右键菜单与系统托盘右键菜单均以 Win11 原生深色圆角样式渲染。
 5. **原生右键菜单不能触发收起**：菜单盖住光标会让 WebView 收到 mouseleave，而主线程阻塞在

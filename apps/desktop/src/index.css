@@ -118,23 +118,16 @@
   --toprail-rim-bottom: rgba(255, 255, 255, 0.015);
 }
 
-/* Windows Overlay window (`Toprail Palette`) uses Win11 native `DWMWCP_ROUND` (~8px) +
- * `DWMSBT_TRANSIENTWINDOW` Acrylic. Match the outer CSS radius to 8px so there is zero double-corner
- * mismatch, and stabilize dark tint across Obsidian/Frosted/Clear for crisp readability over light apps. */
-[data-platform="windows"] .toprail-overlay-shell {
-  border-radius: 8px;
-}
-
-[data-platform="windows"][data-native-vibrancy="true"] .toprail-overlay-shell {
-  --toprail-glass-bg: rgba(10, 13, 20, 0.78);
-}
-
-[data-platform="windows"][data-native-vibrancy="true"][data-glass-theme="frosted"] .toprail-overlay-shell {
-  --toprail-glass-bg: rgba(15, 19, 30, 0.64);
+/* Windows Overlay window (`Toprail Palette`) uses the exact same DirectComposition 24px rounded
+ * Liquid Glass engine as the HUD (`WindowsBackdropHost`). Reserve 12px transparent outer padding
+ * inside the frameless HWND so the 24px glass card paints a natural soft floating drop shadow with
+ * zero corner clipping; `Clear` keeps translucent readability over bright wallpapers. */
+[data-platform="windows"] .toprail-overlay-frame {
+  padding: 12px;
 }
 
 [data-platform="windows"][data-glass-theme="clear"] .toprail-overlay-shell {
-  --toprail-glass-bg: rgba(10, 12, 18, 0.86);
+  --toprail-glass-bg: rgba(8, 10, 14, 0.62);
 }
 
 html,

@@ -25,9 +25,9 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, GlobalFree, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, POINT, RECT, WPARAM,
 };
 use windows_sys::Win32::Graphics::Dwm::{
-    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW,
-    DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
+    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE, DWMWA_BORDER_COLOR,
+    DWMWA_COLOR_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SetWindowRgn, HMONITOR, MONITORINFO,
@@ -46,8 +46,7 @@ use windows_sys::Win32::System::Memory::{
 };
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::System::Threading::{
-    AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
-    PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
@@ -57,14 +56,15 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, CallWindowProcW, EnumWindows, GetCursorPos, GetForegroundWindow,
-    GetGUIThreadInfo, GetMenu, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
+    GetGUIThreadInfo, GetMenu, GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE,
-    GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SM_CMONITORS, SWP_ASYNCWINDOWPOS,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE, SW_SHOW, WM_NCACTIVATE,
-    WM_NCCALCSIZE, WM_NCDESTROY, WM_NCPAINT, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
-    WS_SYSMENU, WS_THICKFRAME,
+    GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, GW_HWNDPREV, HWND_TOPMOST, SM_CMONITORS,
+    SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_RESTORE,
+    SW_SHOW, WM_MOVE, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCPAINT, WM_SHOWWINDOW,
+    WM_SIZE, WM_WINDOWPOSCHANGED, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
+    WS_THICKFRAME,
 };
 
 use crate::clipboard_guard::ClipboardInspection;
@@ -79,6 +79,8 @@ const POLL_INTERVAL_MS: u64 = 12; // ~83 Hz for crisp, instant hover transitions
 const MONITOR_CHECK_INTERVAL_TICKS: u32 = 40; // ~480 ms
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const EXPANDED_HOVER_HYSTERESIS_LOGICAL: f64 = 6.0;
+const OVERLAY_SHADOW_PADDING_LOGICAL: f64 = 12.0;
+const OVERLAY_CORNER_RADIUS_LOGICAL: f64 = 24.0;
 
 const WCA_ACCENT_POLICY: u32 = 19;
 const ACCENT_DISABLED: u32 = 0;
@@ -187,6 +189,124 @@ static SELECTION_CAPTURE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
 static HUD_SUBCLASSED_HWND: AtomicIsize = AtomicIsize::new(0);
 static HUD_ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+
+static OVERLAY_SUBCLASSED_HWND: AtomicIsize = AtomicIsize::new(0);
+static OVERLAY_ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+static OVERLAY_BACKDROP_HOOK: OnceLock<Mutex<Option<Arc<WindowsBackdropHost>>>> = OnceLock::new();
+
+fn overlay_backdrop_hook() -> &'static Mutex<Option<Arc<WindowsBackdropHost>>> {
+    OVERLAY_BACKDROP_HOOK.get_or_init(|| Mutex::new(None))
+}
+
+fn sync_overlay_backdrop_from_hwnd(hwnd: HWND, host: &WindowsBackdropHost) {
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let visible = unsafe { IsWindowVisible(hwnd) != 0 };
+    if unsafe { GetWindowRect(hwnd, &mut rect) == 0 } {
+        return;
+    }
+    let w_px = (rect.right - rect.left).max(1);
+    let h_px = (rect.bottom - rect.top).max(1);
+    let scale = WindowsWindowController::dpi_scale_for_hwnd(hwnd).clamp(1.0, 4.0) as f32;
+    let pad_px = (OVERLAY_SHADOW_PADDING_LOGICAL as f32 * scale).round();
+    let radius_px = (OVERLAY_CORNER_RADIUS_LOGICAL as f32 * scale).round();
+    let inner_w = (w_px as f32 - pad_px * 2.0).max(1.0);
+    let inner_h = (h_px as f32 - pad_px * 2.0).max(1.0);
+    let bounds = (rect.left, rect.top, w_px, h_px);
+
+    host.update(|b| {
+        let bounds_changed = b.window_bounds != bounds || b.hud_hwnd != hwnd as isize;
+        b.hud_hwnd = hwnd as isize;
+        b.window_bounds = bounds;
+        if bounds_changed {
+            b.bounds_gen = b.bounds_gen.wrapping_add(1);
+        }
+        b.x_px = pad_px;
+        b.y_px = pad_px;
+        b.w_px = inner_w;
+        b.h_px = inner_h;
+        b.radius_px = radius_px;
+        b.square_top_corners = false;
+        b.visible = visible;
+        b.hud_visible = visible;
+    });
+}
+
+/// Subclasses the frameless Overlay HWND to eliminate DWM caption bars AND synchronize the
+/// DirectComposition rounded Liquid Glass backdrop on every move, resize, show, and hide.
+unsafe extern "system" fn overlay_frameless_wndproc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let orig_raw = OVERLAY_ORIG_WNDPROC.load(Ordering::Acquire);
+    match msg {
+        WM_NCCALCSIZE if wparam != 0 => return 0,
+        WM_NCPAINT => return 0,
+        WM_NCACTIVATE => return 1,
+        WM_NCDESTROY if orig_raw != 0 => {
+            let _ = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, orig_raw);
+            OVERLAY_SUBCLASSED_HWND.store(0, Ordering::Release);
+            OVERLAY_ORIG_WNDPROC.store(0, Ordering::Release);
+            if let Ok(mut slot) = overlay_backdrop_hook().lock() {
+                *slot = None;
+            }
+        }
+        _ => {}
+    }
+
+    let result = if orig_raw != 0 {
+        let orig: WndProcFn = std::mem::transmute(orig_raw);
+        CallWindowProcW(Some(orig), hwnd, msg, wparam, lparam)
+    } else {
+        0
+    };
+
+    if matches!(msg, WM_WINDOWPOSCHANGED | WM_SIZE | WM_MOVE | WM_SHOWWINDOW) {
+        if let Ok(slot) = overlay_backdrop_hook().try_lock() {
+            if let Some(ref host) = *slot {
+                sync_overlay_backdrop_from_hwnd(hwnd, host);
+            }
+        }
+    }
+    result
+}
+
+fn install_overlay_frameless_subclass(hwnd: HWND) {
+    let raw = hwnd as isize;
+    if OVERLAY_SUBCLASSED_HWND.load(Ordering::Acquire) == raw {
+        return;
+    }
+    unsafe {
+        let prev = SetWindowLongPtrW(
+            hwnd,
+            GWLP_WNDPROC,
+            overlay_frameless_wndproc as *const () as isize,
+        );
+        if prev != 0 {
+            OVERLAY_ORIG_WNDPROC.store(prev, Ordering::Release);
+            OVERLAY_SUBCLASSED_HWND.store(raw, Ordering::Release);
+        }
+    }
+}
+
+fn is_window_above(candidate: HWND, reference: HWND) -> bool {
+    let mut cur = unsafe { GetWindow(reference, GW_HWNDPREV) };
+    let mut steps = 0;
+    while !cur.is_null() && steps < 64 {
+        if cur == candidate {
+            return true;
+        }
+        cur = unsafe { GetWindow(cur, GW_HWNDPREV) };
+        steps += 1;
+    }
+    false
+}
 
 type WndProcFn = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
 
@@ -361,12 +481,14 @@ struct WindowsWindowInner {
     hwnd: Option<isize>,
     overlay_hwnd: Option<isize>,
     backdrop: Option<Arc<WindowsBackdropHost>>,
+    overlay_backdrop: Option<Arc<WindowsBackdropHost>>,
     envelope: HudEnvelope,
     placement: PlacementMode,
     glass_theme: GlassTheme,
     region: InteractiveRegionState,
     last_hud_bounds: Option<(i32, i32, i32, i32)>,
     last_hud_visible: bool,
+    last_overlay_visible: bool,
     frontend_synced: bool,
     last_monitor: Option<MonitorMetrics>,
     last_monitor_count: i32,
@@ -634,13 +756,16 @@ impl WindowsWindowController {
     fn poll_once(inner_arc: &Arc<Mutex<WindowsWindowInner>>, force_emit_if_inside: bool) {
         let (
             hwnd_raw,
+            overlay_hwnd_raw,
             rect,
             prev_inside,
             prev_visible,
+            prev_overlay_visible,
             frontend_synced,
             cached_scale,
             hover_cb,
             backdrop,
+            overlay_backdrop,
         ) = {
             let Ok(guard) = inner_arc.lock() else {
                 return;
@@ -650,9 +775,11 @@ impl WindowsWindowController {
             };
             (
                 hwnd,
+                guard.overlay_hwnd,
                 guard.region.rect,
                 guard.region.cursor_inside,
                 guard.last_hud_visible,
+                guard.last_overlay_visible,
                 guard.frontend_synced,
                 guard
                     .last_monitor
@@ -661,8 +788,45 @@ impl WindowsWindowController {
                     .unwrap_or(1.0),
                 guard.hover_cb.clone(),
                 guard.backdrop.clone(),
+                guard.overlay_backdrop.clone(),
             )
         };
+
+        // Keep Overlay DirectComposition backdrop visibility synchronized even if a hide/show
+        // bypasses WM_SHOWWINDOW.
+        let mut overlay_blocks_hud = false;
+        let mut cursor = POINT { x: 0, y: 0 };
+        let has_cursor = unsafe { GetCursorPos(&mut cursor) != 0 };
+
+        if let Some(ov_raw) = overlay_hwnd_raw {
+            let ov_hwnd = ov_raw as HWND;
+            let ov_vis = unsafe { IsWindowVisible(ov_hwnd) != 0 };
+            if ov_vis != prev_overlay_visible {
+                if let Ok(mut guard) = inner_arc.lock() {
+                    guard.last_overlay_visible = ov_vis;
+                }
+                if let Some(ref ov_host) = overlay_backdrop {
+                    sync_overlay_backdrop_from_hwnd(ov_hwnd, ov_host);
+                }
+            }
+            if ov_vis && has_cursor {
+                let mut ov_rect = RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                };
+                if unsafe { GetWindowRect(ov_hwnd, &mut ov_rect) != 0 }
+                    && cursor.x >= ov_rect.left
+                    && cursor.x < ov_rect.right
+                    && cursor.y >= ov_rect.top
+                    && cursor.y < ov_rect.bottom
+                    && is_window_above(ov_hwnd, hwnd_raw as HWND)
+                {
+                    overlay_blocks_hud = true;
+                }
+            }
+        }
 
         let hwnd = hwnd_raw as HWND;
         let hud_visible = unsafe { IsWindowVisible(hwnd) != 0 };
@@ -694,17 +858,14 @@ impl WindowsWindowController {
             return;
         }
 
-        let mut cursor = POINT { x: 0, y: 0 };
         let mut win_rect = RECT {
             left: 0,
             top: 0,
             right: 0,
             bottom: 0,
         };
-        unsafe {
-            if GetCursorPos(&mut cursor) == 0 || GetWindowRect(hwnd, &mut win_rect) == 0 {
-                return;
-            }
+        if !has_cursor || unsafe { GetWindowRect(hwnd, &mut win_rect) == 0 } {
+            return;
         }
 
         let scale = if cached_scale > 0.5 {
@@ -719,9 +880,10 @@ impl WindowsWindowController {
         } else {
             0.0
         };
-        let inside = cursor_inside_active_rect(local_x, local_y, &rect, buffer_logical);
+        let inside = !overlay_blocks_hud
+            && cursor_inside_active_rect(local_x, local_y, &rect, buffer_logical);
 
-        // Pass clicks straight through to apps/desktop outside the island rect.
+        // Pass clicks straight through to apps/desktop outside the island rect (or behind Overlay).
         Self::set_click_through(hwnd, !inside);
 
         let should_emit = if !frontend_synced {
@@ -744,51 +906,53 @@ impl WindowsWindowController {
         }
     }
 
-    fn apply_overlay_vibrancy(hwnd: HWND, theme: GlassTheme) {
+    /// Configures the transparent Overlay (`Toprail Palette`) HWND identically to the HUD:
+    /// borderless `WS_POPUP` (retaining `WS_THICKFRAME` for smooth resizing) with zero DWM
+    /// system backdrop (eliminating Light-Mode milky tint and DWM drag/theme hangs). Real
+    /// 24px rounded behind-window Liquid Glass blur is composited by its DirectComposition
+    /// `WindowsBackdropHost` sibling directly beneath this HWND.
+    fn apply_overlay_transparent_chrome(hwnd: HWND) {
+        install_overlay_frameless_subclass(hwnd);
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let strip_mask = (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
+            let stripped = (style & !strip_mask) | (WS_POPUP as isize);
+            if stripped != style {
+                SetWindowLongPtrW(hwnd, GWL_STYLE, stripped);
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE
+                        | SWP_NOSIZE
+                        | SWP_NOACTIVATE
+                        | SWP_FRAMECHANGED
+                        | SWP_ASYNCWINDOWPOS,
+                );
+            }
+        }
         set_dwm_dark_mode(hwnd);
         set_dwm_border_none(hwnd);
-        let preference: i32 = DWMWCP_ROUND;
+        set_dwm_frame_extended(hwnd, false);
+        set_window_composition_acrylic(hwnd, false, GlassTheme::Clear);
+        let backdrop: i32 = DWMSBT_NONE;
+        let preference: i32 = DWMWCP_DONOTROUND;
         unsafe {
-            // Applies crisp rounded corners on Windows 11; gracefully ignored on Windows 10.
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE as u32,
+                (&backdrop as *const i32).cast(),
+                std::mem::size_of::<i32>() as u32,
+            );
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE as u32,
                 (&preference as *const i32).cast(),
                 std::mem::size_of::<i32>() as u32,
             );
-        }
-        if theme == GlassTheme::Clear {
-            // Original transparent look: no native backdrop, no extended frame.
-            set_dwm_frame_extended(hwnd, false);
-            let none_backdrop: i32 = DWMSBT_NONE;
-            unsafe {
-                let _ = DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_SYSTEMBACKDROP_TYPE as u32,
-                    (&none_backdrop as *const i32).cast(),
-                    std::mem::size_of::<i32>() as u32,
-                );
-            }
-            set_window_composition_acrylic(hwnd, false, theme);
-            return;
-        }
-
-        set_dwm_frame_extended(hwnd, true);
-        let backdrop: i32 = DWMSBT_TRANSIENTWINDOW;
-        unsafe {
-            // Windows 11 22H2+ native Acrylic transient backdrop (zero drag lag).
-            let hr = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_SYSTEMBACKDROP_TYPE as u32,
-                (&backdrop as *const i32).cast(),
-                std::mem::size_of::<i32>() as u32,
-            );
-            if hr != 0 {
-                // Windows 10 / pre-22H2 fallback via SetWindowCompositionAttribute Acrylic.
-                // The extended frame is not needed there and would leave a 1px border.
-                set_dwm_frame_extended(hwnd, false);
-                set_window_composition_acrylic(hwnd, true, theme);
-            }
         }
     }
 
@@ -907,8 +1071,14 @@ impl WindowsWindowController {
 impl Drop for WindowsWindowController {
     fn drop(&mut self) {
         self.stop_hover_tracking();
+        if let Ok(mut slot) = overlay_backdrop_hook().lock() {
+            *slot = None;
+        }
         if let Ok(mut guard) = self.inner.lock() {
             if let Some(host) = guard.backdrop.take() {
+                host.shutdown();
+            }
+            if let Some(host) = guard.overlay_backdrop.take() {
                 host.shutdown();
             }
         }
@@ -1023,7 +1193,7 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn set_glass_theme(&self, theme: GlassTheme) -> Result<(), PlatformError> {
-        let (overlay_hwnd_raw, rect, scale, backdrop) = {
+        let (overlay_hwnd_raw, rect, scale, backdrop, overlay_backdrop) = {
             let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
@@ -1038,12 +1208,16 @@ impl PlatformWindowOps for WindowsWindowController {
                 guard.region.rect,
                 scale,
                 guard.backdrop.clone(),
+                guard.overlay_backdrop.clone(),
             )
         };
 
         Self::sync_backdrop_rect(backdrop.as_ref(), &rect, scale, theme);
-        if let Some(h) = overlay_hwnd_raw {
-            Self::apply_overlay_vibrancy(h as HWND, theme);
+        if let Some(ref ov_host) = overlay_backdrop {
+            ov_host.update(|b| b.theme = theme);
+            if let Some(h) = overlay_hwnd_raw {
+                sync_overlay_backdrop_from_hwnd(h as HWND, ov_host);
+            }
         }
         Ok(())
     }
@@ -1062,9 +1236,60 @@ impl PlatformWindowOps for WindowsWindowController {
             }
         };
         let hwnd = hwnd_raw as HWND;
-        Self::apply_overlay_vibrancy(hwnd, theme);
+        Self::apply_overlay_transparent_chrome(hwnd);
+
+        let existing = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|g| g.overlay_backdrop.clone());
+
+        let mut win_rect = RECT {
+            left: 0,
+            top: 0,
+            right: 820,
+            bottom: 460,
+        };
+        unsafe {
+            let _ = GetWindowRect(hwnd, &mut win_rect);
+        }
+        let visible = unsafe { IsWindowVisible(hwnd) != 0 };
+        let w_px = (win_rect.right - win_rect.left).max(1);
+        let h_px = (win_rect.bottom - win_rect.top).max(1);
+        let scale = Self::dpi_scale_for_hwnd(hwnd).clamp(1.0, 4.0) as f32;
+        let pad_px = (OVERLAY_SHADOW_PADDING_LOGICAL as f32 * scale).round();
+        let radius_px = (OVERLAY_CORNER_RADIUS_LOGICAL as f32 * scale).round();
+
+        let ov_backdrop = existing.or_else(|| {
+            WindowsBackdropHost::start(BackdropState {
+                hud_hwnd: hwnd_raw,
+                window_bounds: (win_rect.left, win_rect.top, w_px, h_px),
+                x_px: pad_px,
+                y_px: pad_px,
+                w_px: (w_px as f32 - pad_px * 2.0).max(1.0),
+                h_px: (h_px as f32 - pad_px * 2.0).max(1.0),
+                radius_px,
+                square_top_corners: false,
+                visible,
+                hud_visible: visible,
+                theme,
+                bounds_gen: 1,
+            })
+            .map(Arc::new)
+        });
+
+        if let Some(ref host) = ov_backdrop {
+            if let Ok(mut slot) = overlay_backdrop_hook().lock() {
+                *slot = Some(Arc::clone(host));
+            }
+            host.update(|b| b.theme = theme);
+            sync_overlay_backdrop_from_hwnd(hwnd, host);
+        }
+
         if let Ok(mut guard) = self.inner.lock() {
             guard.overlay_hwnd = Some(hwnd_raw);
+            guard.overlay_backdrop = ov_backdrop;
+            guard.last_overlay_visible = visible;
             guard.glass_theme = theme;
         }
         Ok(())
@@ -1081,38 +1306,25 @@ impl PlatformWindowOps for WindowsWindowController {
         };
         let hwnd = hwnd_raw as HWND;
 
+        // Avoid cross-process `AttachThreadInput` — attaching to a busy, elevated, or UWP
+        // foreground thread can deadlock the overlay UI thread on Windows.
         unsafe {
             if IsIconic(hwnd) != 0 {
                 ShowWindow(hwnd, SW_RESTORE);
             } else {
                 ShowWindow(hwnd, SW_SHOW);
             }
-
-            let fg_hwnd = GetForegroundWindow();
-            let fg_tid = if !fg_hwnd.is_null() {
-                GetWindowThreadProcessId(fg_hwnd, std::ptr::null_mut())
-            } else {
-                0
-            };
-            let cur_tid = GetCurrentThreadId();
-            let target_tid = GetWindowThreadProcessId(hwnd, std::ptr::null_mut());
-
-            let attached_fg =
-                fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
-            let attached_target = target_tid != 0
-                && target_tid != cur_tid
-                && target_tid != fg_tid
-                && AttachThreadInput(cur_tid, target_tid, 1) != 0;
-
             let _ = BringWindowToTop(hwnd);
             let _ = SetForegroundWindow(hwnd);
             let _ = SetFocus(hwnd);
+        }
 
-            if attached_target {
-                let _ = AttachThreadInput(cur_tid, target_tid, 0);
-            }
-            if attached_fg {
-                let _ = AttachThreadInput(cur_tid, fg_tid, 0);
+        if let Ok(guard) = self.inner.lock() {
+            if guard.overlay_hwnd == Some(hwnd_raw) {
+                if let Some(ref ov_host) = guard.overlay_backdrop {
+                    sync_overlay_backdrop_from_hwnd(hwnd, ov_host);
+                    ov_host.check_z_order();
+                }
             }
         }
         Ok(())

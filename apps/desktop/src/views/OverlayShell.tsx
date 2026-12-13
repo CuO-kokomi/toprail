@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent } from 'react';
+import { useCallback, useEffect, type MouseEvent } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Activity,
@@ -41,13 +41,13 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
     }
   }, [initialTab, setOverlayTab]);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (onClosePreview) {
       onClosePreview();
       return;
     }
     void tauriBridge.toggleOverlayWindow(false);
-  };
+  }, [onClosePreview]);
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -57,7 +57,7 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, [handleClose]);
 
   const isPreview = Boolean(onClosePreview);
 
@@ -75,16 +75,15 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
 
   return (
     <div
-      className={`flex w-full h-full items-center justify-center ${isPreview ? 'p-3' : 'p-0'}`}
+      className={`toprail-overlay-frame flex w-full h-full items-center justify-center ${isPreview ? 'p-3' : 'p-0'}`}
     >
       <div
         className={`toprail-overlay-shell relative flex flex-col w-full h-full rounded-[24px] toprail-glass overflow-hidden text-white ${
           isPreview ? 'max-w-[860px] max-h-[520px]' : ''
         }`}
       >
-        {/* Spotlight Header & Tab Switcher */}
+        {/* Spotlight Header & Tab Switcher — drag handled solely by onMouseDown (no duplicate data-tauri-drag-region) */}
         <header
-          data-tauri-drag-region
           onMouseDown={handleHeaderMouseDown}
           className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-white/10 shrink-0 cursor-grab active:cursor-grabbing select-none"
         >

@@ -97,8 +97,12 @@ pub fn update_app_settings(
     }
 
     if settings.clipboard_opt_in && !prev_clipboard_opt_in {
-        // Immediately snapshot current clipboard through OS concealment + SecretScrubber guard.
-        let _ = snapshot_clipboard_once(&app, &state);
+        // Offload initial clipboard snapshot so Win32 OpenClipboard retries never block the UI thread.
+        let app_clip = app.clone();
+        let state_clip = Arc::clone(state.inner());
+        tauri::async_runtime::spawn_blocking(move || {
+            let _ = snapshot_clipboard_once(&app_clip, &state_clip);
+        });
     }
     if settings.clipboard_opt_in != prev_clipboard_opt_in {
         if let Ok(clip) = state.clipboard.lock() {
@@ -121,7 +125,10 @@ pub fn update_app_settings(
             tracing::warn!(error = %err, ?glass_theme, "failed to update HUD glass theme");
         }
     });
-    save_settings_to_disk(&settings);
+    let settings_for_disk = settings.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        save_settings_to_disk(&settings_for_disk);
+    });
     let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
     Ok(settings)
 }
@@ -468,15 +475,20 @@ fn focus_session_by_id(state: &AppState, session_id: &str) -> bool {
 }
 
 #[tauri::command]
-pub fn search_sessions(
+pub async fn search_sessions(
     state: State<'_, Arc<AppState>>,
     query: SessionSearchQuery,
 ) -> Result<Vec<SessionHistoryEntry>, String> {
-    let index = state
-        .session_index
-        .lock()
-        .map_err(|_| "session_index_lock_poisoned".to_string())?;
-    index.search(&query).map_err(|e| e.to_string())
+    let state_bg = Arc::clone(state.inner());
+    tokio::task::spawn_blocking(move || {
+        let index = state_bg
+            .session_index
+            .lock()
+            .map_err(|_| "session_index_lock_poisoned".to_string())?;
+        index.search(&query).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -913,79 +925,84 @@ pub fn launch_quick_slot(
 // ============================================================================
 
 #[tauri::command]
-pub fn get_doctor_report(state: State<'_, Arc<AppState>>) -> DoctorReport {
-    let t0 = Instant::now();
-    let mut checks = Vec::new();
+pub async fn get_doctor_report(state: State<'_, Arc<AppState>>) -> Result<DoctorReport, String> {
+    let state_bg = Arc::clone(state.inner());
+    tokio::task::spawn_blocking(move || {
+        let t0 = Instant::now();
+        let mut checks = Vec::new();
 
-    let server_port = state.current_server_port();
-    let runtime_path = runtime_file_path();
-    let hook_bin = resolve_hook_binary_path();
-    let hook_bin_str = hook_bin.to_string_lossy().into_owned();
+        let server_port = state_bg.current_server_port();
+        let runtime_path = runtime_file_path();
+        let hook_bin = resolve_hook_binary_path();
+        let hook_bin_str = hook_bin.to_string_lossy().into_owned();
 
-    checks.push(DoctorCheckItem {
-        id: "loopback_server".into(),
-        status: if server_port.is_some() {
-            DoctorCheckStatus::Pass
-        } else {
-            DoctorCheckStatus::Fail
-        },
-        detail_value: server_port.map(|p| format!("127.0.0.1:{p}")),
-        latency_ms: Some(t0.elapsed().as_millis() as u64),
-    });
+        checks.push(DoctorCheckItem {
+            id: "loopback_server".into(),
+            status: if server_port.is_some() {
+                DoctorCheckStatus::Pass
+            } else {
+                DoctorCheckStatus::Fail
+            },
+            detail_value: server_port.map(|p| format!("127.0.0.1:{p}")),
+            latency_ms: Some(t0.elapsed().as_millis() as u64),
+        });
 
-    checks.push(DoctorCheckItem {
-        id: "runtime_auth_file".into(),
-        status: if runtime_path.exists() {
-            DoctorCheckStatus::Pass
-        } else {
-            DoctorCheckStatus::Warn
-        },
-        detail_value: Some(runtime_path.to_string_lossy().into_owned()),
-        latency_ms: None,
-    });
+        checks.push(DoctorCheckItem {
+            id: "runtime_auth_file".into(),
+            status: if runtime_path.exists() {
+                DoctorCheckStatus::Pass
+            } else {
+                DoctorCheckStatus::Warn
+            },
+            detail_value: Some(runtime_path.to_string_lossy().into_owned()),
+            latency_ms: None,
+        });
 
-    checks.push(DoctorCheckItem {
-        id: "hook_binary".into(),
-        status: if hook_bin.is_file() {
-            DoctorCheckStatus::Pass
-        } else {
-            DoctorCheckStatus::Warn
-        },
-        detail_value: Some(hook_bin_str.clone()),
-        latency_ms: None,
-    });
+        checks.push(DoctorCheckItem {
+            id: "hook_binary".into(),
+            status: if hook_bin.is_file() {
+                DoctorCheckStatus::Pass
+            } else {
+                DoctorCheckStatus::Warn
+            },
+            detail_value: Some(hook_bin_str.clone()),
+            latency_ms: None,
+        });
 
-    let fts_count = state
-        .session_index
-        .lock()
-        .ok()
-        .and_then(|idx| idx.total_count().ok())
-        .unwrap_or(0);
-    checks.push(DoctorCheckItem {
-        id: "fts5_session_index".into(),
-        status: DoctorCheckStatus::Pass,
-        detail_value: Some(fts_count.to_string()),
-        latency_ms: None,
-    });
+        let fts_count = state_bg
+            .session_index
+            .lock()
+            .ok()
+            .and_then(|idx| idx.total_count().ok())
+            .unwrap_or(0);
+        checks.push(DoctorCheckItem {
+            id: "fts5_session_index".into(),
+            status: DoctorCheckStatus::Pass,
+            detail_value: Some(fts_count.to_string()),
+            latency_ms: None,
+        });
 
-    let installed_agents = state.adapters.detect_installed().len();
-    checks.push(DoctorCheckItem {
-        id: "detected_agents".into(),
-        status: if installed_agents > 0 {
-            DoctorCheckStatus::Pass
-        } else {
-            DoctorCheckStatus::Warn
-        },
-        detail_value: Some(format!("{installed_agents}/5")),
-        latency_ms: None,
-    });
+        let installed_agents = state_bg.adapters.detect_installed().len();
+        checks.push(DoctorCheckItem {
+            id: "detected_agents".into(),
+            status: if installed_agents > 0 {
+                DoctorCheckStatus::Pass
+            } else {
+                DoctorCheckStatus::Warn
+            },
+            detail_value: Some(format!("{installed_agents}/5")),
+            latency_ms: None,
+        });
 
-    DoctorReport {
-        checks,
-        server_port,
-        hook_binary_path: Some(hook_bin_str),
-        checked_at: Utc::now(),
-    }
+        DoctorReport {
+            checks,
+            server_port,
+            hook_binary_path: Some(hook_bin_str),
+            checked_at: Utc::now(),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
