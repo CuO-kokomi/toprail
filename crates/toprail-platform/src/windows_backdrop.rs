@@ -43,9 +43,10 @@ use windows::Win32::System::WinRT::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, GetWindow,
     PostMessageW, PostQuitMessage, RegisterClassW, SetWindowPos, ShowWindow, TranslateMessage,
-    GW_HWNDNEXT, MSG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, WM_APP,
-    WM_CLOSE, WM_DESTROY, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    GW_HWNDNEXT, HTTRANSPARENT, MSG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+    SW_HIDE, WM_APP, WM_CLOSE, WM_DESTROY, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::UI::Color;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
@@ -518,6 +519,7 @@ unsafe extern "system" fn backdrop_wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match msg {
+        WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
         WM_CLOSE => {
             let _ = DestroyWindow(hwnd);
             LRESULT(0)
@@ -609,7 +611,10 @@ impl WindowsBackdropHost {
                 let (bx, by, bw, bh) = initial.window_bounds;
                 let Ok(hwnd) = (unsafe {
                     CreateWindowExW(
+                        // WS_EX_LAYERED is REQUIRED alongside WS_EX_TRANSPARENT for cross-process
+                        // Win32 click-through on WS_EX_NOREDIRECTIONBITMAP DirectComposition windows.
                         WS_EX_NOREDIRECTIONBITMAP
+                            | WS_EX_LAYERED
                             | WS_EX_TOOLWINDOW
                             | WS_EX_TOPMOST
                             | WS_EX_NOACTIVATE

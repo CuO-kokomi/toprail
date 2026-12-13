@@ -43,9 +43,10 @@ Win32/DWM debugging playbook. Keep this file in sync when platform invariants ch
    animation frame — per-frame HWND resizes cause WebView2 DXGI swapchain black flashes, flex
    misalignment, and shadow clipping. Instead, `hud` stays fixed at `HudEnvelope` bounds with
    `WS_EX_TRANSPARENT` toggled dynamically by ~83Hz hit-testing against `ActiveRect`, while the
-   click-through `WS_EX_NOREDIRECTIONBITMAP` backdrop HWND (`windows_backdrop.rs`) sits immediately
+   click-through `WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TRANSPARENT` backdrop HWND (`windows_backdrop.rs`) sits immediately
    beneath it (`SetWindowPos(backdrop, hud, ...)`), updating only 6 `Windows.UI.Composition` visual
-   floats per frame.
+   floats per frame. (`WS_EX_LAYERED` is mandatory alongside `WS_EX_TRANSPARENT` for cross-process
+   click-through on DirectComposition HWNDs.)
 2. **Frontend reports the actual `getBoundingClientRect()` every frame** so native vibrancy masks
    (macOS `NSVisualEffectView`, Windows DirectComposition `CompositionRoundedRectangleGeometry`)
    and hit-test regions follow spring animations 1:1. The island element must stay `shrink-0`.
