@@ -529,6 +529,17 @@ impl MacOsWindowController {
         Some(image)
     }
 
+    /// Resolves the live backing scale factor for `window`, preferring its active `NSScreen`'s
+    /// `backingScaleFactor` (which updates immediately on `2x <-> 1x` display transitions even
+    /// before `NSWindow.backingScaleFactor` finishes settling).
+    fn effective_backing_scale(window: &NSWindow) -> f64 {
+        window
+            .screen()
+            .map(|s| s.backingScaleFactor())
+            .unwrap_or_else(|| window.backingScaleFactor())
+            .clamp(1.0, 4.0)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn apply_vibrancy_mask_image(
         vev: &NSVisualEffectView,
@@ -568,13 +579,18 @@ impl MacOsWindowController {
             effective_ear,
             scale,
         ) {
+            // Clear any prior mask first so AppKit drops stale `_maskLayer` backing-scale state
+            // across `2x <-> 1x` display switches before installing the newly rasterized mask.
+            vev.setMaskImage(None);
             vev.setMaskImage(Some(&mask));
             if let Some(layer) = vev.layer() {
+                layer.setContentsScale(scale);
                 layer.setBorderWidth(0.0);
                 layer.setShadowOpacity(0.0);
                 layer.setCornerRadius(0.0);
                 layer.setMasksToBounds(false);
             }
+            vev.setNeedsDisplay(true);
             *cache_slot = Some(key);
         }
     }
@@ -613,7 +629,7 @@ impl MacOsWindowController {
                     CGPoint::new(clamped_x, clamped_y),
                     CGSize::new(clamped_w, clamped_h),
                 ));
-                let scale = window.backingScaleFactor().max(1.0);
+                let scale = Self::effective_backing_scale(window);
                 Self::apply_vibrancy_mask_image(
                     vev,
                     clamped_w,
@@ -737,20 +753,54 @@ impl MacOsWindowController {
                     "repositioned macOS HUD panel after display/space change"
                 );
                 let mut mask_cache = None;
-                if let Some(vp) = vev_ptr {
-                    let vev: &NSVisualEffectView = unsafe { &*(vp as *const NSVisualEffectView) };
-                    vev.setAutoresizingMask(NSAutoresizingMaskOptions::empty());
-                    Self::apply_hud_vibrancy(
-                        window,
-                        vev,
-                        &adjusted_rect,
-                        glass_theme,
-                        &mut mask_cache,
-                    );
+                let mut next_vev_ptr = vev_ptr;
+                if let Some(old_vp) = vev_ptr {
+                    // Recreate the HUD `NSVisualEffectView` on screen/backing-scale transitions so
+                    // AppKit flushes its cached `CABackdropLayer` / `_maskLayer` `contentsScale`
+                    // (which otherwise stays stuck at 2x when moving to a 1x external display).
+                    if let Some(content_view) = window.contentView() {
+                        let old_vev: &NSVisualEffectView =
+                            unsafe { &*(old_vp as *const NSVisualEffectView) };
+                        old_vev.removeFromSuperview();
+
+                        let new_vev = Self::create_vibrancy_view(mtm, CGRect::ZERO, glass_theme);
+                        new_vev.setAutoresizingMask(NSAutoresizingMaskOptions::empty());
+                        new_vev.setHidden(true);
+                        content_view.addSubview_positioned_relativeTo(
+                            &new_vev,
+                            NSWindowOrderingMode::Below,
+                            None,
+                        );
+                        let new_ptr = Retained::as_ptr(&new_vev) as usize;
+                        next_vev_ptr = Some(new_ptr);
+                        if let Ok(mut guard) = inner_arc.lock() {
+                            guard.hud_vibrancy_ptr = Some(new_ptr);
+                            guard.hud_mask_key = None;
+                        }
+                        Self::apply_hud_vibrancy(
+                            window,
+                            &new_vev,
+                            &adjusted_rect,
+                            glass_theme,
+                            &mut mask_cache,
+                        );
+                    } else {
+                        let vev: &NSVisualEffectView =
+                            unsafe { &*(old_vp as *const NSVisualEffectView) };
+                        vev.setAutoresizingMask(NSAutoresizingMaskOptions::empty());
+                        Self::apply_hud_vibrancy(
+                            window,
+                            vev,
+                            &adjusted_rect,
+                            glass_theme,
+                            &mut mask_cache,
+                        );
+                    }
                 }
                 if let Ok(mut guard) = inner_arc.lock() {
                     guard.last_monitor = Some(metrics.clone());
                     guard.region.rect = adjusted_rect;
+                    guard.hud_vibrancy_ptr = next_vev_ptr;
                     guard.hud_mask_key = mask_cache;
                     guard.overlay_mask_key = None;
                 }
@@ -1244,7 +1294,7 @@ impl PlatformWindowOps for MacOsWindowController {
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
         );
 
-        let scale = window.backingScaleFactor().max(1.0);
+        let scale = Self::effective_backing_scale(window);
         let mut overlay_mask_key = self.inner.lock().ok().and_then(|g| g.overlay_mask_key);
 
         let overlay_vibrancy_ptr = if let Some(content_view) = window.contentView() {
@@ -2218,6 +2268,54 @@ mod tests {
             alpha_at(radius + 4.0, height - 2.0) > 200,
             "bottom edge center must be opaque"
         );
+    }
+
+    #[test]
+    fn rounded_mask_bitmap_covers_full_bounds_at_1x_and_2x_scale() {
+        let width = 1280.0;
+        let height = 182.0;
+        let radius = 24.0;
+
+        for scale in [1.0_f64, 2.0_f64] {
+            let rep = MacOsWindowController::build_rounded_mask_bitmap(
+                width, height, radius, false, 0.0, scale,
+            )
+            .expect("rounded mask bitmap should render at 1x and 2x scale");
+
+            let px_w = rep.pixelsWide();
+            let px_h = rep.pixelsHigh();
+            assert_eq!(px_w, (width * scale) as isize);
+            assert_eq!(px_h, (height * scale) as isize);
+
+            let alpha_at = |x_pt: f64, y_from_top_pt: f64| -> u8 {
+                let px = (x_pt * scale).round().clamp(0.0, (px_w - 1) as f64) as isize;
+                let py = (y_from_top_pt * scale)
+                    .round()
+                    .clamp(0.0, (px_h - 1) as f64) as isize;
+                let color = rep
+                    .colorAtX_y(px, py)
+                    .expect("bitmap pixel color should be readable");
+                (color.alphaComponent() * 255.0).round() as u8
+            };
+
+            assert_eq!(
+                alpha_at(1.0, 1.0),
+                0,
+                "scale={scale}: pixel (1, 1) outside rounded corner must be transparent"
+            );
+
+            for x_frac in [0.10_f64, 0.50, 0.90] {
+                for y_frac in [0.20_f64, 0.50, 0.80] {
+                    let x_pt = width * x_frac;
+                    let y_pt = height * y_frac;
+                    let a = alpha_at(x_pt, y_pt);
+                    assert!(
+                        a > 200,
+                        "scale={scale}: ({x_frac:.0}%, {y_frac:.0}%) = ({x_pt:.1}, {y_pt:.1}) must be opaque, got alpha={a}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
