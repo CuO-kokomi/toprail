@@ -86,7 +86,7 @@ export function WidgetCard({
             {icon && <span className="shrink-0 flex items-center">{icon}</span>}
             <h2
               data-widget-title="true"
-              className="text-[12px] font-semibold tracking-tight text-white/76 truncate text-center leading-tight"
+              className="text-[13px] font-semibold tracking-tight text-white/76 truncate text-center leading-tight"
             >
               {title}
             </h2>
@@ -109,7 +109,7 @@ export function WidgetCard({
             {icon && <span className="shrink-0 flex items-center">{icon}</span>}
             <h2
               data-widget-title="true"
-              className="text-[12px] font-semibold tracking-tight text-white/76 truncate leading-tight"
+              className="text-[13px] font-semibold tracking-tight text-white/76 truncate leading-tight"
             >
               {title}
             </h2>

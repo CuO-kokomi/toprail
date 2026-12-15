@@ -413,7 +413,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             value={sourceLang}
             onChange={(e) => setSourceLang(e.target.value)}
             aria-label={t('translator.auto_detect')}
-            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[11.5px] font-semibold text-white outline-none"
+            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[13px] font-semibold text-white outline-none"
           >
             <option value="auto" className="bg-slate-900">
               {t('translator.auto_detect')}
@@ -439,7 +439,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             value={targetLang}
             onChange={(e) => setTargetLang(e.target.value)}
             aria-label={t('common.language')}
-            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[11.5px] font-semibold text-white outline-none"
+            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[13px] font-semibold text-white outline-none"
           >
             {LANG_OPTIONS.map((code) => (
               <option key={code} value={code} className="bg-slate-900">
@@ -460,7 +460,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               clearTranslationError();
             }}
             aria-label={t('translator.engine_label')}
-            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[11px] font-semibold text-indigo-200 outline-none"
+            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[12.5px] font-semibold text-indigo-200 outline-none"
           >
             {ENGINES.map((eng) => (
               <option key={eng} value={eng} className="bg-slate-900">
@@ -477,7 +477,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                 ? t('translator.placement_inline')
                 : t('translator.placement_overlay')
             }
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10.5px] font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold transition-colors ${
               isOverlayMode
                 ? 'bg-teal-400/18 text-teal-200 border border-teal-400/30'
                 : 'bg-white/10 hover:bg-white/18 text-white/75'
@@ -529,7 +529,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       {engine === 'ollama_local' && (
         <div
           data-ollama-bar="true"
-          className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 shrink-0 text-[11px]"
+          className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 shrink-0 text-[12px]"
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <span
@@ -542,7 +542,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               }`}
             />
             <span
-              className={`text-[10.5px] font-semibold whitespace-nowrap ${
+              className={`text-[11.5px] font-semibold whitespace-nowrap ${
                 ollamaModels.length > 0 ? 'text-emerald-300/90' : 'text-white/55'
               }`}
             >
@@ -567,7 +567,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                   clearTranslationError();
                 }}
                 aria-label={t('translator.model_label')}
-                className="flex-1 min-w-[140px] max-w-[320px] bg-white/[0.08] border border-white/12 rounded-lg px-2 py-0.5 text-[11px] font-medium text-white outline-none truncate"
+                className="flex-1 min-w-[140px] max-w-[320px] bg-white/[0.08] border border-white/12 rounded-lg px-2 py-0.5 text-[12px] font-medium text-white outline-none truncate"
               >
                 {ollamaModels.map((m) => (
                   <option key={m.name} value={m.name} className="bg-slate-900">
@@ -578,7 +578,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             )}
 
             {customOllamaModel && currentOllamaModel && (
-              <span className="text-[10.5px] text-indigo-200/90 font-mono truncate max-w-[200px]">
+              <span className="text-[11.5px] text-indigo-200/90 font-mono truncate max-w-[200px]">
                 {currentOllamaModel}
               </span>
             )}
@@ -589,7 +589,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               type="button"
               onClick={() => setConfigOpen((v) => !v)}
               title={t('translator.base_url_label')}
-              className="px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[10px] font-mono text-white/60 hover:text-white/85 transition-colors truncate max-w-[185px]"
+              className="px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-mono text-white/60 hover:text-white/85 transition-colors truncate max-w-[185px]"
             >
               {ollamaBaseUrl.replace(/^https?:\/\//i, '')}
             </button>
@@ -611,16 +611,16 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       {configOpen && (
         <div
           data-translator-config="true"
-          className="rounded-xl bg-white/[0.06] border border-white/12 p-2.5 flex flex-wrap items-end gap-2 shrink-0 text-[11px]"
+          className="rounded-xl bg-white/[0.06] border border-white/12 p-2.5 flex flex-wrap items-end gap-2 shrink-0 text-[12px]"
         >
           {engine === 'free_instant' ? (
-            <div className="flex items-center gap-2 text-[11px] text-emerald-200/90 py-0.5">
+            <div className="flex items-center gap-2 text-[12px] text-emerald-200/90 py-0.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               <span>{t('translator.free_instant_note')}</span>
             </div>
           ) : engine === 'local_agent_cli' ? (
             <label className="flex flex-col gap-1 min-w-[140px]">
-              <span className="text-[10px] font-semibold text-white/55">
+              <span className="text-[11.5px] font-semibold text-white/55">
                 {t('translator.cli_tool_label')}
               </span>
               <select
@@ -630,7 +630,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                   updatePrefs((prev) => ({ ...prev, cliPreset }));
                   void updateSettings({ translator_preset: cliPreset });
                 }}
-                className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white outline-none"
+                className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white outline-none"
               >
                 {LOCAL_CLI_PRESETS.map((cli) => (
                   <option key={cli} value={cli} className="bg-slate-900">
@@ -643,7 +643,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             <>
               {engine === 'open_ai_compatible' && (
                 <label className="flex flex-col gap-1 min-w-[125px]">
-                  <span className="text-[10px] font-semibold text-white/55">
+                  <span className="text-[11.5px] font-semibold text-white/55">
                     {t('translator.preset_label')}
                   </span>
                   <select
@@ -653,7 +653,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                       updatePrefs((prev) => ({ ...prev, openAiPreset: nextPreset }));
                       void updateSettings({ translator_preset: nextPreset });
                     }}
-                    className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white outline-none"
+                    className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white outline-none"
                   >
                     {OPENAI_COMPAT_PRESETS.map((p) => (
                       <option key={p.id} value={p.id} className="bg-slate-900">
@@ -667,12 +667,12 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               {needsKey && (
                 <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-white/60">
+                    <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-white/60">
                       <KeyRound className="w-3 h-3 text-indigo-300" />
                       {t('translator.api_key_label')}
                     </span>
                     <span
-                      className={`text-[9.5px] font-bold ${
+                      className={`text-[11px] font-bold ${
                         hasKey ? 'text-emerald-300' : 'text-amber-300'
                       }`}
                     >
@@ -691,13 +691,13 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                         }
                       }}
                       placeholder={t('translator.api_key_placeholder')}
-                      className="flex-1 min-w-0 bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                      className="flex-1 min-w-0 bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white placeholder:text-white/35 outline-none"
                     />
                     <button
                       type="button"
                       disabled={!keyDraft.trim()}
                       onClick={() => void handleSaveApiKey()}
-                      className="px-2.5 py-1 rounded-lg bg-indigo-400 hover:bg-indigo-300 disabled:opacity-40 text-slate-950 text-[10.5px] font-bold whitespace-nowrap"
+                      className="px-2.5 py-1 rounded-lg bg-indigo-400 hover:bg-indigo-300 disabled:opacity-40 text-slate-950 text-[12px] font-bold whitespace-nowrap"
                     >
                       {keySavedFlash ? t('common.copied') : t('translator.save_key')}
                     </button>
@@ -706,7 +706,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               )}
 
               <label className="flex flex-col gap-1 flex-1 min-w-[160px]">
-                <span className="text-[10px] font-semibold text-white/55">
+                <span className="text-[11.5px] font-semibold text-white/55">
                   {t('translator.base_url_label')}
                 </span>
                 <input
@@ -754,14 +754,14 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                     }
                   }}
                   placeholder={defaultBaseUrlHint(engine, prefs.openAiPreset)}
-                  className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                  className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white placeholder:text-white/35 outline-none"
                 />
               </label>
 
               {engine === 'ollama_local' ? (
                 <div className="flex flex-col gap-1 flex-1 min-w-[190px]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold text-white/55">
+                    <span className="text-[11.5px] font-semibold text-white/55">
                       {t('translator.model_label')}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -769,7 +769,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                         <button
                           type="button"
                           onClick={() => setCustomOllamaModel((v) => !v)}
-                          className="text-[9.5px] font-semibold text-indigo-300 hover:text-indigo-200 transition-colors"
+                          className="text-[11px] font-semibold text-indigo-300 hover:text-indigo-200 transition-colors"
                         >
                           {customOllamaModel
                             ? t('translator.ollama_pick_detected')
@@ -797,7 +797,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                           models: { ...prev.models, ollama_local: e.target.value },
                         }))
                       }
-                      className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white outline-none"
+                      className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white outline-none"
                     >
                       {ollamaModels.map((m) => (
                         <option key={m.name} value={m.name} className="bg-slate-900">
@@ -816,14 +816,14 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                         }))
                       }
                       placeholder={t('translator.ollama_model_placeholder')}
-                      className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                      className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white placeholder:text-white/35 outline-none"
                     />
                   )}
                 </div>
               ) : (
                 defaultModelHint(engine, prefs.openAiPreset) && (
                   <label className="flex flex-col gap-1 min-w-[130px]">
-                    <span className="text-[10px] font-semibold text-white/55">
+                    <span className="text-[11.5px] font-semibold text-white/55">
                       {t('translator.model_label')}
                     </span>
                     <input
@@ -836,7 +836,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                         }))
                       }
                       placeholder={defaultModelHint(engine, prefs.openAiPreset)}
-                      className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[11px] text-white placeholder:text-white/35 outline-none"
+                      className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white placeholder:text-white/35 outline-none"
                     />
                   </label>
                 )
@@ -877,14 +877,14 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               }
             }}
             placeholder={t('translator.source_placeholder')}
-            className="flex-1 w-full bg-transparent text-[12.5px] text-white placeholder:text-white/35 resize-none outline-none leading-relaxed toprail-scroll"
+            className="flex-1 w-full bg-transparent text-[14.5px] text-white placeholder:text-white/35 resize-none outline-none leading-relaxed toprail-scroll"
           />
           <div className="flex items-center justify-between gap-1.5 shrink-0">
             <div className="flex items-center gap-1 min-w-0">
               <button
                 type="button"
                 onClick={() => void handlePaste()}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[10.5px] font-semibold text-white/80 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[12px] font-semibold text-white/80 whitespace-nowrap"
               >
                 <ClipboardPaste className="w-3 h-3 shrink-0" />
                 <span>{t('translator.paste_and_translate')}</span>
@@ -915,7 +915,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                   <X className="w-3 h-3" />
                 </button>
               )}
-              <span className="text-[9.5px] text-white/35 tabular-nums truncate hidden sm:inline">
+              <span className="text-[11px] text-white/35 tabular-nums truncate hidden sm:inline">
                 {t('translator.enter_hint')}
               </span>
             </div>
@@ -924,7 +924,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
               type="button"
               disabled={translating || !sourceText.trim()}
               onClick={() => void runTranslate()}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-400 hover:bg-indigo-300 disabled:opacity-45 text-slate-950 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-400 hover:bg-indigo-300 disabled:opacity-45 text-slate-950 text-[12.5px] font-bold transition-colors whitespace-nowrap shrink-0"
             >
               <Send className="w-3 h-3 shrink-0" />
               <span>
@@ -935,11 +935,11 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         </div>
 
         <div className="flex flex-col rounded-xl toprail-tile p-2.5 gap-2 min-h-0">
-          <div className="flex-1 overflow-y-auto toprail-scroll text-[12.5px] leading-relaxed">
+          <div className="flex-1 overflow-y-auto toprail-scroll text-[14.5px] leading-relaxed">
             {translationError ? (
               <div
                 data-translator-error="true"
-                className="flex flex-col gap-2 rounded-lg bg-amber-400/10 border border-amber-400/25 p-2 text-[11px] text-amber-200"
+                className="flex flex-col gap-2 rounded-lg bg-amber-400/10 border border-amber-400/25 p-2 text-[12.5px] text-amber-200"
               >
                 <div className="flex items-start gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
@@ -954,7 +954,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                     <button
                       type="button"
                       onClick={handleResetBaseUrlAndRetry}
-                      className="px-2 py-0.5 rounded-full bg-indigo-400/25 hover:bg-indigo-400/35 text-indigo-100 text-[10px] font-semibold"
+                      className="px-2 py-0.5 rounded-full bg-indigo-400/25 hover:bg-indigo-400/35 text-indigo-100 text-[11.5px] font-semibold"
                     >
                       {t('translator.reset_base_url_retry')}
                     </button>
@@ -962,7 +962,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                   <button
                     type="button"
                     onClick={() => setConfigOpen(true)}
-                    className="px-2 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 text-[10px] font-semibold"
+                    className="px-2 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 text-[11.5px] font-semibold"
                   >
                     {t('translator.engine_settings')}
                   </button>
@@ -975,7 +975,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                         clearTranslationError();
                         void runTranslate(sourceText, 'free_instant');
                       }}
-                      className="px-2 py-0.5 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 text-emerald-100 text-[10px] font-semibold"
+                      className="px-2 py-0.5 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 text-emerald-100 text-[11.5px] font-semibold"
                     >
                       {t('translator.switch_to_free')}
                     </button>
@@ -989,7 +989,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                         clearTranslationError();
                         void runTranslate(sourceText, 'local_agent_cli');
                       }}
-                      className="px-2 py-0.5 rounded-full bg-white/12 hover:bg-white/20 text-white/90 text-[10px] font-semibold"
+                      className="px-2 py-0.5 rounded-full bg-white/12 hover:bg-white/20 text-white/90 text-[11.5px] font-semibold"
                     >
                       {t('translator.switch_to_cli')}
                     </button>
@@ -1013,7 +1013,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
           <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
               {detectedLang && (
-                <span className="text-[10px] font-semibold text-indigo-300/90 truncate">
+                <span className="text-[11.5px] font-semibold text-indigo-300/90 truncate">
                   {t('translator.detected_badge', {
                     lang: t(`translator.langs.${detectedLang}`, { defaultValue: detectedLang }),
                   })}
@@ -1036,7 +1036,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                 type="button"
                 disabled={!outputText}
                 onClick={() => void handleCopy()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-35 text-[11px] font-semibold text-white/85 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-35 text-[12.5px] font-semibold text-white/85 whitespace-nowrap"
               >
                 {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                 <span>{copied ? t('common.copied') : t('common.copy')}</span>
@@ -1049,7 +1049,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       {/* Clickable recent history pills */}
       {translations.length > 0 && (
         <div className="flex items-center gap-1.5 overflow-x-auto toprail-scroll shrink-0 pb-0.5">
-          <span className="text-[10px] font-semibold text-white/45 shrink-0">
+          <span className="text-[11.5px] font-semibold text-white/45 shrink-0">
             {t('translator.recent_history')}:
           </span>
           {translations.slice(0, 6).map((item) => (
@@ -1063,7 +1063,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                 setTargetLang(item.target_lang);
                 clearTranslationError();
               }}
-              className="px-2 py-0.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-[10.5px] text-white/75 truncate max-w-[180px] shrink-0"
+              className="px-2 py-0.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-[12px] text-white/75 truncate max-w-[180px] shrink-0"
             >
               {item.source_text}
             </button>

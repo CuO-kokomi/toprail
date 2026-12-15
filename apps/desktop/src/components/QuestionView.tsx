@@ -98,15 +98,15 @@ export function QuestionView({
         <div className="flex items-center gap-2 min-w-0">
           <HelpCircle className="w-4 h-4 text-pink-400 shrink-0" />
           <AgentBrandIcon agentId={request.agent_id} size={15} />
-          <span className="text-[12.5px] font-semibold text-white/90 truncate">
+          <span className="text-[13.5px] font-semibold text-white/90 truncate">
             {t('question.asking', { agent: agentName })}
           </span>
           {item.header && (
-            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-pink-500/20 text-pink-300 shrink-0">
+            <span className="px-2 py-0.5 rounded-full text-[11.5px] font-bold bg-pink-500/20 text-pink-300 shrink-0">
               {item.header}
             </span>
           )}
-          <div className="flex items-center gap-1.5 text-[11px] text-white/50 truncate">
+          <div className="flex items-center gap-1.5 text-[12px] text-white/50 truncate">
             {projectName && <span className="truncate">{projectName}</span>}
             {request.questions.length > 1 && (
               <span className="tabular-nums">
@@ -126,7 +126,7 @@ export function QuestionView({
               type="button"
               disabled={multiSelected.length === 0}
               onClick={handleConfirmMulti}
-              className={`px-3 py-1 rounded-full text-[11.5px] font-bold transition-colors ${
+              className={`px-3 py-1 rounded-full text-[12.5px] font-bold transition-colors ${
                 multiSelected.length === 0
                   ? 'bg-pink-500/30 text-white/50 cursor-not-allowed'
                   : 'bg-pink-400 hover:bg-pink-300 text-slate-950'
@@ -141,7 +141,7 @@ export function QuestionView({
             type="button"
             onClick={onDeferToTerminal}
             aria-label={t('question.defer_aria')}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/10 hover:bg-white/18 text-white/75 hover:text-white transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-white/10 hover:bg-white/18 text-white/75 hover:text-white transition-colors"
           >
             <span>{t('question.defer_to_terminal')}</span>
             <ArrowUpRight className="w-3 h-3" />
@@ -149,7 +149,7 @@ export function QuestionView({
         </div>
       </div>
 
-      <p className="text-[14px] font-semibold text-white leading-snug line-clamp-2 shrink-0">
+      <p className="text-[15px] font-semibold text-white leading-snug line-clamp-2 shrink-0">
         {item.question}
       </p>
 
@@ -176,14 +176,14 @@ export function QuestionView({
                     ) : (
                       <Square className="w-3.5 h-3.5 text-white/45 shrink-0" />
                     ))}
-                  <span className="text-[12.5px] font-bold text-white truncate">{opt.label}</span>
+                  <span className="text-[13.5px] font-bold text-white truncate">{opt.label}</span>
                 </div>
-                <span className="text-[10px] font-mono text-white/40 px-1.5 py-0.5 rounded bg-white/8 shrink-0">
+                <span className="text-[11px] font-mono text-white/40 px-1.5 py-0.5 rounded bg-white/8 shrink-0">
                   {t('question.option_shortcut', { index: idx + 1 })}
                 </span>
               </div>
               {opt.description && (
-                <span className="text-[11px] text-white/60 leading-snug line-clamp-2">
+                <span className="text-[12px] text-white/60 leading-snug line-clamp-2">
                   {opt.description}
                 </span>
               )}

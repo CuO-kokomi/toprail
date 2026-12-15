@@ -59,8 +59,8 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
     <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-[14px] font-bold text-white truncate">{t('sessions_view.title')}</h2>
-          <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10.5px] font-semibold tabular-nums text-white/70 shrink-0">
+          <h2 className="text-[15.5px] font-bold text-white truncate">{t('sessions_view.title')}</h2>
+          <span className="px-2 py-0.5 rounded-full bg-white/10 text-[12px] font-semibold tabular-nums text-white/70 shrink-0">
             {t('sessions_view.result_count', { count: results.length })}
           </span>
         </div>
@@ -86,7 +86,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
             placeholder={t('sessions_view.search_placeholder')}
-            className="w-full bg-white/[0.07] border border-white/12 focus:border-[var(--toprail-accent)]/70 rounded-xl ps-8 pe-3 py-1.5 text-[12px] text-white placeholder:text-white/40 outline-none"
+            className="w-full bg-white/[0.07] border border-white/12 focus:border-[var(--toprail-accent)]/70 rounded-xl ps-8 pe-3 py-1.5 text-[13.5px] text-white placeholder:text-white/40 outline-none"
           />
         </div>
 
@@ -94,7 +94,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
           <button
             type="button"
             onClick={() => setAgentFilter(null)}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+            className={`px-2.5 py-1 rounded-full text-[12.5px] font-semibold transition-colors ${
               agentFilter === null
                 ? 'bg-white/20 text-white'
                 : 'bg-white/[0.06] text-white/60 hover:text-white'
@@ -129,7 +129,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
             value={projectFilter ?? ''}
             onChange={(e) => setProjectFilter(e.target.value || null)}
             aria-label={t('sessions_view.all_projects')}
-            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1.5 text-[11.5px] text-white/90 outline-none"
+            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1.5 text-[13px] text-white/90 outline-none"
           >
             <option value="" className="bg-slate-900">
               {t('sessions_view.all_projects')}
@@ -146,7 +146,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
       {/* Results list */}
       <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1 flex flex-col gap-1.5">
         {results.length === 0 ? (
-          <div className="flex items-center justify-center flex-1 text-[12px] text-white/50">
+          <div className="flex items-center justify-center flex-1 text-[13.5px] text-white/50">
             {t('sessions_view.empty_search')}
           </div>
         ) : (
@@ -165,19 +165,19 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: dot }} />
                     <AgentBrandIcon agentId={entry.agent_id} size={13} />
-                    <span className="text-[11px] font-bold shrink-0" style={{ color: dot }}>
+                    <span className="text-[12.5px] font-bold shrink-0" style={{ color: dot }}>
                       {entry.project_name}
                     </span>
-                    <span className="text-[12.5px] font-semibold text-white truncate">
+                    <span className="text-[14px] font-semibold text-white truncate">
                       {entry.title}
                     </span>
                   </div>
 
                   {entry.snippet && (
-                    <p className="text-[11px] text-white/55 truncate ps-3.5">{entry.snippet}</p>
+                    <p className="text-[12.5px] text-white/55 truncate ps-3.5">{entry.snippet}</p>
                   )}
 
-                  <div className="flex items-center gap-2.5 text-[10px] text-white/45 tabular-nums ps-3.5">
+                  <div className="flex items-center gap-2.5 text-[11.5px] text-white/45 tabular-nums ps-3.5">
                     <span>{agentName(entry.agent_id)}</span>
                     {entry.model && <span className="font-mono">{entry.model}</span>}
                     <span>{t('sessions_view.messages_count', { count: entry.message_count })}</span>
@@ -199,7 +199,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
                   <button
                     type="button"
                     onClick={() => void focusSession(entry.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[11px] font-semibold text-white/85 transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[12.5px] font-semibold text-white/85 transition-colors"
                   >
                     <span>{t('sessions_view.focus_button')}</span>
                     <ArrowUpRight className="w-3 h-3" />
@@ -208,7 +208,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
                     <button
                       type="button"
                       onClick={() => void resumeSession(entry.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--toprail-accent)] hover:brightness-110 text-[11px] font-bold text-slate-950 transition-all"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--toprail-accent)] hover:brightness-110 text-[12.5px] font-bold text-slate-950 transition-all"
                     >
                       <Play className="w-3 h-3 fill-current" />
                       <span>{t('sessions_view.resume_button')}</span>

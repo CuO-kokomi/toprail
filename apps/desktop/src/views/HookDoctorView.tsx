@@ -51,15 +51,15 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
     <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <h2 className="text-[14px] font-bold text-white truncate">{t('doctor_view.title')}</h2>
-          <p className="text-[10.5px] text-white/55 truncate">{t('doctor_view.subtitle')}</p>
+          <h2 className="text-[15.5px] font-bold text-white truncate">{t('doctor_view.title')}</h2>
+          <p className="text-[12px] text-white/55 truncate">{t('doctor_view.subtitle')}</p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => void refreshDoctor()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[11px] font-semibold text-white/85"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[12.5px] font-semibold text-white/85"
           >
             <RefreshCw className="w-3 h-3" />
             <span>{t('doctor_view.run_doctor')}</span>
@@ -83,7 +83,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
           <div className="flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
               <FileDiff className="w-4 h-4 text-[var(--toprail-accent)]" />
-              <span className="text-[12.5px] font-bold text-white">
+              <span className="text-[14px] font-bold text-white">
                 {t('doctor_view.diff_modal_title', {
                   agent: agentName(installPreview.agent_id),
                 })}
@@ -103,16 +103,16 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
             {installPreview.changes.map((chg) => (
               <div key={chg.file_path} className="rounded-lg bg-black/40 border border-white/10 p-2.5">
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-[11px] font-mono font-semibold text-sky-300 truncate">
+                  <span className="text-[12.5px] font-mono font-semibold text-sky-300 truncate">
                     {chg.file_path}
                   </span>
                   {chg.backup_path && (
-                    <span className="text-[10px] text-emerald-300/80 shrink-0">
+                    <span className="text-[11.5px] text-emerald-300/80 shrink-0">
                       {t('doctor_view.backup_note', { path: chg.file_path })}
                     </span>
                   )}
                 </div>
-                <pre className="text-[10.5px] font-mono text-white/85 whitespace-pre-wrap leading-relaxed">
+                <pre className="text-[12px] font-mono text-white/85 whitespace-pre-wrap leading-relaxed">
                   {chg.diff_preview}
                 </pre>
               </div>
@@ -123,14 +123,14 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
             <button
               type="button"
               onClick={clearInstallPreview}
-              className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[11px] font-semibold text-white/80"
+              className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[12.5px] font-semibold text-white/80"
             >
               {t('common.cancel')}
             </button>
             <button
               type="button"
               onClick={() => void installAgentHook(installPreview.agent_id)}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--toprail-accent)] hover:brightness-110 text-slate-950 text-[11px] font-bold"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--toprail-accent)] hover:brightness-110 text-slate-950 text-[12.5px] font-bold"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{t('doctor_view.apply_install')}</span>
@@ -141,7 +141,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
         <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1 flex flex-col gap-3">
           {/* System Diagnostics */}
           <div className="flex flex-col gap-1.5">
-            <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-white/45">
+            <h3 className="text-[12px] font-bold uppercase tracking-wider text-white/45">
               {t('doctor_view.diagnostics_section')}
             </h3>
             <div className="grid grid-cols-2 gap-1.5">
@@ -164,11 +164,11 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
                         <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <div className="text-[11px] font-semibold text-white/90 truncate">
+                        <div className="text-[12.5px] font-semibold text-white/90 truncate">
                           {t(`doctor_view.checks.${chk.id}`, { defaultValue: chk.id })}
                         </div>
                         {detailLabel && (
-                          <div className="text-[9.5px] text-white/50 font-mono truncate">
+                          <div className="text-[11px] text-white/50 font-mono truncate">
                             {detailLabel}
                           </div>
                         )}
@@ -176,12 +176,12 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {chk.latency_ms !== null && (
-                        <span className="text-[10px] font-mono text-emerald-300 tabular-nums">
+                        <span className="text-[11.5px] font-mono text-emerald-300 tabular-nums">
                           {t('doctor_view.latency_ms', { ms: chk.latency_ms.toFixed(1) })}
                         </span>
                       )}
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold ${
+                        className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
                           chk.status === 'pass'
                             ? 'bg-emerald-400/18 text-emerald-300'
                             : 'bg-amber-400/18 text-amber-300'
@@ -198,7 +198,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
 
           {/* All 5 Agent Integrations */}
           <div className="flex flex-col gap-1.5">
-            <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-white/45">
+            <h3 className="text-[12px] font-bold uppercase tracking-wider text-white/45">
               {t('doctor_view.integrations_section')}
             </h3>
             <div className="flex flex-col gap-1.5">
@@ -211,16 +211,16 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
                     <AgentBrandIcon agentId={agent.id} size={18} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-[12px] font-bold text-white truncate">
+                        <span className="text-[13.5px] font-bold text-white truncate">
                           {agentName(agent.id)}
                         </span>
                         {agent.version && (
-                          <span className="text-[10px] font-mono text-white/45">
+                          <span className="text-[11.5px] font-mono text-white/45">
                             {t('app.version_badge', { version: agent.version })}
                           </span>
                         )}
                         <span
-                          className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold ${
+                          className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
                             !agent.installed
                               ? 'bg-white/10 text-white/50'
                               : agent.integration_installed
@@ -239,7 +239,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
                         {CAPABILITY_KEYS.filter((k) => agent.capabilities[k]).map((cap) => (
                           <span
                             key={cap}
-                            className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[9px] font-medium text-white/65"
+                            className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[10.5px] font-medium text-white/65"
                           >
                             {t(`doctor_view.capabilities.${cap}`)}
                           </span>
@@ -252,7 +252,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
                     <button
                       type="button"
                       onClick={() => void previewAgentHook(agent.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[10.5px] font-semibold text-white/85"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[12px] font-semibold text-white/85"
                     >
                       <FileDiff className="w-3 h-3" />
                       <span>{t('doctor_view.preview_diff')}</span>
@@ -273,7 +273,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
                         type="button"
                         disabled={!agent.installed}
                         onClick={() => void installAgentHook(agent.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--toprail-accent)] hover:brightness-110 disabled:opacity-40 text-slate-950 text-[10.5px] font-bold"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--toprail-accent)] hover:brightness-110 disabled:opacity-40 text-slate-950 text-[12px] font-bold"
                       >
                         <Wrench className="w-3 h-3" />
                         <span>{t('doctor_view.install')}</span>

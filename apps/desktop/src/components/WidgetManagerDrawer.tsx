@@ -52,8 +52,8 @@ export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
     <div className="flex flex-col h-full w-full px-4 py-3 gap-2.5 text-start">
       <div className="flex items-center justify-between gap-2 shrink-0">
         <div>
-          <h2 className="text-[13px] font-bold text-white">{t('widget_manager.title')}</h2>
-          <p className="text-[11px] text-white/55">
+          <h2 className="text-[14px] font-bold text-white">{t('widget_manager.title')}</h2>
+          <p className="text-[12px] text-white/55">
             {t('widget_manager.subtitle', {
               active: activeCount,
               total: WIDGET_CATALOG.length,
@@ -65,7 +65,7 @@ export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
           <button
             type="button"
             onClick={() => void resetDefaultWidgets()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/8 hover:bg-white/14 text-white/75 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-medium bg-white/8 hover:bg-white/14 text-white/75 transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
             <span>{t('common.reset')}</span>
@@ -73,7 +73,7 @@ export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
           <button
             type="button"
             onClick={onDone}
-            className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11.5px] font-bold bg-[var(--toprail-accent)] hover:brightness-110 text-slate-950 transition-all"
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[12.5px] font-bold bg-[var(--toprail-accent)] hover:brightness-110 text-slate-950 transition-all"
           >
             <Check className="w-3.5 h-3.5 stroke-[2.8]" />
             <span>{t('common.done')}</span>
@@ -84,7 +84,7 @@ export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
       <div className="grid grid-cols-3 gap-3 flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1">
         {tiers.map((tier) => (
           <div key={tier} className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-white/45">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-white/45">
               {t(`widget_tiers.${tier}`)}
             </span>
             <div className="flex flex-col gap-1.5">
@@ -106,7 +106,7 @@ export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
-                      <span className="text-[11.5px] font-semibold truncate">
+                      <span className="text-[12.5px] font-semibold truncate">
                         {t(`widgets.${id}`)}
                       </span>
                     </span>

@@ -1185,19 +1185,19 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         <AgentBrandIcon agentId={pendingApproval.agent_id} size={showPeekLine ? 12 : 11} />
                         <span
                           className={`font-bold text-amber-300 truncate ${
-                            showPeekLine ? 'text-[11.5px] leading-none' : 'text-[10.5px] leading-[1.15]'
+                            showPeekLine ? 'text-[12.5px] leading-none' : 'text-[11px] leading-[1.12]'
                           }`}
                         >
                           {t('hud.peek_approval', { tool: pendingApproval.tool_name })}
                         </span>
                         {fleet.pending_approvals.length > 1 && (
-                          <span className="text-[9px] font-bold text-amber-200/80 shrink-0 tabular-nums leading-none">
+                          <span className="text-[10px] font-bold text-amber-200/80 shrink-0 tabular-nums leading-none">
                             {t('hud.peek_queued', { count: fleet.pending_approvals.length - 1 })}
                           </span>
                         )}
                       </div>
                       {!showPeekLine && (
-                        <span className="text-[9.5px] font-mono text-white/75 truncate max-w-full leading-[1.15]">
+                        <span className="text-[10px] font-mono text-white/75 truncate max-w-full leading-[1.12]">
                           {pendingApproval.summary ?? t('approval.awaiting_detail')}
                         </span>
                       )}
@@ -1246,7 +1246,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     >
                       {showPeekLine && !hasHardwareNotch ? (
                         <div className="flex items-center justify-center gap-1.5 max-w-full">
-                          <span className="text-[12px] font-semibold text-white/95 truncate leading-none tracking-[-0.01em]">
+                          <span className="text-[13px] font-semibold text-white/95 truncate leading-none tracking-[-0.01em]">
                             {dominantAgentName}
                           </span>
                           {activeAgentIds.length > 1 && (
@@ -1261,7 +1261,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                             </span>
                           )}
                           {fleet.sessions.length >= 2 && (
-                            <span className="text-[10.5px] font-semibold text-white/60 tabular-nums shrink-0 leading-none">
+                            <span className="text-[11.5px] font-semibold text-white/60 tabular-nums shrink-0 leading-none">
                               {t('hud.session_multiplier', { count: fleet.sessions.length })}
                             </span>
                           )}
@@ -1269,7 +1269,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       ) : (
                         <>
                           <div className="flex items-center gap-1.5 max-w-full">
-                            <span className="text-[10.5px] font-semibold text-white/95 truncate leading-[1.15]">
+                            <span className="text-[11.5px] font-semibold text-white/95 truncate leading-[1.12]">
                               {dominantAgentName}
                             </span>
                             {activeAgentIds.length > 1 && (
@@ -1285,7 +1285,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                             )}
                           </div>
                           <span
-                            className="text-[9.5px] font-medium tabular-nums truncate max-w-full leading-[1.15]"
+                            className="text-[10.5px] font-medium tabular-nums truncate max-w-full leading-[1.12]"
                             style={{ color: collapsedStatusColor }}
                           >
                             {collapsedStatusLine}
@@ -1327,7 +1327,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         aria-label={t('approval.always_allow_aria', {
                           tool: pendingApproval.tool_name,
                         })}
-                        className="px-3.5 py-0.5 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[10.5px] font-bold transition-colors"
+                        className="px-3.5 py-0.5 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[11.5px] font-bold transition-colors"
                       >
                         {t('approval.always_allow')}
                       </button>
@@ -1345,7 +1345,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                           }}
                         />
                         <span
-                          className="text-[10.5px] font-semibold truncate leading-none"
+                          className="text-[11.5px] font-semibold truncate leading-none"
                           style={{ color: collapsedStatusColor }}
                         >
                           {peekSummaryLine}
@@ -1556,7 +1556,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       type="button"
                       role="menuitem"
                       onClick={() => handleTriggerOverlay(tab)}
-                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
                     >
                       <Icon className="w-3.5 h-3.5 text-white/60 shrink-0" />
                       <span className="truncate">{label}</span>
@@ -1576,7 +1576,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                           settings.placement === 'flush_top' ? 'floating_top' : 'flush_top',
                       });
                     }}
-                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <PanelTop className="w-3.5 h-3.5 text-white/60 shrink-0" />
@@ -1602,13 +1602,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                             : 'obsidian';
                       void updateSettings({ glass_theme: nextGlass });
                     }}
-                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <Layers className="w-3.5 h-3.5 text-white/60 shrink-0" />
                       <span className="truncate">{t('hud.toggle_glass')}</span>
                     </span>
-                    <span className="text-[10px] text-white/55 shrink-0">
+                    <span className="text-[11px] text-white/55 shrink-0">
                       {t(`settings_view.glass_${settings.glass_theme}`)
                         .split(/[（(]/)[0]
                         .trim()}
@@ -1625,7 +1625,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         flush_collapsed_top_rounded: !settings.flush_collapsed_top_rounded,
                       });
                     }}
-                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <PanelTop className="w-3.5 h-3.5 text-white/60 shrink-0" />
@@ -1653,7 +1653,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         peek_notifications: nextPeek,
                       });
                     }}
-                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <BellRing
@@ -1678,7 +1678,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       if (nextLocked && !expanded) setExpanded(true);
                       setMenuOpen(false);
                     }}
-                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       {locked ? (
@@ -1697,13 +1697,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     type="button"
                     role="menuitem"
                     onClick={() => setLangSubmenuOpen((v) => !v)}
-                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <Globe className="w-3.5 h-3.5 text-white/60 shrink-0" />
                       <span className="truncate">{t('hud.switch_language')}</span>
                     </span>
-                    <span className="inline-flex items-center gap-0.5 text-[10px] uppercase text-white/55 shrink-0">
+                    <span className="inline-flex items-center gap-0.5 text-[11px] uppercase text-white/55 shrink-0">
                       {settings.locale}
                       <ChevronRight className="w-3 h-3" />
                     </span>
@@ -1716,7 +1716,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     role="menuitem"
                     data-menu-quit="true"
                     onClick={handleQuitApp}
-                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 transition-colors text-start"
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 transition-colors text-start"
                   >
                     <Power className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{t('context_menu.quit')}</span>
@@ -1744,7 +1744,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                           setLangSubmenuOpen(false);
                           void setLocale(code);
                         }}
-                        className={`flex items-center justify-between px-2 py-1 rounded-lg text-[11px] text-start transition-colors ${
+                        className={`flex items-center justify-between px-2 py-1 rounded-lg text-[12px] text-start transition-colors ${
                           settings.locale === code
                             ? 'bg-[var(--toprail-accent)]/25 text-white font-bold'
                             : 'text-white/75 hover:bg-white/10 hover:text-white'

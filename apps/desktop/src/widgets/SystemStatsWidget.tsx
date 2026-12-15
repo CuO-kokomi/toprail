@@ -59,10 +59,10 @@ export function SystemStatsWidget(chrome: WidgetChromeProps) {
             className="flex flex-col items-center justify-center gap-0.5 rounded-xl toprail-tile px-1 py-1 text-center min-w-0"
           >
             {tile.icon}
-            <span className="text-[9.5px] font-medium text-white/55 whitespace-nowrap">
+            <span className="text-[10.5px] font-medium text-white/55 whitespace-nowrap">
               {tile.label}
             </span>
-            <span className="text-[10.5px] font-bold tabular-nums text-white whitespace-nowrap">
+            <span className="text-[11.5px] font-bold tabular-nums text-white whitespace-nowrap">
               {tile.value}
             </span>
           </div>

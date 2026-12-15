@@ -19,7 +19,7 @@ export function DockerWidget(chrome: WidgetChromeProps) {
           {docker?.daemon_available && totalCount > 0 && (
             <span
               title={t('docker.running_count', { running: runningCount, total: totalCount })}
-              className="px-1.5 py-0.5 rounded-full bg-white/[0.08] text-[9.5px] font-semibold text-white/75 tabular-nums whitespace-nowrap"
+              className="px-1.5 py-0.5 rounded-full bg-white/[0.08] text-[10.5px] font-semibold text-white/75 tabular-nums whitespace-nowrap"
             >
               {runningCount}/{totalCount}
             </span>
@@ -40,15 +40,15 @@ export function DockerWidget(chrome: WidgetChromeProps) {
       {!docker || !docker.daemon_available ? (
         <div className="flex flex-col items-center justify-center flex-1 text-center gap-1 px-2">
           <Box className="w-5 h-5 text-white/30" />
-          <span className="text-[11px] font-semibold text-white/65">
+          <span className="text-[12px] font-semibold text-white/65">
             {t('docker.offline_title')}
           </span>
-          <span className="text-[9.5px] text-white/45 leading-snug">
+          <span className="text-[10.5px] text-white/45 leading-snug">
             {t('docker.offline_hint')}
           </span>
         </div>
       ) : docker.containers.length === 0 ? (
-        <div className="flex items-center justify-center flex-1 text-[11px] text-white/55">
+        <div className="flex items-center justify-center flex-1 text-[12px] text-white/55">
           {t('docker.no_containers')}
         </div>
       ) : (
@@ -65,10 +65,10 @@ export function DockerWidget(chrome: WidgetChromeProps) {
                   }`}
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[10.5px] font-semibold text-white/90 truncate leading-tight">
+                  <div className="text-[11.5px] font-semibold text-white/90 truncate leading-tight">
                     {c.name}
                   </div>
-                  <div className="text-[9px] text-white/45 truncate font-mono leading-tight">
+                  <div className="text-[10px] text-white/45 truncate font-mono leading-tight">
                     {c.ports.length > 0 ? `:${c.ports.join(', :')}` : c.image}
                   </div>
                 </div>

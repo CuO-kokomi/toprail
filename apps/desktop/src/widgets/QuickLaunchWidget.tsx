@@ -145,7 +145,7 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <SlotIcon iconKey={slot.icon_key} accent={slot.accent_token} />
-                  <span className="text-[10px] font-medium text-white/85 truncate">
+                  <span className="text-[11px] font-medium text-white/85 truncate">
                     {slotLabel(slot)}
                   </span>
                 </div>
@@ -169,14 +169,14 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
                 value={draftLabel}
                 onChange={(e) => setDraftLabel(e.target.value)}
                 placeholder={t('quick_launch.slot_label_placeholder')}
-                className="w-16 bg-white/[0.07] border border-white/10 rounded-lg px-1.5 py-0.5 text-[10px] text-white placeholder:text-white/40 outline-none"
+                className="w-16 bg-white/[0.07] border border-white/10 rounded-lg px-1.5 py-0.5 text-[11px] text-white placeholder:text-white/40 outline-none"
               />
               <input
                 type="text"
                 value={draftUrl}
                 onChange={(e) => setDraftUrl(e.target.value)}
                 placeholder={t('quick_launch.slot_url_placeholder')}
-                className="flex-1 min-w-0 bg-white/[0.07] border border-white/10 rounded-lg px-1.5 py-0.5 text-[10px] text-white placeholder:text-white/40 outline-none"
+                className="flex-1 min-w-0 bg-white/[0.07] border border-white/10 rounded-lg px-1.5 py-0.5 text-[11px] text-white placeholder:text-white/40 outline-none"
               />
               <button
                 type="button"
@@ -200,7 +200,7 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
               className="flex flex-col items-center justify-center gap-1 rounded-xl toprail-tile hover:bg-white/[0.14] px-1.5 py-1 transition-colors min-w-0 w-full overflow-hidden"
             >
               <SlotIcon iconKey={slot.icon_key} accent={slot.accent_token} />
-              <span className="w-full text-center text-[9.5px] font-semibold text-white/75 truncate">
+              <span className="w-full text-center text-[10.5px] font-semibold text-white/75 truncate">
                 {slotLabel(slot)}
               </span>
             </button>

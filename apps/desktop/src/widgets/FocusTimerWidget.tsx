@@ -35,7 +35,7 @@ export function FocusTimerWidget(chrome: WidgetChromeProps) {
               key={m}
               type="button"
               onClick={() => void controlTimer({ kind: 'set_mode', mode: m })}
-              className={`py-0.5 px-1 rounded-full text-[9.5px] font-semibold transition-colors whitespace-nowrap ${
+              className={`py-0.5 px-1 rounded-full text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                 mode === m ? 'bg-white/20 text-white' : 'text-white/55 hover:text-white/85'
               }`}
             >
@@ -57,7 +57,7 @@ export function FocusTimerWidget(chrome: WidgetChromeProps) {
                 <Minus className="w-3 h-3" />
               </button>
             )}
-            <span className="text-[22px] font-bold tabular-nums tracking-tight text-white leading-none">
+            <span className="text-[23px] font-bold tabular-nums tracking-tight text-white leading-none">
               {formatClockSecs(displaySecs)}
             </span>
             {mode === 'countdown' && (
@@ -79,7 +79,7 @@ export function FocusTimerWidget(chrome: WidgetChromeProps) {
                   key={mins}
                   type="button"
                   onClick={() => void controlTimer({ kind: 'set_countdown_secs', secs: mins * 60 })}
-                  className="px-1.5 py-0.5 rounded-full bg-white/8 hover:bg-white/16 text-[9.5px] font-semibold tabular-nums text-white/75 whitespace-nowrap"
+                  className="px-1.5 py-0.5 rounded-full bg-white/8 hover:bg-white/16 text-[10.5px] font-semibold tabular-nums text-white/75 whitespace-nowrap"
                 >
                   {t('focus_timer.preset_minutes', { minutes: mins })}
                 </button>
@@ -92,7 +92,7 @@ export function FocusTimerWidget(chrome: WidgetChromeProps) {
               className="flex items-center gap-2"
               title={t('focus_timer.cycle_progress', { count: focusTimer.completed_pomodoros })}
             >
-              <span className={`text-[10px] font-semibold whitespace-nowrap ${phaseTextClass}`}>
+              <span className={`text-[11px] font-semibold whitespace-nowrap ${phaseTextClass}`}>
                 {t(`focus_timer.phase_${focusTimer.phase}`)}
               </span>
               <div className="flex items-center gap-1">
@@ -127,7 +127,7 @@ export function FocusTimerWidget(chrome: WidgetChromeProps) {
           <button
             type="button"
             onClick={() => void controlTimer({ kind: 'toggle_running' })}
-            className={`inline-flex items-center justify-center gap-1 px-3.5 h-6 rounded-full text-[10.5px] font-bold transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center justify-center gap-1 px-3.5 h-6 rounded-full text-[11.5px] font-bold transition-colors whitespace-nowrap ${
               running
                 ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
                 : 'bg-pink-400 hover:bg-pink-300 text-slate-950'

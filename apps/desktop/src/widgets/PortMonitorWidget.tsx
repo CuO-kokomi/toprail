@@ -27,7 +27,7 @@ export function PortMonitorWidget(chrome: WidgetChromeProps) {
       {...chrome}
     >
       {ports.length === 0 ? (
-        <div className="flex flex-col items-center justify-center flex-1 text-center text-[11px] text-white/55">
+        <div className="flex flex-col items-center justify-center flex-1 text-center text-[12px] text-white/55">
           {t('port_monitor.empty')}
         </div>
       ) : (
@@ -41,7 +41,7 @@ export function PortMonitorWidget(chrome: WidgetChromeProps) {
               >
                 {confirming ? (
                   <div className="flex items-center justify-between gap-1 w-full min-w-0">
-                    <span className="text-[10px] font-semibold text-rose-300 tabular-nums whitespace-nowrap">
+                    <span className="text-[11px] font-semibold text-rose-300 tabular-nums whitespace-nowrap">
                       {t('port_monitor.confirm_kill', { port: entry.port })}
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
@@ -77,10 +77,10 @@ export function PortMonitorWidget(chrome: WidgetChromeProps) {
                       className="flex items-center gap-1 min-w-0 flex-1 group/port"
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                      <span className="text-[11px] font-mono font-bold tabular-nums text-cyan-300 shrink-0">
+                      <span className="text-[12px] font-mono font-bold tabular-nums text-cyan-300 shrink-0">
                         :{entry.port}
                       </span>
-                      <span className="text-[10.5px] text-white/80 truncate group-hover/port:text-white">
+                      <span className="text-[11.5px] text-white/80 truncate group-hover/port:text-white">
                         {entry.process_name}
                       </span>
                       <ExternalLink className="w-2.5 h-2.5 text-white/45 hidden group-hover/port:inline-block shrink-0" />

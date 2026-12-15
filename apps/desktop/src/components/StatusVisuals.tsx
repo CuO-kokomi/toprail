@@ -396,15 +396,18 @@ export function QuotaRing({
         </svg>
         <span
           data-quota-ring-text="true"
-          className="absolute text-[13px] font-bold tabular-nums tracking-tight text-white leading-none"
+          className="absolute text-[14px] font-bold tabular-nums tracking-tight text-white leading-none"
         >
           {remainingPercent === null ? '—' : `${Math.round(clamped)}%`}
         </span>
       </div>
-      <span className="text-[10px] font-semibold text-white/88 whitespace-nowrap leading-[1.15]">
+      <span className="text-[11px] font-semibold text-white/88 whitespace-nowrap leading-[1.15]">
         {label}
       </span>
-      <span className="text-[8.5px] font-medium text-white/55 tabular-nums whitespace-nowrap leading-[1.15]">
+      <span
+        data-quota-ring-sublabel="true"
+        className="text-[9.5px] font-medium text-white/55 tabular-nums whitespace-nowrap leading-[1.15]"
+      >
         {sublabel}
       </span>
     </div>
@@ -448,7 +451,7 @@ export function PromptCacheBar({
 
   return (
     <div className="flex flex-col gap-1 w-full" title={tooltip}>
-      <div className="flex items-center justify-between text-[9.5px] font-medium">
+      <div className="flex items-center justify-between text-[10.5px] font-medium">
         <span className="text-white/55 truncate">{statusLabel}</span>
         <span className="tabular-nums font-semibold" style={{ color: barColor }}>
           {remainingFormatted}

@@ -91,10 +91,10 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
             <div className="w-7 h-7 rounded-full bg-emerald-400/18 text-emerald-300 flex items-center justify-center">
               <ShieldCheck className="w-3.5 h-3.5" />
             </div>
-            <span className="text-[11px] font-bold text-white leading-tight">
+            <span className="text-[12px] font-bold text-white leading-tight">
               {t('clipboard.shield_title')}
             </span>
-            <p className="text-[9.5px] text-white/58 leading-snug line-clamp-2">
+            <p className="text-[10.5px] text-white/58 leading-snug line-clamp-2">
               {t('clipboard.shield_desc')}
             </p>
           </div>
@@ -102,7 +102,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
             type="button"
             data-no-drag="true"
             onClick={() => void setClipboardOptIn(true)}
-            className="w-full py-1 px-2 rounded-full bg-emerald-400/90 hover:bg-emerald-300 text-slate-950 text-[10px] font-bold transition-colors whitespace-nowrap"
+            className="w-full py-1 px-2 rounded-full bg-emerald-400/90 hover:bg-emerald-300 text-slate-950 text-[11px] font-bold transition-colors whitespace-nowrap"
           >
             {t('clipboard.enable_cta')}
           </button>
@@ -118,7 +118,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('clipboard.search_placeholder')}
-                className="w-full bg-white/[0.07] border border-white/10 focus:border-white/25 rounded-lg ps-6 pe-2 py-0.5 text-[10px] text-white placeholder:text-white/40 outline-none"
+                className="w-full bg-white/[0.07] border border-white/10 focus:border-white/25 rounded-lg ps-6 pe-2 py-0.5 text-[11px] text-white placeholder:text-white/40 outline-none"
               />
             </div>
             {(clipboard?.skipped_secret_count ?? 0) > 0 && (
@@ -126,7 +126,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
                 title={t('clipboard.secrets_scrubbed', {
                   count: clipboard?.skipped_secret_count ?? 0,
                 })}
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-400/16 text-emerald-300 text-[9px] font-bold shrink-0 tabular-nums"
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-400/16 text-emerald-300 text-[10px] font-bold shrink-0 tabular-nums"
               >
                 <ShieldCheck className="w-2.5 h-2.5" />
                 <span>{clipboard?.skipped_secret_count}</span>
@@ -135,7 +135,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
           </div>
 
           {items.length === 0 ? (
-            <div className="flex items-center justify-center flex-1 text-[10.5px] text-white/50">
+            <div className="flex items-center justify-center flex-1 text-[11.5px] text-white/50">
               {t('clipboard.empty')}
             </div>
           ) : (
@@ -152,7 +152,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
                     title={t('clipboard.copy_item')}
                     className="flex-1 min-w-0 text-start"
                   >
-                    <p className="text-[10px] font-mono text-white/85 truncate leading-tight">
+                    <p className="text-[11px] font-mono text-white/85 truncate leading-tight">
                       {item.preview}
                     </p>
                   </button>

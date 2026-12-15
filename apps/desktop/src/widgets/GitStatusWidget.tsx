@@ -51,22 +51,22 @@ export function GitStatusWidget(chrome: WidgetChromeProps) {
       {!gitStatus || !gitStatus.is_repo ? (
         <div className="flex flex-col items-center justify-center flex-1 text-center gap-1 px-2">
           <GitBranch className="w-5 h-5 text-white/30" />
-          <span className="text-[11px] font-medium text-white/65">{t('git_status.not_a_repo')}</span>
-          <span className="text-[9.5px] text-white/45">{t('git_status.not_a_repo_hint')}</span>
+          <span className="text-[12px] font-medium text-white/65">{t('git_status.not_a_repo')}</span>
+          <span className="text-[10.5px] text-white/45">{t('git_status.not_a_repo_hint')}</span>
         </div>
       ) : (
         <div className="flex flex-col justify-between h-full gap-1 text-start min-h-0">
           <div className="flex items-center justify-between gap-1 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <GitBranch className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-              <span className="text-[13px] font-bold font-mono text-white/92 truncate">
+              <span className="text-[14px] font-bold font-mono text-white/92 truncate">
                 {gitStatus.detached_head
                   ? t('git_status.detached_head')
                   : (gitStatus.branch ?? t('common.unknown'))}
               </span>
             </div>
             {(gitStatus.ahead > 0 || gitStatus.behind > 0) && (
-              <span className="text-[10px] font-semibold tabular-nums text-sky-300 shrink-0 whitespace-nowrap">
+              <span className="text-[11px] font-semibold tabular-nums text-sky-300 shrink-0 whitespace-nowrap">
                 {gitStatus.ahead > 0 ? `↑${gitStatus.ahead}` : ''}
                 {gitStatus.ahead > 0 && gitStatus.behind > 0 ? ' ' : ''}
                 {gitStatus.behind > 0 ? `↓${gitStatus.behind}` : ''}
@@ -74,7 +74,7 @@ export function GitStatusWidget(chrome: WidgetChromeProps) {
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-1 text-[11px]">
+          <div className="flex items-center justify-between gap-1 text-[12px]">
             <div className="flex items-center gap-1.5 min-w-0">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
@@ -89,7 +89,7 @@ export function GitStatusWidget(chrome: WidgetChromeProps) {
             </div>
 
             {(insertions > 0 || deletions > 0) && (
-              <span className="text-[10px] font-mono font-semibold tabular-nums shrink-0 whitespace-nowrap">
+              <span className="text-[11px] font-mono font-semibold tabular-nums shrink-0 whitespace-nowrap">
                 <span className="text-emerald-300">+{insertions}</span>
                 <span className="text-white/35">/</span>
                 <span className="text-rose-300">-{deletions}</span>
@@ -98,17 +98,17 @@ export function GitStatusWidget(chrome: WidgetChromeProps) {
           </div>
 
           {gitStatus.last_commit_subject && (
-            <p className="text-[10px] text-white/55 line-clamp-2 leading-snug">
+            <p className="text-[11px] text-white/55 line-clamp-2 leading-snug">
               {gitStatus.last_commit_subject}
             </p>
           )}
 
-          <div className="flex items-center justify-between gap-1 text-[9.5px] text-white/55 pt-0.5 mt-auto">
+          <div className="flex items-center justify-between gap-1 text-[10.5px] text-white/55 pt-0.5 mt-auto">
             <span className="tabular-nums whitespace-nowrap">
               {t('git_status.staged_short', { count: gitStatus.staged_count })}
             </span>
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap shrink-0 ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap shrink-0 ${
                 gitStatus.pinned_manually
                   ? 'bg-amber-400/18 text-amber-300'
                   : 'bg-white/[0.08] text-white/65'

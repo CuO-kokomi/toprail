@@ -17,8 +17,8 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
       <div className="flex flex-col justify-between h-full gap-1.5 min-h-0">
         {visible.length === 0 ? (
           <div className="flex flex-col items-center justify-center flex-1 text-center gap-1 px-2">
-            <span className="text-[11px] font-medium text-white/65">{t('session_history.empty')}</span>
-            <span className="text-[9.5px] text-white/45">{t('session_history.empty_hint')}</span>
+            <span className="text-[12px] font-medium text-white/65">{t('session_history.empty')}</span>
+            <span className="text-[10.5px] text-white/45">{t('session_history.empty_hint')}</span>
           </div>
         ) : (
           <div className="flex flex-col gap-1.5 flex-1 min-h-0">
@@ -37,7 +37,7 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
                       />
                       <AgentBrandIcon agentId={entry.agent_id} size={10} />
                       <span
-                        className="text-[10.5px] font-semibold truncate"
+                        className="text-[11.5px] font-semibold truncate"
                         style={{ color: dotColor }}
                       >
                         {entry.project_name}
@@ -45,7 +45,7 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-[9.5px] text-white/45 tabular-nums whitespace-nowrap group-hover/row:hidden">
+                      <span className="text-[10.5px] text-white/45 tabular-nums whitespace-nowrap group-hover/row:hidden">
                         {formatRelativeTime(entry.updated_at, i18n.language, nowMs)}
                       </span>
                       {entry.resumable && (
@@ -53,7 +53,7 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
                           type="button"
                           onClick={() => void resumeSession(entry.id)}
                           aria-label={t('session_history.resume_aria', { title: entry.title })}
-                          className="hidden group-hover/row:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--toprail-accent)] text-slate-950 text-[9px] font-bold whitespace-nowrap"
+                          className="hidden group-hover/row:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--toprail-accent)] text-slate-950 text-[10px] font-bold whitespace-nowrap"
                         >
                           <Play className="w-2 h-2 fill-current" />
                           <span>{t('session_history.resume')}</span>
@@ -61,7 +61,7 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
                       )}
                     </div>
                   </div>
-                  <p className="text-[11px] font-medium text-white/85 truncate leading-tight">
+                  <p className="text-[12px] font-medium text-white/85 truncate leading-tight">
                     {entry.title}
                   </p>
                 </div>
@@ -73,7 +73,7 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
         <button
           type="button"
           onClick={() => void openFeatureView('sessions')}
-          className="flex items-center justify-center gap-0.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-[10.5px] font-semibold text-white/80 hover:text-white transition-colors shrink-0 whitespace-nowrap"
+          className="flex items-center justify-center gap-0.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-[11.5px] font-semibold text-white/80 hover:text-white transition-colors shrink-0 whitespace-nowrap"
         >
           <span>{t('session_history.all_sessions', { count: recentSessions.length })}</span>
           <ChevronRight className="w-3 h-3 shrink-0" />

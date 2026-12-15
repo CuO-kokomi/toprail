@@ -67,7 +67,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
     ctxPercent !== null && !pendingApproval ? (
       <span
         data-no-truncate-check="true"
-        className="text-[10px] font-semibold tabular-nums whitespace-nowrap"
+        className="text-[11px] font-semibold tabular-nums whitespace-nowrap"
         style={{ color: getContextPercentColor(ctxPercent) }}
       >
         {t('agent_status.context_inline', { percent: ctxPercent })}
@@ -138,7 +138,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
           <div className="flex items-start gap-2 min-w-0">
             <AgentBadge agentId={pendingApproval.agent_id} size={22} />
             <div className="min-w-0 flex-1">
-              <div className="text-[11.5px] font-bold text-amber-300 truncate">
+              <div className="text-[12.5px] font-bold text-amber-300 truncate">
                 {fleet.pending_approvals.length > 1
                   ? t('approval.queued_suffix', {
                       tool: pendingApproval.tool_name,
@@ -146,7 +146,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                     })
                   : pendingApproval.tool_name}
               </div>
-              <p className="text-[10px] font-mono text-white/75 line-clamp-2 break-all leading-tight mt-0.5">
+              <p className="text-[11px] font-mono text-white/75 line-clamp-2 break-all leading-tight mt-0.5">
                 {pendingApproval.summary ?? t('approval.awaiting_detail')}
               </p>
             </div>
@@ -158,10 +158,10 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                 type="button"
                 onClick={() => void resolveApproval(pendingApproval.request_id, { decision: 'allow' })}
                 aria-label={t('approval.allow_aria', { tool: pendingApproval.tool_name })}
-                className="flex items-center justify-center gap-1 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[10.5px] font-bold transition-colors"
+                className="flex items-center justify-center gap-1 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11.5px] font-bold transition-colors"
               >
                 <span>{t('approval.allow')}</span>
-                <kbd className="text-[8.5px] px-1 rounded bg-black/15 font-mono">
+                <kbd className="text-[9.5px] px-1 rounded bg-black/15 font-mono">
                   {t('approval.shortcut_allow')}
                 </kbd>
               </button>
@@ -174,10 +174,10 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                   })
                 }
                 aria-label={t('approval.deny_aria', { tool: pendingApproval.tool_name })}
-                className="flex items-center justify-center gap-1 py-1 rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 text-[10.5px] font-bold transition-colors"
+                className="flex items-center justify-center gap-1 py-1 rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 text-[11.5px] font-bold transition-colors"
               >
                 <span>{t('approval.deny')}</span>
-                <kbd className="text-[8.5px] px-1 rounded bg-black/15 font-mono">
+                <kbd className="text-[9.5px] px-1 rounded bg-black/15 font-mono">
                   {t('approval.shortcut_deny')}
                 </kbd>
               </button>
@@ -192,10 +192,10 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                   })
                 }
                 aria-label={t('approval.always_allow_aria', { tool: pendingApproval.tool_name })}
-                className="flex items-center justify-center gap-1 py-1 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[10px] font-bold transition-colors"
+                className="flex items-center justify-center gap-1 py-1 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[11px] font-bold transition-colors"
               >
                 <span>{t('approval.always_allow')}</span>
-                <kbd className="text-[8.5px] px-1 rounded bg-black/15 font-mono">
+                <kbd className="text-[9.5px] px-1 rounded bg-black/15 font-mono">
                   {t('approval.shortcut_always')}
                 </kbd>
               </button>
@@ -227,11 +227,11 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                         style={{ backgroundColor: stateColor }}
                       />
                       <AgentBrandIcon agentId={session.agent_id} size={11} />
-                      <span className="text-[10.5px] font-semibold text-white/92 truncate flex-1 min-w-[44px]">
+                      <span className="text-[11.5px] font-semibold text-white/92 truncate flex-1 min-w-[44px]">
                         {session.project_name ?? session.id.slice(0, 8)}
                       </span>
                       <span
-                        className="text-[9.5px] font-semibold tabular-nums whitespace-nowrap shrink-0"
+                        className="text-[10.5px] font-semibold tabular-nums whitespace-nowrap shrink-0"
                         style={{ color: isHovered ? '#ffffff' : stateColor }}
                       >
                         {rowRight}
@@ -273,16 +273,16 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1 min-w-0">
-                          <span className="text-[13px] font-bold text-white truncate">
+                          <span className="text-[14px] font-bold text-white truncate">
                             {stateTitle(session)}
                           </span>
                           {session.subagents.length > 0 && (
-                            <span className="text-[9px] font-semibold px-1 py-0.5 rounded-full bg-white/12 text-white/80 shrink-0 tabular-nums">
+                            <span className="text-[10px] font-semibold px-1 py-0.5 rounded-full bg-white/12 text-white/80 shrink-0 tabular-nums">
                               +{session.subagents.length}
                             </span>
                           )}
                         </div>
-                        <p className="text-[10px] text-white/65 truncate tabular-nums">
+                        <p className="text-[11px] text-white/65 truncate tabular-nums">
                           {sessionDetailLine(session)}
                         </p>
                       </div>
@@ -297,7 +297,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                     )}
 
                     <div
-                      className="flex items-center gap-1 text-[10px] font-semibold truncate"
+                      className="flex items-center gap-1 text-[11px] font-semibold truncate"
                       style={{ color: hoveredId === session.id ? '#ffffff' : stateColor }}
                     >
                       <span className="truncate">
@@ -313,7 +313,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
             ) : (
               <div className="flex flex-col items-center justify-center flex-1 text-center gap-1 px-2">
                 <StatusOrb state={{ kind: 'idle' }} compact />
-                <p className="text-[10.5px] font-medium text-white/60">
+                <p className="text-[11.5px] font-medium text-white/60">
                   {selectedAgentFilter
                     ? t('agent_status.no_agent_sessions', {
                         agent: agentLabel(selectedAgentFilter),

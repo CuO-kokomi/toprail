@@ -185,7 +185,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
           type="button"
           onClick={() => setViewMode((m) => (m === 'quota' ? 'cost' : 'quota'))}
           title={viewMode === 'quota' ? t('usage_cost.switch_to_cost') : t('usage_cost.switch_to_quota')}
-          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-white/10 hover:bg-white/18 text-white/85 transition-colors whitespace-nowrap"
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10.5px] font-bold bg-white/10 hover:bg-white/18 text-white/85 transition-colors whitespace-nowrap"
         >
           {viewMode === 'quota' ? (
             <>
@@ -223,7 +223,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                         remaining: Math.round(remaining),
                         used: Math.round(effectiveUsed),
                       })}
-                      size={58}
+                      size={56}
                     />
                   );
                 })}
@@ -232,11 +232,11 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
               <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5 min-w-0">
                 <span
                   title={formatCurrencyUsd(todayCost, i18n.language)}
-                  className="text-[16px] font-bold tabular-nums text-emerald-300 leading-tight whitespace-nowrap"
+                  className="text-[17px] font-bold tabular-nums text-emerald-300 leading-tight whitespace-nowrap"
                 >
                   {formatUsdCompact(todayCost)}
                 </span>
-                <span className="text-[9.5px] font-medium tabular-nums text-white/70 truncate max-w-full">
+                <span className="text-[10.5px] font-medium tabular-nums text-white/70 truncate max-w-full">
                   {todayTokens > 0
                     ? t('usage_cost.tokens_today', {
                         value: formatCompactNumber(todayTokens, i18n.language),
@@ -244,38 +244,38 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                     : fallbackHint}
                 </span>
                 {todayTokens > 0 && selectedUsageAgent === 'antigravity' && (
-                  <span className="text-[8.5px] text-white/45 truncate max-w-full">
+                  <span className="text-[9.5px] text-white/45 truncate max-w-full">
                     {fallbackHint}
                   </span>
                 )}
               </div>
             ) : todayTokens > 0 ? (
               <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
-                <span className="text-[13px] font-bold tabular-nums text-white/90 leading-tight">
+                <span className="text-[14px] font-bold tabular-nums text-white/90 leading-tight">
                   {t('usage_cost.tokens_today', {
                     value: formatCompactNumber(todayTokens, i18n.language),
                   })}
                 </span>
-                <span className="text-[9px] text-white/50 line-clamp-2">{fallbackHint}</span>
+                <span className="text-[10px] text-white/50 line-clamp-2">{fallbackHint}</span>
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center flex-1 text-center px-1 gap-0.5">
-                <span className="text-[11px] font-semibold text-white/75">
+                <span className="text-[12px] font-semibold text-white/75">
                   {t('usage_cost.no_quota_data')}
                 </span>
-                <span className="text-[9px] text-white/50 line-clamp-2">{fallbackHint}</span>
+                <span className="text-[10px] text-white/50 line-clamp-2">{fallbackHint}</span>
               </div>
             )}
 
             <div
               data-usage-meta-row="true"
-              className="flex items-center justify-between gap-1.5 text-[9.5px] w-full min-w-0"
+              className="flex items-center justify-between gap-1.5 text-[10.5px] w-full min-w-0"
             >
               <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">
                 {visibleWindows.length === 0 && (
                   <span
                     title={basis.full}
-                    className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-bold border whitespace-nowrap shrink-0 leading-none ${basis.cls}`}
+                    className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold border whitespace-nowrap shrink-0 leading-none ${basis.cls}`}
                   >
                     {basis.label}
                   </span>
@@ -283,7 +283,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                 {ctxPct !== null ? (
                   <span
                     data-usage-context="true"
-                    className="text-[9.5px] font-semibold tabular-nums truncate min-w-0 leading-tight"
+                    className="text-[10.5px] font-semibold tabular-nums truncate min-w-0 leading-tight"
                     style={{ color: getContextPercentColor(ctxPct) }}
                   >
                     {t('agent_status.context_inline', { percent: ctxPct })}
@@ -291,7 +291,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                 ) : (
                   visibleWindows.length > 0 &&
                   snapshot?.plan_tier && (
-                    <span className="text-[9px] font-medium text-white/50 truncate min-w-0 leading-tight">
+                    <span className="text-[10px] font-medium text-white/50 truncate min-w-0 leading-tight">
                       {snapshot.plan_tier}
                     </span>
                   )
@@ -305,7 +305,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                     data-usage-pool-btn="true"
                     onClick={() => setAgyPool((p) => (p === 'gemini' ? 'claude' : 'gemini'))}
                     title={t('usage_cost.switch_pool')}
-                    className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-white/12 hover:bg-white/20 text-white/90 whitespace-nowrap shrink-0 leading-none"
+                    className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/12 hover:bg-white/20 text-white/90 whitespace-nowrap shrink-0 leading-none"
                   >
                     {agyPool === 'gemini'
                       ? t('usage_cost.pool_gemini_short')
@@ -356,13 +356,17 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                     key={key}
                     data-cost-tile={key}
                     title={formatCurrencyUsd(amount, i18n.language)}
-                    className="min-w-0 rounded-lg toprail-tile px-1 py-1 text-center"
+                    className="min-w-0 rounded-lg toprail-tile px-0.5 py-1 text-center"
                   >
-                    <div className="text-[9px] text-white/55 truncate">{label}</div>
+                    <div className="text-[10px] text-white/55 truncate">{label}</div>
                     <div
                       data-cost-value={key}
                       className={`${
-                        formatted.length >= 6 ? 'text-[10.5px]' : 'text-[11px]'
+                        formatted.length >= 6
+                          ? 'text-[11px]'
+                          : formatted.length >= 5
+                            ? 'text-[11.5px]'
+                            : 'text-[12px]'
                       } font-bold tabular-nums whitespace-nowrap leading-tight ${colorClass}`}
                     >
                       {formatted}
@@ -372,7 +376,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
               })}
             </div>
 
-            <div className="flex items-center justify-between gap-1 text-[10px] min-w-0">
+            <div className="flex items-center justify-between gap-1 text-[11px] min-w-0">
               <span
                 title={formatCurrencyUsd(costSummary?.hourly_burn_rate_usd ?? 0, i18n.language)}
                 className="text-white/65 tabular-nums whitespace-nowrap truncate min-w-0"
@@ -385,7 +389,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
               </span>
               <span
                 title={t('usage_cost.badge_api_equiv')}
-                className="px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-amber-400/18 text-amber-300 border-amber-400/30 shrink-0 whitespace-nowrap"
+                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold border bg-amber-400/18 text-amber-300 border-amber-400/30 shrink-0 whitespace-nowrap"
               >
                 {t('usage_cost.badge_api_equiv_short')}
               </span>
@@ -394,7 +398,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
             <button
               type="button"
               onClick={() => void openFeatureView('cost')}
-              className="flex items-center justify-center gap-1 py-1 rounded-lg bg-white/10 hover:bg-white/16 text-[10px] font-semibold text-white/90 transition-colors"
+              className="flex items-center justify-center gap-1 py-1 rounded-lg bg-white/10 hover:bg-white/16 text-[11px] font-semibold text-white/90 transition-colors"
             >
               <span className="truncate">{t('usage_cost.open_dashboard')}</span>
               <ArrowUpRight className="w-2.5 h-2.5 shrink-0" />

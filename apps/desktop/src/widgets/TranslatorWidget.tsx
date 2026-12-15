@@ -98,11 +98,11 @@ export function TranslatorWidget(chrome: WidgetChromeProps) {
             )}
           </span>
 
-          <span className="text-[12.5px] font-bold tracking-tight text-white leading-tight text-center">
+          <span className="text-[13.5px] font-bold tracking-tight text-white leading-tight text-center">
             {t('translator.paste_and_translate')}
           </span>
 
-          <span className="px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/[0.11] text-[9.5px] font-mono font-medium text-white/65 tracking-wide leading-none">
+          <span className="px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/[0.11] text-[10.5px] font-mono font-medium text-white/65 tracking-wide leading-none">
             {shortcutLabel}
           </span>
         </button>

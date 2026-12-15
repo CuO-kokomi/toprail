@@ -89,7 +89,7 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
         >
           <div className="flex items-center gap-2 shrink-0 pointer-events-none">
             <span className="w-2.5 h-2.5 rounded-full bg-[var(--toprail-accent)]" />
-            <span className="text-[13px] font-bold tracking-tight text-white">
+            <span className="text-[14.5px] font-bold tracking-tight text-white">
               {t('overlay.title')}
             </span>
           </div>
@@ -103,7 +103,7 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
                   type="button"
                   data-no-drag="true"
                   onClick={() => setOverlayTab(id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold transition-colors shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12.5px] font-semibold transition-colors shrink-0 cursor-pointer ${
                     active
                       ? 'bg-[var(--toprail-accent)] text-slate-950'
                       : 'bg-white/[0.06] text-white/70 hover:bg-white/12 hover:text-white'
