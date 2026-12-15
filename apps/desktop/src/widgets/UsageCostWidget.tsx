@@ -11,7 +11,7 @@ import { WidgetCard } from '@/components/WidgetCard';
 import {
   formatCompactNumber,
   formatCurrencyUsd,
-  formatRelativeTime,
+  formatQuotaResetParts,
   formatUsdCompact,
 } from '@/lib/format';
 import { PRIMARY_AGENT_IDS } from '@/lib/mockData';
@@ -86,10 +86,29 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
   };
 
   const formatReset = (resetsAt: string | null): string => {
-    if (!resetsAt) return '—';
-    const diff = Date.parse(resetsAt) - nowMs;
-    if (Number.isNaN(diff) || diff <= 30_000) return t('usage_cost.reset_soon');
-    return formatRelativeTime(resetsAt, i18n.language, nowMs);
+    const parts = formatQuotaResetParts(resetsAt, nowMs);
+    switch (parts.kind) {
+      case 'none':
+        return '—';
+      case 'soon':
+        return t('usage_cost.reset_soon');
+      case 'minutes':
+        return t('usage_cost.reset_in_minutes', { minutes: parts.minutes });
+      case 'hours':
+        return t('usage_cost.reset_in_hours', { hours: parts.hours });
+      case 'hours_minutes':
+        return t('usage_cost.reset_in_hours_minutes', {
+          hours: parts.hours,
+          minutes: parts.minutes,
+        });
+      case 'days':
+        return t('usage_cost.reset_in_days', { days: parts.days });
+      case 'days_hours':
+        return t('usage_cost.reset_in_days_hours', {
+          days: parts.days,
+          hours: parts.hours,
+        });
+    }
   };
 
   const costBasisBadge = (basis: CostBasis): { label: string; full: string; cls: string } => {

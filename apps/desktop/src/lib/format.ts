@@ -90,6 +90,53 @@ export function formatRelativeTime(isoDate: string, locale: string, nowMs = Date
   }
 }
 
+export type QuotaResetParts =
+  | { kind: 'none' }
+  | { kind: 'soon' }
+  | { kind: 'minutes'; minutes: number }
+  | { kind: 'hours'; hours: number }
+  | { kind: 'hours_minutes'; hours: number; minutes: number }
+  | { kind: 'days'; days: number }
+  | { kind: 'days_hours'; days: number; hours: number };
+
+/**
+ * Decomposes a future quota reset ISO timestamp into compound countdown parts:
+ * - `< 30s` (or invalid): `soon`
+ * - `< 1h`: minutes only
+ * - `1h .. < 24h`: hours + minutes (omitting minutes when 0)
+ * - `>= 24h`: days + hours (omitting hours when 0)
+ */
+export function formatQuotaResetParts(
+  resetsAt: string | null,
+  nowMs = Date.now(),
+): QuotaResetParts {
+  if (!resetsAt) return { kind: 'none' };
+  const targetMs = Date.parse(resetsAt);
+  if (Number.isNaN(targetMs)) return { kind: 'soon' };
+  const diffMs = targetMs - nowMs;
+  if (diffMs <= 30_000) return { kind: 'soon' };
+
+  const totalMinutes = Math.max(1, Math.round(diffMs / 60_000));
+  if (totalMinutes < 60) {
+    return { kind: 'minutes', minutes: totalMinutes };
+  }
+
+  if (totalMinutes < 24 * 60) {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return minutes === 0
+      ? { kind: 'hours', hours }
+      : { kind: 'hours_minutes', hours, minutes };
+  }
+
+  const totalHours = Math.round(totalMinutes / 60);
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  return hours === 0
+    ? { kind: 'days', days }
+    : { kind: 'days_hours', days, hours };
+}
+
 export function formatDateTime(isoDate: string, locale: string): string {
   const ms = Date.parse(isoDate);
   if (Number.isNaN(ms)) {
