@@ -4,7 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { WIDGET_CATALOG } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
 import { useHudStore } from '@/stores/hudStore';
-import type { GlassTheme, OverlayMode, PlacementMode } from '@/types/protocol';
+import type {
+  CollapsedQuotaRingMode,
+  GlassTheme,
+  OverlayMode,
+  PlacementMode,
+} from '@/types/protocol';
 
 interface ViewProps {
   compact?: boolean;
@@ -239,13 +244,65 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                 void updateSettings({ peek_on_status_change: val, peek_notifications: val })
               }
             />
-            <ToggleRow
-              label={t('settings_view.collapsed_quota_ring_label')}
-              description={t('settings_view.collapsed_quota_ring_desc')}
-              checked={settings.show_collapsed_quota_ring}
-              testId="show_collapsed_quota_ring"
-              onChange={(val) => void updateSettings({ show_collapsed_quota_ring: val })}
-            />
+            <div className="flex flex-col justify-between gap-2 rounded-xl toprail-tile px-3 py-2">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-white">
+                    {t('settings_view.collapsed_quota_ring_label')}
+                  </div>
+                  <div className="text-[12px] text-white/55 leading-snug">
+                    {t('settings_view.collapsed_quota_ring_desc')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.show_collapsed_quota_ring}
+                  aria-label={t('settings_view.collapsed_quota_ring_label')}
+                  data-setting-toggle="show_collapsed_quota_ring"
+                  onClick={() =>
+                    void updateSettings({
+                      show_collapsed_quota_ring: !settings.show_collapsed_quota_ring,
+                    })
+                  }
+                  className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${
+                    settings.show_collapsed_quota_ring ? 'bg-[var(--toprail-accent)]' : 'bg-white/16'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 start-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                      settings.show_collapsed_quota_ring
+                        ? 'ltr:translate-x-4 rtl:-translate-x-4'
+                        : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+              <div
+                className={`grid grid-cols-2 gap-1 transition-opacity ${
+                  settings.show_collapsed_quota_ring
+                    ? 'opacity-100'
+                    : 'opacity-40 pointer-events-none'
+                }`}
+              >
+                {(['five_hour', 'bottleneck'] as CollapsedQuotaRingMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={!settings.show_collapsed_quota_ring}
+                    data-setting-quota-ring-mode={mode}
+                    onClick={() => void updateSettings({ collapsed_quota_ring_mode: mode })}
+                    className={`py-1 px-2 rounded-lg text-[11.5px] font-semibold transition-colors truncate ${
+                      (settings.collapsed_quota_ring_mode ?? 'five_hour') === mode
+                        ? 'bg-[var(--toprail-accent)] text-slate-950'
+                        : 'bg-white/8 text-white/70 hover:text-white'
+                    }`}
+                  >
+                    {t(`settings_view.collapsed_quota_ring_mode_${mode}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
             <ToggleRow
               label={t('settings_view.collapsed_top_rounding_label')}
               description={t('settings_view.collapsed_top_rounding_desc')}

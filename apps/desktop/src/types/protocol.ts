@@ -360,6 +360,7 @@ export interface WidgetConfig {
 export type PlacementMode = 'flush_top' | 'floating_top';
 export type OverlayMode = 'centered_overlay' | 'inline_island';
 export type GlassTheme = 'obsidian' | 'frosted' | 'clear';
+export type CollapsedQuotaRingMode = 'five_hour' | 'bottleneck';
 
 export interface AppSettings {
   locale: string;
@@ -369,6 +370,7 @@ export interface AppSettings {
   peek_notifications: boolean;
   peek_on_status_change: boolean;
   show_collapsed_quota_ring: boolean;
+  collapsed_quota_ring_mode: CollapsedQuotaRingMode;
   flush_collapsed_top_rounded: boolean;
   desktop_notifications: boolean;
   sound_effects: boolean;
@@ -640,6 +642,8 @@ export interface MonitorMetrics {
   scale_factor: number;
   has_hardware_notch: boolean;
   top_safe_inset: number;
+  notch_width_logical: number;
+  notch_height_logical: number;
 }
 
 export type OverlayTab = 'sessions' | 'cost' | 'translator' | 'doctor' | 'settings';

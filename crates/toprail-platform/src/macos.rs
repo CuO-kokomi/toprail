@@ -41,9 +41,9 @@ use toprail_core::{ActiveRect, BuiltinAppRole, GlassTheme, PlacementMode, SpawnS
 use crate::clipboard_guard::{classify_macos_pasteboard_types, ClipboardInspection};
 use crate::terminal::TerminalFocusOptions;
 use crate::windowing::{
-    active_rect_to_macos_view_frame, hit_test_macos_bottom_origin, FallbackMode, HoverCallback,
-    HudEnvelope, InteractiveRegionState, MonitorChangedCallback, MonitorMetrics,
-    NativeWindowHandle, PlatformWindowOps,
+    active_rect_to_macos_view_frame, compute_macos_notch_geometry, hit_test_macos_bottom_origin,
+    FallbackMode, HoverCallback, HudEnvelope, InteractiveRegionState, MonitorChangedCallback,
+    MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
 };
 use crate::{PlatformError, WindowingCapability};
 
@@ -269,6 +269,20 @@ impl MacOsWindowController {
     fn screen_to_metrics(screen: &NSScreen, index: usize) -> MonitorMetrics {
         let frame = screen.frame();
         let insets = screen.safeAreaInsets();
+        let has_hardware_notch = insets.top > 0.0;
+        let (notch_width_logical, notch_height_logical) = if has_hardware_notch {
+            let aux_left = screen.auxiliaryTopLeftArea();
+            let aux_right = screen.auxiliaryTopRightArea();
+            compute_macos_notch_geometry(
+                insets.top,
+                aux_left.origin.x,
+                aux_left.size.width,
+                aux_right.origin.x,
+                aux_right.size.width,
+            )
+        } else {
+            (0.0, 0.0)
+        };
         let name = screen.localizedName().to_string();
         let id = if name.is_empty() {
             format!("macos-display-{index}")
@@ -282,8 +296,10 @@ impl MacOsWindowController {
             width_logical: frame.size.width,
             height_logical: frame.size.height,
             scale_factor: screen.backingScaleFactor(),
-            has_hardware_notch: insets.top > 0.0,
+            has_hardware_notch,
             top_safe_inset: insets.top,
+            notch_width_logical,
+            notch_height_logical,
         }
     }
 

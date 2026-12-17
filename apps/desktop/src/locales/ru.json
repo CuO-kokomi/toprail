@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "Кольцо квоты (свёрнуто)",
     "collapsed_quota_ring_desc": "Показывать кольцо оставшейся подписной квоты вокруг левой иконки агента",
     "collapsed_top_rounding_label": "Скруглённые верхние углы (свёрнуто)",
-    "collapsed_top_rounding_desc": "Скругляет верхние левый/правый углы свёрнутой капсулы у верхнего края; выкл. — прямые углы"
+    "collapsed_top_rounding_desc": "Скругляет верхние левый/правый углы свёрнутой капсулы у верхнего края; выкл. — прямые углы",
+    "collapsed_quota_ring_mode_five_hour": "Квота 5ч",
+    "collapsed_quota_ring_mode_bottleneck": "Минимум (5ч/7д)"
   },
   "demo": {
     "badge": "Превью в браузере",

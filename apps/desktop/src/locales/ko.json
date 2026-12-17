@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "접힘 상태 할당량 링",
     "collapsed_quota_ring_desc": "접힌 알약의 왼쪽 에이전트 아이콘 주위에 남은 구독 할당량 링을 표시",
     "collapsed_top_rounding_label": "접힌 상태 상단 모서리 둥글게",
-    "collapsed_top_rounding_desc": "화면 상단에 붙은 접힌 알약의 왼쪽/오른쪽 위 모서리를 둥글게 합니다. 끄면 직각으로 유지됩니다"
+    "collapsed_top_rounding_desc": "화면 상단에 붙은 접힌 알약의 왼쪽/오른쪽 위 모서리를 둥글게 합니다. 끄면 직각으로 유지됩니다",
+    "collapsed_quota_ring_mode_five_hour": "5시간 할당량",
+    "collapsed_quota_ring_mode_bottleneck": "최저 병목 (5h/7d)"
   },
   "demo": {
     "badge": "브라우저 미리보기",

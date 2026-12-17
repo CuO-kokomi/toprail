@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "Anneau de quota (replié)",
     "collapsed_quota_ring_desc": "Afficher le quota d'abonnement restant autour de l'icône d'agent à gauche",
     "collapsed_top_rounding_label": "Coins supérieurs arrondis (réduit)",
-    "collapsed_top_rounding_desc": "Arrondit les coins supérieurs gauche/droite de la pastille réduite collée en haut ; désactivé = angle droit"
+    "collapsed_top_rounding_desc": "Arrondit les coins supérieurs gauche/droite de la pastille réduite collée en haut ; désactivé = angle droit",
+    "collapsed_quota_ring_mode_five_hour": "Quota 5h",
+    "collapsed_quota_ring_mode_bottleneck": "Minimum (5h/7j)"
   },
   "demo": {
     "badge": "Aperçu navigateur",

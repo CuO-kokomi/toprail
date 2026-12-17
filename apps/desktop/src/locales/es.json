@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "Anillo de cuota (contraído)",
     "collapsed_quota_ring_desc": "Mostrar el anillo de cuota restante alrededor del icono del agente izquierdo",
     "collapsed_top_rounding_label": "Esquinas superiores redondeadas (contraído)",
-    "collapsed_top_rounding_desc": "Redondea las esquinas superiores izquierda/derecha de la píldora contraída pegada al borde; desactivado mantiene el borde recto"
+    "collapsed_top_rounding_desc": "Redondea las esquinas superiores izquierda/derecha de la píldora contraída pegada al borde; desactivado mantiene el borde recto",
+    "collapsed_quota_ring_mode_five_hour": "Cuota 5h",
+    "collapsed_quota_ring_mode_bottleneck": "Mínimo (5h/7d)"
   },
   "demo": {
     "badge": "Vista previa web",

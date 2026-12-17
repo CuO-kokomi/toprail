@@ -47,6 +47,41 @@ pub struct MonitorMetrics {
     pub scale_factor: f64,
     pub has_hardware_notch: bool,
     pub top_safe_inset: f64,
+    #[serde(default)]
+    pub notch_width_logical: f64,
+    #[serde(default)]
+    pub notch_height_logical: f64,
+}
+
+/// Fallback logical notch width (pt) when macOS reports `safeAreaInsets.top > 0`
+/// but both auxiliary top areas are zero.
+pub const DEFAULT_MACOS_NOTCH_WIDTH_LOGICAL: f64 = 184.0;
+
+/// Computes the physical MacBook notch logical `(width, height)` from `NSScreen` safe area
+/// top inset and `auxiliaryTopLeftArea` / `auxiliaryTopRightArea` bounds.
+///
+/// Returns `(0.0, 0.0)` when `top_safe_inset <= 0.0` (non-notched display).
+pub fn compute_macos_notch_geometry(
+    top_safe_inset: f64,
+    aux_left_x: f64,
+    aux_left_width: f64,
+    aux_right_x: f64,
+    aux_right_width: f64,
+) -> (f64, f64) {
+    if top_safe_inset <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let width = if aux_left_width > 0.0 && aux_right_width > 0.0 {
+        let gap = (aux_right_x - (aux_left_x + aux_left_width)).max(0.0);
+        if gap > 0.0 {
+            gap
+        } else {
+            DEFAULT_MACOS_NOTCH_WIDTH_LOGICAL
+        }
+    } else {
+        DEFAULT_MACOS_NOTCH_WIDTH_LOGICAL
+    };
+    (width, top_safe_inset)
 }
 
 /// Default max-envelope dimensions (logical pixels) for the transparent HUD window.
@@ -421,6 +456,8 @@ mod tests {
             scale_factor: 2.0,
             has_hardware_notch: true,
             top_safe_inset: 38.0,
+            notch_width_logical: 184.0,
+            notch_height_logical: 38.0,
         }
     }
 
@@ -550,6 +587,8 @@ mod tests {
             scale_factor: 2.0,
             has_hardware_notch: false,
             top_safe_inset: 0.0,
+            notch_width_logical: 0.0,
+            notch_height_logical: 0.0,
         };
         // win_w = 1768, x = -1920 + (1920 - 1768)/2 = -1844
         // top_y (FlushTop) = 200 + 1080 = 1280, y = 1280 - 396 = 884
@@ -568,6 +607,8 @@ mod tests {
             scale_factor: 2.0,
             has_hardware_notch: false,
             top_safe_inset: 0.0,
+            notch_width_logical: 0.0,
+            notch_height_logical: 0.0,
         };
         assert_eq!(
             env.compute_macos_frame(&narrow, PlacementMode::FloatingTop),
@@ -589,6 +630,8 @@ mod tests {
             scale_factor: 2.0,
             has_hardware_notch: true,
             top_safe_inset: 37.0,
+            notch_width_logical: 180.0,
+            notch_height_logical: 37.0,
         };
         // Clamps cleanly to full 1470pt logical screen width so 8 full-size cards fit with zero scaling.
         // top_y (FlushTop) = 956, y = 956 - 396 = 560
@@ -606,6 +649,8 @@ mod tests {
             scale_factor: 2.0,
             has_hardware_notch: false,
             top_safe_inset: 0.0,
+            notch_width_logical: 0.0,
+            notch_height_logical: 0.0,
         };
         // Centers full 1768pt envelope: x = (2560 - 1768) / 2 = 396.
         // top_y (FlushTop) = 1440, y = 1440 - 396 = 1044
@@ -613,5 +658,31 @@ mod tests {
             env.compute_macos_frame(&wide_2560, PlacementMode::FlushTop),
             (396.0, 1044.0, 1768.0, 396.0)
         );
+    }
+
+    #[test]
+    fn macos_notch_geometry_adapts_across_scaled_resolutions_and_external_displays() {
+        // More Space (1800x1169): narrower logical notch (~162pt), shorter inset (~32pt)
+        let (w_more, h_more) = compute_macos_notch_geometry(32.0, 0.0, 819.0, 981.0, 819.0);
+        assert_eq!((w_more, h_more), (162.0, 32.0));
+
+        // Default (1512x982): standard logical notch (~184pt), inset (~38pt)
+        let (w_def, h_def) = compute_macos_notch_geometry(38.0, 0.0, 664.0, 848.0, 664.0);
+        assert_eq!((w_def, h_def), (184.0, 38.0));
+
+        // Larger Text (1147x745): wider logical notch (~221pt), taller inset (~44pt)
+        let (w_large, h_large) = compute_macos_notch_geometry(44.0, 0.0, 463.0, 684.0, 463.0);
+        assert_eq!((w_large, h_large), (221.0, 44.0));
+
+        // Fallback when auxiliary areas report zero while safeAreaInsets.top > 0
+        let (w_fallback, h_fallback) = compute_macos_notch_geometry(37.0, 0.0, 0.0, 0.0, 0.0);
+        assert_eq!(
+            (w_fallback, h_fallback),
+            (DEFAULT_MACOS_NOTCH_WIDTH_LOGICAL, 37.0)
+        );
+
+        // External non-notched display: strictly (0.0, 0.0)
+        let (w_ext, h_ext) = compute_macos_notch_geometry(0.0, 0.0, 0.0, 0.0, 0.0);
+        assert_eq!((w_ext, h_ext), (0.0, 0.0));
     }
 }

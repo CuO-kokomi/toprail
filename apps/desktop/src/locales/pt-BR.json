@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "Anel de cota (recolhido)",
     "collapsed_quota_ring_desc": "Exibir anel de cota de assinatura restante ao redor do ícone esquerdo do agente",
     "collapsed_top_rounding_label": "Cantos superiores arredondados (recolhido)",
-    "collapsed_top_rounding_desc": "Arredonda os cantos superiores esquerdo/direito da pílula recolhida junto ao topo; desativado mantém o canto reto"
+    "collapsed_top_rounding_desc": "Arredonda os cantos superiores esquerdo/direito da pílula recolhida junto ao topo; desativado mantém o canto reto",
+    "collapsed_quota_ring_mode_five_hour": "Cota 5h",
+    "collapsed_quota_ring_mode_bottleneck": "Menor (5h/7d)"
   },
   "demo": {
     "badge": "Prévia no navegador",

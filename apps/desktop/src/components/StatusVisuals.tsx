@@ -17,6 +17,7 @@ import type {
   AgentId,
   AgentSession,
   AgentUsageSnapshot,
+  CollapsedQuotaRingMode,
   PromptCacheWindow,
   QuotaWindow,
   SessionState,
@@ -505,10 +506,25 @@ function formatQuotaWindowShortLabel(w: QuotaWindow): string {
   }
 }
 
+function isFiveHourQuotaWindow(w: QuotaWindow): boolean {
+  if (w.kind.kind === 'rolling_hours') return true;
+  const id = w.id.toLowerCase();
+  const pool = w.kind.kind === 'model_pool' ? w.kind.pool_key.toLowerCase() : '';
+  return (
+    id.includes('5h') ||
+    id.includes('five_hour') ||
+    pool.includes('5h') ||
+    pool.includes('five_hour')
+  );
+}
+
 /**
- * Computes the bottleneck remaining subscription quota (`min(5h, 7d)`) for the collapsed pill's
- * left-ear agent badge. Strictly returns `null` when disabled or when no valid subscription
- * quota windows exist (never falls back to context %).
+ * Computes the remaining subscription quota for the collapsed pill's left-ear agent badge.
+ * - `mode === 'five_hour'` (default): prefers the 5h window in the matched pool, falling back
+ *   to the remaining pool windows only if the agent has no 5h window.
+ * - `mode === 'bottleneck'`: selects the tightest remaining window (`min(5h, 7d)`).
+ * Strictly returns `null` when disabled or when no valid subscription quota windows exist
+ * (never falls back to context %).
  */
 export function resolveCollapsedBottleneckQuota(
   agentId: AgentId | null | undefined,
@@ -516,6 +532,7 @@ export function resolveCollapsedBottleneckQuota(
   snapshot: AgentUsageSnapshot | null | undefined,
   nowMs: number,
   enabled: boolean,
+  mode: CollapsedQuotaRingMode = 'five_hour',
 ): BottleneckQuota | null {
   if (!enabled || !agentId || !snapshot) return null;
   if (snapshot.cost_basis !== 'subscription_quota') return null;
@@ -550,6 +567,13 @@ export function resolveCollapsedBottleneckQuota(
     });
     if (matched.length > 0) {
       candidates = matched;
+    }
+  }
+
+  if (mode === 'five_hour') {
+    const fiveHourCandidates = candidates.filter(isFiveHourQuotaWindow);
+    if (fiveHourCandidates.length > 0) {
+      candidates = fiveHourCandidates;
     }
   }
 

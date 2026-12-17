@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "Collapsed Quota Ring",
     "collapsed_quota_ring_desc": "Show remaining subscription quota ring around the collapsed left-ear agent icon",
     "collapsed_top_rounding_label": "Rounded collapsed top corners",
-    "collapsed_top_rounding_desc": "Round the top-left/top-right corners of the collapsed flush-top pill; off keeps a square edge flush with the screen."
+    "collapsed_top_rounding_desc": "Round the top-left/top-right corners of the collapsed flush-top pill; off keeps a square edge flush with the screen.",
+    "collapsed_quota_ring_mode_five_hour": "5h Quota",
+    "collapsed_quota_ring_mode_bottleneck": "Lowest (5h/7d)"
   },
   "demo": {
     "badge": "Browser Preview",

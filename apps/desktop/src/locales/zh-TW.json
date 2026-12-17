@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "收合態左耳額度環",
     "collapsed_quota_ring_desc": "在收合態左側 Agent 圖示外圈顯示剩餘訂閱額度進度環",
     "collapsed_top_rounding_label": "收合態頂部圓角",
-    "collapsed_top_rounding_desc": "貼頂收合態左上/右上角改為圓角；關閉則保持直角，完全貼合螢幕邊緣"
+    "collapsed_top_rounding_desc": "貼頂收合態左上/右上角改為圓角；關閉則保持直角，完全貼合螢幕邊緣",
+    "collapsed_quota_ring_mode_five_hour": "5 小時額度",
+    "collapsed_quota_ring_mode_bottleneck": "最低瓶頸 (5h/7d)"
   },
   "demo": {
     "badge": "瀏覽器預覽",

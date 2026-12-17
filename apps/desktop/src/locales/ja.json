@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "折りたたみ時の残量リング",
     "collapsed_quota_ring_desc": "折りたたみ時の左側エージェントアイコン周囲に残りサブスクリプション枠を表示",
     "collapsed_top_rounding_label": "格納時の上部角丸",
-    "collapsed_top_rounding_desc": "画面上端に密着した格納ピルの左上/右上を角丸にします。オフなら直角のままです"
+    "collapsed_top_rounding_desc": "画面上端に密着した格納ピルの左上/右上を角丸にします。オフなら直角のままです",
+    "collapsed_quota_ring_mode_five_hour": "5時間クォータ",
+    "collapsed_quota_ring_mode_bottleneck": "最小ボトルネック (5h/7d)"
   },
   "demo": {
     "badge": "ブラウザプレビュー",

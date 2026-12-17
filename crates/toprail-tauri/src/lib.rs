@@ -42,6 +42,7 @@ pub fn run() {
             if let Err(err) = runtime::setup_system_tray(&handle) {
                 tracing::warn!(error = %err, "failed to initialize Toprail system tray");
             }
+            runtime::sync_launch_at_login(&handle, &state_for_setup);
             runtime::sync_global_shortcuts(&handle, &state_for_setup);
             runtime::start_background_services(handle, Arc::clone(&state_for_setup));
             Ok(())

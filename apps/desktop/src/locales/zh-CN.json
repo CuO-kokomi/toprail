@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "收起态左耳额度环",
     "collapsed_quota_ring_desc": "在收起态左侧 Agent 图标外圈显示剩余订阅额度进度环",
     "collapsed_top_rounding_label": "收起态顶部圆角",
-    "collapsed_top_rounding_desc": "贴顶收起态左上/右上角改为圆角；关闭则保持直角，完全贴合屏幕边缘"
+    "collapsed_top_rounding_desc": "贴顶收起态左上/右上角改为圆角；关闭则保持直角，完全贴合屏幕边缘",
+    "collapsed_quota_ring_mode_five_hour": "5 小时额度",
+    "collapsed_quota_ring_mode_bottleneck": "最低瓶颈 (5h/7d)"
   },
   "demo": {
     "badge": "浏览器预览",

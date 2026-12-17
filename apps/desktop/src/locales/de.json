@@ -521,7 +521,9 @@
     "collapsed_quota_ring_label": "Kontingent-Ring (eingeklappt)",
     "collapsed_quota_ring_desc": "Verbleibendes Abo-Kontingent als Ring um das linke Agent-Symbol anzeigen",
     "collapsed_top_rounding_label": "Abgerundete obere Ecken (eingeklappt)",
-    "collapsed_top_rounding_desc": "Rundet die oberen linken/rechten Ecken der eingeklappten, oben bündigen Pille ab; aus lässt sie eckig"
+    "collapsed_top_rounding_desc": "Rundet die oberen linken/rechten Ecken der eingeklappten, oben bündigen Pille ab; aus lässt sie eckig",
+    "collapsed_quota_ring_mode_five_hour": "5h-Kontingent",
+    "collapsed_quota_ring_mode_bottleneck": "Niedrigster (5h/7d)"
   },
   "demo": {
     "badge": "Browser-Vorschau",

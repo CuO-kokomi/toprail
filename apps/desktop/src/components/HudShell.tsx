@@ -72,6 +72,7 @@ const COLLAPSED_FLUSH_HEIGHT_PX = 34;
 const COLLAPSED_FLOATING_HEIGHT_PX = 36;
 const COLLAPSED_PEEK_HEIGHT_PX = 24;
 const COLLAPSED_BODY_WIDTH_PX = 260;
+const EAR_WING_PX = 36;
 const MAX_ENVELOPE_INNER_WIDTH_PX = 1720;
 const FALLBACK_MENU_WIDTH_PX = 212;
 const FALLBACK_MENU_HEIGHT_PX = 380;
@@ -373,11 +374,29 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     return scaledWidgetsHeight;
   }, [inlineMode, scaledWidgetsHeight]);
 
-  const collapsedBaseHeight = isFlush ? COLLAPSED_FLUSH_HEIGHT_PX : COLLAPSED_FLOATING_HEIGHT_PX;
+  const hasHardwareNotch = Boolean(monitorMetrics?.has_hardware_notch);
+  const notchWidthLogical =
+    hasHardwareNotch && monitorMetrics && monitorMetrics.notch_width_logical > 0
+      ? Math.round(monitorMetrics.notch_width_logical)
+      : 0;
+  const isNotchedFlush = isFlush && notchWidthLogical > 0;
+  const collapsedWidth = isNotchedFlush
+    ? Math.round(notchWidthLogical + EAR_WING_PX * 2)
+    : COLLAPSED_BODY_WIDTH_PX;
+  const collapsedBaseHeight = isNotchedFlush
+    ? Math.round(
+        Math.max(
+          30,
+          Math.min(44, monitorMetrics?.notch_height_logical || COLLAPSED_FLUSH_HEIGHT_PX),
+        ),
+      )
+    : isFlush
+      ? COLLAPSED_FLUSH_HEIGHT_PX
+      : COLLAPSED_FLOATING_HEIGHT_PX;
   const collapsedHeight = showPeekLine
     ? collapsedBaseHeight + COLLAPSED_PEEK_HEIGHT_PX
     : collapsedBaseHeight;
-  const targetWidth = expanded ? expandedBodyWidth : COLLAPSED_BODY_WIDTH_PX;
+  const targetWidth = expanded ? expandedBodyWidth : collapsedWidth;
   const targetHeight = expanded ? expandedHeight : collapsedHeight;
 
   const cornerRadius = expanded
@@ -521,6 +540,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     monitorMetrics?.scale_factor,
     monitorMetrics?.origin_x,
     monitorMetrics?.origin_y,
+    monitorMetrics?.notch_width_logical,
+    monitorMetrics?.notch_height_logical,
     scheduleTransitionResync,
   ]);
 
@@ -550,6 +571,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     monitorMetrics?.width_logical,
     monitorMetrics?.height_logical,
     monitorMetrics?.scale_factor,
+    monitorMetrics?.notch_width_logical,
+    monitorMetrics?.notch_height_logical,
   ]);
 
   // Drive expand/collapse cleanly from native OS hit-test hover transitions in Tauri.
@@ -960,11 +983,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         dominantSession ? costSummary?.by_agent[dominantSession.agent_id] : null,
         nowMs,
         settings.show_collapsed_quota_ring,
+        settings.collapsed_quota_ring_mode ?? 'five_hour',
       ),
     [
       costSummary,
       dominantSession,
       nowMs,
+      settings.collapsed_quota_ring_mode,
       settings.show_collapsed_quota_ring,
     ],
   );
@@ -1015,8 +1040,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   ]);
 
   const collapsedStatusColor = getSemanticKindColor(rightEarKind);
-
-  const hasHardwareNotch = Boolean(monitorMetrics?.has_hardware_notch);
 
   const peekDetailText = useMemo(() => {
     if (pendingApproval) {
@@ -1156,77 +1179,131 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               transition={{ duration: prefersReducedMotion ? 0.08 : 0.14 }}
               className="flex flex-col w-full h-full"
             >
-              {/* Primary slim 34px flush / 36px floating collapsed notch pill row */}
+              {/* Primary slim collapsed notch pill row */}
               <div
                 style={{ height: collapsedBaseHeight }}
-                className="flex items-center justify-between gap-2 px-2.5 shrink-0"
+                className={`flex items-center justify-between shrink-0 ${
+                  isNotchedFlush ? 'px-0 gap-0' : 'px-2.5 gap-2'
+                }`}
               >
                 {pendingApproval ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void resolveApproval(pendingApproval.request_id, { decision: 'allow' });
-                      }}
-                      aria-label={t('approval.allow_aria', { tool: pendingApproval.tool_name })}
-                      title={t('approval.allow')}
-                      className="w-[22px] h-[22px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
-                    >
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setExpanded(true)}
-                      className="flex flex-col items-center justify-center min-w-0 flex-1 text-center h-full"
-                    >
-                      <div className="flex items-center justify-center gap-1 max-w-full">
-                        <AgentBrandIcon agentId={pendingApproval.agent_id} size={showPeekLine ? 12 : 11} />
-                        <span
-                          className={`font-bold text-amber-300 truncate ${
-                            showPeekLine ? 'text-[12.5px] leading-none' : 'text-[11px] leading-[1.12]'
-                          }`}
+                  isNotchedFlush ? (
+                    <>
+                      <div className="w-[36px] h-full flex items-center justify-center shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void resolveApproval(pendingApproval.request_id, { decision: 'allow' });
+                          }}
+                          aria-label={t('approval.allow_aria', { tool: pendingApproval.tool_name })}
+                          title={t('approval.allow')}
+                          className="w-[24px] h-[24px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
                         >
-                          {t('hud.peek_approval', { tool: pendingApproval.tool_name })}
-                        </span>
-                        {fleet.pending_approvals.length > 1 && (
-                          <span className="text-[10px] font-bold text-amber-200/80 shrink-0 tabular-nums leading-none">
-                            {t('hud.peek_queued', { count: fleet.pending_approvals.length - 1 })}
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setExpanded(true)}
+                        aria-label={t('hud.peek_approval', { tool: pendingApproval.tool_name })}
+                        data-pill-center-mode="notch-spacer"
+                        style={{ width: notchWidthLogical }}
+                        className="shrink-0 h-full"
+                      />
+
+                      <div className="w-[36px] h-full flex items-center justify-center shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void resolveApproval(pendingApproval.request_id, {
+                              decision: 'deny',
+                              reason: null,
+                            });
+                          }}
+                          aria-label={t('approval.deny_aria', { tool: pendingApproval.tool_name })}
+                          title={t('approval.deny')}
+                          className="w-[24px] h-[24px] rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
+                        >
+                          <X className="w-3.5 h-3.5 stroke-[3]" />
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void resolveApproval(pendingApproval.request_id, { decision: 'allow' });
+                        }}
+                        aria-label={t('approval.allow_aria', { tool: pendingApproval.tool_name })}
+                        title={t('approval.allow')}
+                        className="w-[22px] h-[22px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
+                      >
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setExpanded(true)}
+                        className="flex flex-col items-center justify-center min-w-0 flex-1 text-center h-full"
+                      >
+                        <div className="flex items-center justify-center gap-1 max-w-full">
+                          <AgentBrandIcon agentId={pendingApproval.agent_id} size={showPeekLine ? 12 : 11} />
+                          <span
+                            className={`font-bold text-amber-300 truncate ${
+                              showPeekLine ? 'text-[12.5px] leading-none' : 'text-[11px] leading-[1.12]'
+                            }`}
+                          >
+                            {t('hud.peek_approval', { tool: pendingApproval.tool_name })}
+                          </span>
+                          {fleet.pending_approvals.length > 1 && (
+                            <span className="text-[10px] font-bold text-amber-200/80 shrink-0 tabular-nums leading-none">
+                              {t('hud.peek_queued', { count: fleet.pending_approvals.length - 1 })}
+                            </span>
+                          )}
+                        </div>
+                        {!showPeekLine && (
+                          <span className="text-[10px] font-mono text-white/75 truncate max-w-full leading-[1.12]">
+                            {pendingApproval.summary ?? t('approval.awaiting_detail')}
                           </span>
                         )}
-                      </div>
-                      {!showPeekLine && (
-                        <span className="text-[10px] font-mono text-white/75 truncate max-w-full leading-[1.12]">
-                          {pendingApproval.summary ?? t('approval.awaiting_detail')}
-                        </span>
-                      )}
-                    </button>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void resolveApproval(pendingApproval.request_id, {
-                          decision: 'deny',
-                          reason: null,
-                        });
-                      }}
-                      aria-label={t('approval.deny_aria', { tool: pendingApproval.tool_name })}
-                      title={t('approval.deny')}
-                      className="w-[22px] h-[22px] rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
-                    >
-                      <X className="w-3 h-3 stroke-[3]" />
-                    </button>
-                  </>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void resolveApproval(pendingApproval.request_id, {
+                            decision: 'deny',
+                            reason: null,
+                          });
+                        }}
+                        aria-label={t('approval.deny_aria', { tool: pendingApproval.tool_name })}
+                        title={t('approval.deny')}
+                        className="w-[22px] h-[22px] rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
+                      >
+                        <X className="w-3 h-3 stroke-[3]" />
+                      </button>
+                    </>
+                  )
                 ) : (
                   <button
                     type="button"
                     onClick={() => setExpanded(true)}
                     aria-label={t('hud.expand_hint')}
-                    className="flex items-center justify-between gap-2 w-full h-full text-center"
+                    className={`flex items-center justify-between w-full h-full text-center ${
+                      isNotchedFlush ? 'gap-0' : 'gap-2'
+                    }`}
                   >
-                    <div className="w-[24px] h-[24px] flex items-center justify-center shrink-0">
+                    <div
+                      className={`${
+                        isNotchedFlush ? 'w-[36px] h-full' : 'w-[24px] h-[24px]'
+                      } flex items-center justify-center shrink-0`}
+                    >
                       {dominantSession ? (
                         <LeftEarAgentQuotaBadge
                           agentId={dominantSession.agent_id}
@@ -1240,36 +1317,21 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       )}
                     </div>
 
-                    <div
-                      data-pill-center-mode={showPeekLine && !hasHardwareNotch ? 'merged-single' : 'compact-dual'}
-                      className="flex flex-col items-center justify-center min-w-0 flex-1 h-full"
-                    >
-                      {showPeekLine && !hasHardwareNotch ? (
-                        <div className="flex items-center justify-center gap-1.5 max-w-full">
-                          <span className="text-[13px] font-semibold text-white/95 truncate leading-none tracking-[-0.01em]">
-                            {dominantAgentName}
-                          </span>
-                          {activeAgentIds.length > 1 && (
-                            <span className="flex items-center gap-0.5 shrink-0">
-                              {activeAgentIds.slice(0, 5).map((aid) => (
-                                <span
-                                  key={aid}
-                                  className="w-1.5 h-1.5 rounded-full"
-                                  style={{ backgroundColor: getAgentAccentColor(aid) }}
-                                />
-                              ))}
-                            </span>
-                          )}
-                          {fleet.sessions.length >= 2 && (
-                            <span className="text-[11.5px] font-semibold text-white/60 tabular-nums shrink-0 leading-none">
-                              {t('hud.session_multiplier', { count: fleet.sessions.length })}
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-1.5 max-w-full">
-                            <span className="text-[11.5px] font-semibold text-white/95 truncate leading-[1.12]">
+                    {isNotchedFlush ? (
+                      <div
+                        data-pill-center-mode="notch-spacer"
+                        aria-hidden="true"
+                        style={{ width: notchWidthLogical }}
+                        className="shrink-0 h-full"
+                      />
+                    ) : (
+                      <div
+                        data-pill-center-mode={showPeekLine && !hasHardwareNotch ? 'merged-single' : 'compact-dual'}
+                        className="flex flex-col items-center justify-center min-w-0 flex-1 h-full"
+                      >
+                        {showPeekLine && !hasHardwareNotch ? (
+                          <div className="flex items-center justify-center gap-1.5 max-w-full">
+                            <span className="text-[13px] font-semibold text-white/95 truncate leading-none tracking-[-0.01em]">
                               {dominantAgentName}
                             </span>
                             {activeAgentIds.length > 1 && (
@@ -1283,20 +1345,48 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                                 ))}
                               </span>
                             )}
+                            {fleet.sessions.length >= 2 && (
+                              <span className="text-[11.5px] font-semibold text-white/60 tabular-nums shrink-0 leading-none">
+                                {t('hud.session_multiplier', { count: fleet.sessions.length })}
+                              </span>
+                            )}
                           </div>
-                          <span
-                            className="text-[10.5px] font-medium tabular-nums truncate max-w-full leading-[1.12]"
-                            style={{ color: collapsedStatusColor }}
-                          >
-                            {collapsedStatusLine}
-                            {fleet.sessions.length >= 2 &&
-                              `  ${t('hud.session_multiplier', { count: fleet.sessions.length })}`}
-                          </span>
-                        </>
-                      )}
-                    </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-1.5 max-w-full">
+                              <span className="text-[11.5px] font-semibold text-white/95 truncate leading-[1.12]">
+                                {dominantAgentName}
+                              </span>
+                              {activeAgentIds.length > 1 && (
+                                <span className="flex items-center gap-0.5 shrink-0">
+                                  {activeAgentIds.slice(0, 5).map((aid) => (
+                                    <span
+                                      key={aid}
+                                      className="w-1.5 h-1.5 rounded-full"
+                                      style={{ backgroundColor: getAgentAccentColor(aid) }}
+                                    />
+                                  ))}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className="text-[10.5px] font-medium tabular-nums truncate max-w-full leading-[1.12]"
+                              style={{ color: collapsedStatusColor }}
+                            >
+                              {collapsedStatusLine}
+                              {fleet.sessions.length >= 2 &&
+                                `  ${t('hud.session_multiplier', { count: fleet.sessions.length })}`}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
 
-                    <div className="w-[24px] h-[24px] flex items-center justify-center shrink-0">
+                    <div
+                      className={`${
+                        isNotchedFlush ? 'w-[36px] h-full' : 'w-[24px] h-[24px]'
+                      } flex items-center justify-center shrink-0`}
+                    >
                       <RightEarStatusIndicator kind={rightEarKind} />
                     </div>
                   </button>

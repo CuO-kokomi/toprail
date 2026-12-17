@@ -156,6 +156,14 @@ pub enum GlassTheme {
     Clear,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollapsedQuotaRingMode {
+    #[default]
+    FiveHour,
+    Bottleneck,
+}
+
 /// User-persisted application preferences.
 ///
 /// Privacy-sensitive clipboard history (`clipboard_opt_in`) defaults strictly to `false`.
@@ -172,12 +180,15 @@ pub struct AppSettings {
     pub peek_on_status_change: bool,
     #[serde(default = "default_true")]
     pub show_collapsed_quota_ring: bool,
+    #[serde(default)]
+    pub collapsed_quota_ring_mode: CollapsedQuotaRingMode,
     /// Rounds the top-left/top-right corners of the collapsed flush-top pill.
     /// `false` (default) keeps the pill square-topped so it merges with the screen edge.
     #[serde(default)]
     pub flush_collapsed_top_rounded: bool,
     pub desktop_notifications: bool,
     pub sound_effects: bool,
+    #[serde(default = "default_true")]
     pub launch_at_login: bool,
     pub clipboard_opt_in: bool,
     #[serde(default)]
@@ -228,10 +239,11 @@ impl Default for AppSettings {
             peek_notifications: true,
             peek_on_status_change: true,
             show_collapsed_quota_ring: true,
+            collapsed_quota_ring_mode: CollapsedQuotaRingMode::FiveHour,
             flush_collapsed_top_rounded: false,
             desktop_notifications: true,
             sound_effects: false,
-            launch_at_login: false,
+            launch_at_login: true,
             clipboard_opt_in: false,
             global_shortcuts_opt_in: true,
             global_shortcuts_enabled: true,
@@ -375,6 +387,8 @@ mod tests {
             "palette_shortcut",
             "translator_preset",
             "show_collapsed_quota_ring",
+            "collapsed_quota_ring_mode",
+            "launch_at_login",
         ] {
             obj.remove(key);
         }
@@ -388,15 +402,27 @@ mod tests {
         assert_eq!(decoded.palette_shortcut, "CommandOrControl+Shift+K");
         assert_eq!(decoded.translator_preset, "instant_free");
         assert!(decoded.show_collapsed_quota_ring);
+        assert_eq!(
+            decoded.collapsed_quota_ring_mode,
+            CollapsedQuotaRingMode::FiveHour
+        );
+        assert!(decoded.launch_at_login);
 
         let disabled_ring = AppSettings {
             show_collapsed_quota_ring: false,
+            collapsed_quota_ring_mode: CollapsedQuotaRingMode::Bottleneck,
+            launch_at_login: false,
             ..AppSettings::default()
         };
         let roundtrip: AppSettings =
             serde_json::from_str(&serde_json::to_string(&disabled_ring).expect("encode"))
                 .expect("decode");
         assert!(!roundtrip.show_collapsed_quota_ring);
+        assert_eq!(
+            roundtrip.collapsed_quota_ring_mode,
+            CollapsedQuotaRingMode::Bottleneck
+        );
+        assert!(!roundtrip.launch_at_login);
 
         // Legacy explicit "openai" without saved API key upgrades seamlessly to "instant_free".
         let mut legacy_openai = AppSettings {

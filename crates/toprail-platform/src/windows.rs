@@ -565,6 +565,8 @@ impl WindowsWindowController {
                 scale_factor: scale,
                 has_hardware_notch: false,
                 top_safe_inset: 0.0,
+                notch_width_logical: 0.0,
+                notch_height_logical: 0.0,
             }
         } else {
             MonitorMetrics {
@@ -576,6 +578,8 @@ impl WindowsWindowController {
                 scale_factor: scale,
                 has_hardware_notch: false,
                 top_safe_inset: 0.0,
+                notch_width_logical: 0.0,
+                notch_height_logical: 0.0,
             }
         }
     }
@@ -2219,6 +2223,8 @@ mod tests {
             scale_factor: 1.25,
             has_hardware_notch: false,
             top_safe_inset: 0.0,
+            notch_width_logical: 0.0,
+            notch_height_logical: 0.0,
         };
         // x_logical = (2048 - 1768) / 2 = 140 -> * 1.25 = 175
         // w_px = 1768 * 1.25 = 2210, h_px = 396 * 1.25 = 495
@@ -2241,6 +2247,8 @@ mod tests {
             scale_factor: 1.5,
             has_hardware_notch: false,
             top_safe_inset: 0.0,
+            notch_width_logical: 0.0,
+            notch_height_logical: 0.0,
         };
         // Clamps to monitor width 1280 -> x = 0, w_px = 1920, h_px = 594
         assert_eq!(

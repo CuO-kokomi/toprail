@@ -382,6 +382,8 @@ impl PlatformWindowOps for LinuxWindowController {
             scale_factor: 1.0,
             has_hardware_notch: false,
             top_safe_inset: 0.0,
+            notch_width_logical: 0.0,
+            notch_height_logical: 0.0,
         })
     }
 

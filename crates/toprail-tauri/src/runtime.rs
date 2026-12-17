@@ -296,6 +296,28 @@ pub fn trigger_screenshot_ocr_translate(app: AppHandle, state: Arc<AppState>) {
     });
 }
 
+/// Synchronizes OS launch-at-login registration with `AppSettings::launch_at_login`.
+/// Non-fatal: logs a warning if the OS login-item API fails.
+pub fn sync_launch_at_login(app: &AppHandle, state: &AppState) {
+    use tauri_plugin_autostart::ManagerExt;
+    let desired = state
+        .settings
+        .lock()
+        .map(|s| s.launch_at_login)
+        .unwrap_or(true);
+    let autolaunch = app.autolaunch();
+    let currently_enabled = autolaunch.is_enabled().unwrap_or(false);
+    if desired && !currently_enabled {
+        if let Err(err) = autolaunch.enable() {
+            tracing::warn!(error = %err, "failed to enable launch_at_login on startup");
+        }
+    } else if !desired && currently_enabled {
+        if let Err(err) = autolaunch.disable() {
+            tracing::warn!(error = %err, "failed to disable launch_at_login on startup");
+        }
+    }
+}
+
 /// Registers (or unregisters) system-wide global keyboard shortcuts from `AppSettings`.
 /// Any OS registration conflict is logged cleanly as a warning without panicking.
 pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
