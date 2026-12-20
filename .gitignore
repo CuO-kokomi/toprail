@@ -3,7 +3,9 @@
 **/target/
 /target-verify/
 /target-win/
+/target-mac-release/
 /dist-windows/
+/dist-release/
 **/*.rs.bk
 *.pdb
 
