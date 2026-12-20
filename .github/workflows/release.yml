@@ -25,6 +25,10 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
     steps:
+      - name: Configure git LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -77,6 +81,10 @@ jobs:
             bundles: appimage,deb
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Configure git LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -177,6 +185,10 @@ jobs:
     needs: [preflight, build]
     runs-on: ubuntu-latest
     steps:
+      - name: Configure git LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 

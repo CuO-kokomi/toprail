@@ -10,10 +10,10 @@ use std::sync::Mutex;
 
 use toprail_core::{ActiveRect, BuiltinAppRole, PlacementMode, SpawnSpec};
 use x11rb::connection::Connection;
-use x11rb::protocol::shape::{self, ConnectionExt as ShapeExt, SK, SO};
+use x11rb::protocol::shape::{self, SK, SO};
 use x11rb::protocol::xproto::{
-    AtomEnum, ClientMessageEvent, ConnectionExt as XprotoExt, EventMask, PropMode, Rectangle,
-    CLIENT_MESSAGE_EVENT,
+    AtomEnum, ClientMessageEvent, ClipOrdering, ConnectionExt as XprotoExt, EventMask, PropMode,
+    Rectangle, CLIENT_MESSAGE_EVENT,
 };
 
 use crate::clipboard_guard::ClipboardInspection;
@@ -295,7 +295,16 @@ impl LinuxWindowController {
             width: rect.width.round().max(1.0) as u16,
             height: rect.height.round().max(1.0) as u16,
         };
-        let _ = shape::rectangles(&conn, SO::SET, SK::INPUT, 0, win_id, 0, 0, &[xrect]);
+        let _ = shape::rectangles(
+            &conn,
+            SO::SET,
+            SK::INPUT,
+            ClipOrdering::UNSORTED,
+            win_id,
+            0,
+            0,
+            &[xrect],
+        );
         let _ = conn.flush();
         Ok(())
     }
@@ -678,9 +687,10 @@ pub fn focus_session_terminal_linux(pid: Option<u32>) -> Result<(), PlatformErro
                 atom(b"_NET_WM_PID"),
                 atom(b"_NET_ACTIVE_WINDOW"),
             ) {
-                if let Ok(reply) = conn
+                if let Some(reply) = conn
                     .get_property(false, root, list_atom, AtomEnum::WINDOW, 0, 1024)
-                    .and_then(|c| c.reply())
+                    .ok()
+                    .and_then(|c| c.reply().ok())
                 {
                     if let Some(windows) = reply.value32() {
                         let win_vec: Vec<u32> = windows.collect();
