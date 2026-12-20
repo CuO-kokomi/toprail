@@ -292,18 +292,28 @@ pub fn infer_runtime_kind(endpoint: &str) -> &'static str {
 }
 
 fn connect_endpoint(endpoint: &str, timeout_secs: u64) -> Option<Docker> {
-    #[cfg(unix)]
-    {
-        if endpoint.starts_with("unix://") || endpoint.starts_with('/') {
+    if endpoint.starts_with("unix://") || endpoint.starts_with('/') {
+        #[cfg(unix)]
+        {
             return Docker::connect_with_unix(endpoint, timeout_secs, API_DEFAULT_VERSION).ok();
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = timeout_secs;
+            return None;
         }
     }
 
-    #[cfg(windows)]
-    {
-        if endpoint.starts_with("npipe://") || endpoint.starts_with("//./pipe/") {
+    if endpoint.starts_with("npipe://") || endpoint.starts_with("//./pipe/") {
+        #[cfg(windows)]
+        {
             return Docker::connect_with_named_pipe(endpoint, timeout_secs, API_DEFAULT_VERSION)
                 .ok();
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = timeout_secs;
+            return None;
         }
     }
 
@@ -311,7 +321,11 @@ fn connect_endpoint(endpoint: &str, timeout_secs: u64) -> Option<Docker> {
         return Docker::connect_with_http(endpoint, timeout_secs, API_DEFAULT_VERSION).ok();
     }
 
-    Docker::connect_with_local_defaults().ok()
+    if endpoint.is_empty() {
+        return Docker::connect_with_local_defaults().ok();
+    }
+
+    None
 }
 
 async fn ping_with_timeout(docker: &Docker, limit: Duration) -> bool {
@@ -468,8 +482,12 @@ mod tests {
 
     #[tokio::test]
     async fn unavailable_socket_returns_daemon_unavailable_without_hanging() {
-        let svc =
-            DockerWidgetService::with_endpoint("unix:///tmp/nonexistent-toprail-docker-test.sock");
+        #[cfg(windows)]
+        let endpoint = "npipe:////./pipe/nonexistent-toprail-docker-test";
+        #[cfg(not(windows))]
+        let endpoint = "unix:///tmp/nonexistent-toprail-docker-test.sock";
+
+        let svc = DockerWidgetService::with_endpoint(endpoint);
         let snap = svc.snapshot().await.expect("must return graceful snapshot");
         assert!(!snap.daemon_available);
         assert!(snap.containers.is_empty());

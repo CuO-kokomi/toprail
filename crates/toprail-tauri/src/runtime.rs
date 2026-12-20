@@ -618,7 +618,7 @@ fn extract_native_handle(win: &tauri::WebviewWindow) -> Option<NativeWindowHandl
         use gtk::prelude::Cast;
         if let Ok(gtk_win) = win.gtk_window() {
             let widget: gtk::Widget = gtk_win.upcast();
-            let ptr = glib::translate::ToGlibPtr::to_glib_none(&widget).0 as *mut std::ffi::c_void;
+            let ptr = glib::object::ObjectType::as_ptr(&widget) as *mut std::ffi::c_void;
             return Some(NativeWindowHandle::LinuxGtkWindow(ptr));
         }
         None
