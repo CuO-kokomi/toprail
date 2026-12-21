@@ -5,6 +5,7 @@ import { WIDGET_CATALOG } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
 import { useHudStore } from '@/stores/hudStore';
 import type {
+  CollapsedGlassStyle,
   CollapsedQuotaRingMode,
   GlassTheme,
   OverlayMode,
@@ -205,6 +206,30 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               </div>
             </div>
 
+            {/* Collapsed Pill Background Style */}
+            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
+              <span className="text-[13px] font-semibold text-white">
+                {t('settings_view.collapsed_glass_style_label')}
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {(['auto', 'glass', 'solid'] as CollapsedGlassStyle[]).map((style) => (
+                  <button
+                    key={style}
+                    type="button"
+                    data-setting-collapsed-glass={style}
+                    onClick={() => void updateSettings({ collapsed_glass_style: style })}
+                    className={`py-1 px-2 rounded-lg text-[12px] font-semibold transition-colors truncate ${
+                      (settings.collapsed_glass_style ?? 'auto') === style
+                        ? 'bg-[var(--toprail-accent)] text-slate-950'
+                        : 'bg-white/8 text-white/70 hover:text-white'
+                    }`}
+                  >
+                    {t(`settings_view.collapsed_glass_style_${style}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Overlay presentation */}
             <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
               <span className="text-[13px] font-semibold text-white">
@@ -309,6 +334,13 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               checked={settings.flush_collapsed_top_rounded}
               testId="flush_collapsed_top_rounded"
               onChange={(val) => void updateSettings({ flush_collapsed_top_rounded: val })}
+            />
+            <ToggleRow
+              label={t('settings_view.compact_collapsed_pill_label')}
+              description={t('settings_view.compact_collapsed_pill_desc')}
+              checked={settings.compact_collapsed_pill}
+              testId="compact_collapsed_pill"
+              onChange={(val) => void updateSettings({ compact_collapsed_pill: val })}
             />
             <ToggleRow
               label={t('settings_view.desktop_notif_label')}

@@ -523,7 +523,13 @@
     "collapsed_top_rounding_label": "收合態頂部圓角",
     "collapsed_top_rounding_desc": "貼頂收合態左上/右上角改為圓角；關閉則保持直角，完全貼合螢幕邊緣",
     "collapsed_quota_ring_mode_five_hour": "5 小時額度",
-    "collapsed_quota_ring_mode_bottleneck": "最低瓶頸 (5h/7d)"
+    "collapsed_quota_ring_mode_bottleneck": "最低瓶頸 (5h/7d)",
+    "collapsed_glass_style_label": "收合態膠囊背景",
+    "collapsed_glass_style_auto": "自動",
+    "collapsed_glass_style_glass": "玻璃透底",
+    "collapsed_glass_style_solid": "純黑",
+    "compact_collapsed_pill_label": "極簡雙圖示膠囊",
+    "compact_collapsed_pill_desc": "靜止時僅保留左右雙圖示；狀態變更時橫向展開提示，數秒後自動縮回"
   },
   "demo": {
     "badge": "瀏覽器預覽",
@@ -538,6 +544,8 @@
   "context_menu": {
     "quit": "結束 Toprail",
     "peek_on_status_change": "狀態變更探出提醒",
-    "flush_corners_rounded": "收合態頂部圓角"
+    "flush_corners_rounded": "收合態頂部圓角",
+    "compact_collapsed_pill": "極簡雙圖示膠囊",
+    "reset_floating_position": "重設膠囊位置"
   }
 }

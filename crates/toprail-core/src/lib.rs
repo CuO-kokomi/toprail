@@ -27,9 +27,9 @@ pub use approval::{
     QuestionRequest,
 };
 pub use config::{
-    config_dir, runtime_file_path, ActiveRect, AppSettings, CollapsedQuotaRingMode, GlassTheme,
-    OverlayMode, PlacementMode, RuntimeConnectionInfo, WidgetConfig, WidgetId, WidgetTier,
-    PROTOCOL_VERSION,
+    config_dir, runtime_file_path, ActiveRect, AppSettings, CollapsedGlassStyle,
+    CollapsedQuotaRingMode, GlassTheme, OverlayMode, PlacementMode, RuntimeConnectionInfo,
+    WidgetConfig, WidgetId, WidgetTier, PROTOCOL_VERSION,
 };
 pub use error::CoreError;
 pub use fts::{SessionIndex, SessionSearchQuery};

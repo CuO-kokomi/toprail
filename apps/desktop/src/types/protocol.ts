@@ -361,6 +361,7 @@ export type PlacementMode = 'flush_top' | 'floating_top';
 export type OverlayMode = 'centered_overlay' | 'inline_island';
 export type GlassTheme = 'obsidian' | 'frosted' | 'clear';
 export type CollapsedQuotaRingMode = 'five_hour' | 'bottleneck';
+export type CollapsedGlassStyle = 'auto' | 'solid' | 'glass';
 
 export interface AppSettings {
   locale: string;
@@ -372,6 +373,10 @@ export interface AppSettings {
   show_collapsed_quota_ring: boolean;
   collapsed_quota_ring_mode: CollapsedQuotaRingMode;
   flush_collapsed_top_rounded: boolean;
+  collapsed_glass_style: CollapsedGlassStyle;
+  compact_collapsed_pill: boolean;
+  floating_offset_x: number | null;
+  floating_offset_y: number | null;
   desktop_notifications: boolean;
   sound_effects: boolean;
   launch_at_login: boolean;
@@ -672,6 +677,8 @@ export interface ContextMenuLabels {
   glass_frosted: string;
   glass_clear: string;
   flush_corners_rounded: string;
+  compact_collapsed_pill: string;
+  reset_floating_position: string;
   peek_on_status_change: string;
   lock_open: string;
   language: string;

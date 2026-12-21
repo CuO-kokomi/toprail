@@ -198,6 +198,7 @@ struct LinuxWindowInner {
     capability: Option<WindowingCapability>,
     fallback: FallbackMode,
     placement: PlacementMode,
+    floating_offset: Option<(f64, f64)>,
     layer_shell: Option<GtkLayerShellApi>,
     hover_cb: Option<HoverCallback>,
 }
@@ -441,13 +442,33 @@ impl PlatformWindowOps for LinuxWindowController {
             detail: "window_lock_poisoned".into(),
         })?;
         guard.placement = placement;
+        let dy = guard.floating_offset.map(|(_, y)| y).unwrap_or(0.0);
         if let (Some(ptr), Some(ref api)) = (guard.gtk_window, &guard.layer_shell) {
             let margin = match placement {
                 PlacementMode::FlushTop => 0,
-                PlacementMode::FloatingTop => HudEnvelope::FLOATING_TOP_GAP as c_int,
+                PlacementMode::FloatingTop => {
+                    (HudEnvelope::FLOATING_TOP_GAP + dy).max(0.0).round() as c_int
+                }
             };
             unsafe {
                 (api.set_margin)(ptr as *mut c_void, GTK_LAYER_SHELL_EDGE_TOP, margin);
+            }
+        }
+        Ok(())
+    }
+
+    fn set_floating_offset(&self, offset: Option<(f64, f64)>) -> Result<(), PlatformError> {
+        let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
+            detail: "window_lock_poisoned".into(),
+        })?;
+        guard.floating_offset = offset;
+        if guard.placement == PlacementMode::FloatingTop {
+            let dy = offset.map(|(_, y)| y).unwrap_or(0.0);
+            if let (Some(ptr), Some(ref api)) = (guard.gtk_window, &guard.layer_shell) {
+                let margin = (HudEnvelope::FLOATING_TOP_GAP + dy).max(0.0).round() as c_int;
+                unsafe {
+                    (api.set_margin)(ptr as *mut c_void, GTK_LAYER_SHELL_EDGE_TOP, margin);
+                }
             }
         }
         Ok(())

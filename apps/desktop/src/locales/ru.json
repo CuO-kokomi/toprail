@@ -523,7 +523,13 @@
     "collapsed_top_rounding_label": "Скруглённые верхние углы (свёрнуто)",
     "collapsed_top_rounding_desc": "Скругляет верхние левый/правый углы свёрнутой капсулы у верхнего края; выкл. — прямые углы",
     "collapsed_quota_ring_mode_five_hour": "Квота 5ч",
-    "collapsed_quota_ring_mode_bottleneck": "Минимум (5ч/7д)"
+    "collapsed_quota_ring_mode_bottleneck": "Минимум (5ч/7д)",
+    "collapsed_glass_style_label": "Фон свёрнутой капсулы",
+    "collapsed_glass_style_auto": "Авто",
+    "collapsed_glass_style_glass": "Стекло",
+    "collapsed_glass_style_solid": "Чёрный",
+    "compact_collapsed_pill_label": "Компактная капсула (2 иконки)",
+    "compact_collapsed_pill_desc": "Скрывает текст в покое и плавно расширяется в стороны при смене статуса"
   },
   "demo": {
     "badge": "Превью в браузере",
@@ -538,6 +544,8 @@
   "context_menu": {
     "quit": "Выйти из Toprail",
     "peek_on_status_change": "Подсказка при смене статуса",
-    "flush_corners_rounded": "Скруглённые верхние углы (свёрнуто)"
+    "flush_corners_rounded": "Скруглённые верхние углы (свёрнуто)",
+    "compact_collapsed_pill": "Компактная капсула (2 иконки)",
+    "reset_floating_position": "Сбросить позицию капсулы"
   }
 }

@@ -202,6 +202,7 @@ struct MacOsWindowInner {
     overlay_mask_key: Option<VibrancyMaskKey>,
     envelope: HudEnvelope,
     placement: PlacementMode,
+    floating_offset: Option<(f64, f64)>,
     glass_theme: GlassTheme,
     region: InteractiveRegionState,
     last_monitor: Option<MonitorMetrics>,
@@ -622,7 +623,6 @@ impl MacOsWindowController {
         CATransaction::setDisableActions(true);
         vev.setMaterial(material_for_glass_theme(theme));
         if !rect.vibrancy_enabled
-            || !rect.expanded
             || theme == GlassTheme::Clear
             || rect.width <= 1.0
             || rect.height <= 1.0
@@ -670,40 +670,46 @@ impl MacOsWindowController {
         window: &NSWindow,
         envelope: HudEnvelope,
         placement: PlacementMode,
+        floating_offset: Option<(f64, f64)>,
         mtm: MainThreadMarker,
+        log_info: bool,
     ) -> Result<MonitorMetrics, PlatformError> {
         let (screen, idx) =
             Self::resolve_target_screen(mtm).ok_or_else(|| PlatformError::Failed {
                 detail: "no_macos_screen_available".into(),
             })?;
         let metrics = Self::screen_to_metrics(&screen, idx);
-        let (x, y, width, height) = envelope.compute_macos_frame(&metrics, placement);
+        let (x, y, width, height) =
+            envelope.compute_macos_frame_with_offset(&metrics, placement, floating_offset);
         let target_rect = CGRect::new(CGPoint::new(x, y), CGSize::new(width, height));
         window.setFrame_display(target_rect, true);
         window.setHasShadow(false);
         window.invalidateShadow();
 
-        let actual = window.frame();
-        let screen_frame = screen.frame();
-        let visible_frame = screen.visibleFrame();
-        tracing::info!(
-            monitor = %metrics.id,
-            scale = metrics.scale_factor,
-            has_notch = metrics.has_hardware_notch,
-            ?placement,
-            window_level = window.level(),
-            window_x = actual.origin.x,
-            window_y = actual.origin.y,
-            window_w = actual.size.width,
-            window_h = actual.size.height,
-            window_max_y = actual.origin.y + actual.size.height,
-            screen_origin_x = screen_frame.origin.x,
-            screen_origin_y = screen_frame.origin.y,
-            screen_w = screen_frame.size.width,
-            screen_max_y = screen_frame.origin.y + screen_frame.size.height,
-            visible_max_y = visible_frame.origin.y + visible_frame.size.height,
-            "positioned macOS Toprail HUD panel"
-        );
+        if log_info {
+            let actual = window.frame();
+            let screen_frame = screen.frame();
+            let visible_frame = screen.visibleFrame();
+            tracing::info!(
+                monitor = %metrics.id,
+                scale = metrics.scale_factor,
+                has_notch = metrics.has_hardware_notch,
+                ?placement,
+                ?floating_offset,
+                window_level = window.level(),
+                window_x = actual.origin.x,
+                window_y = actual.origin.y,
+                window_w = actual.size.width,
+                window_h = actual.size.height,
+                window_max_y = actual.origin.y + actual.size.height,
+                screen_origin_x = screen_frame.origin.x,
+                screen_origin_y = screen_frame.origin.y,
+                screen_w = screen_frame.size.width,
+                screen_max_y = screen_frame.origin.y + screen_frame.size.height,
+                visible_max_y = visible_frame.origin.y + visible_frame.size.height,
+                "positioned macOS Toprail HUD panel"
+            );
+        }
         Ok(metrics)
     }
 
@@ -711,7 +717,16 @@ impl MacOsWindowController {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
         };
-        let (window_ptr, vev_ptr, envelope, placement, rect, glass_theme, monitor_cb) = {
+        let (
+            window_ptr,
+            vev_ptr,
+            envelope,
+            placement,
+            floating_offset,
+            rect,
+            glass_theme,
+            monitor_cb,
+        ) = {
             let Ok(mut guard) = inner_arc.lock() else {
                 return;
             };
@@ -724,6 +739,7 @@ impl MacOsWindowController {
                 guard.hud_vibrancy_ptr,
                 guard.envelope,
                 guard.placement,
+                guard.floating_offset,
                 guard.region.rect,
                 guard.glass_theme,
                 guard.monitor_changed_cb.clone(),
@@ -734,7 +750,14 @@ impl MacOsWindowController {
             return;
         };
         let window: &NSWindow = unsafe { &*(win_ptr as *const NSWindow) };
-        match Self::position_window_on_screen(window, envelope, placement, mtm) {
+        match Self::position_window_on_screen(
+            window,
+            envelope,
+            placement,
+            floating_offset,
+            mtm,
+            true,
+        ) {
             Ok(metrics) => {
                 let mut adjusted_rect = rect;
                 if let Some(content_view) = window.contentView() {
@@ -1072,11 +1095,11 @@ impl PlatformWindowOps for MacOsWindowController {
         window.setBackgroundColor(Some(&NSColor::clearColor()));
         window.setIgnoresMouseEvents(false);
 
-        let glass_theme = self
+        let (glass_theme, floating_offset) = self
             .inner
             .lock()
-            .map(|g| g.glass_theme)
-            .unwrap_or(GlassTheme::Obsidian);
+            .map(|g| (g.glass_theme, g.floating_offset))
+            .unwrap_or((GlassTheme::Obsidian, None));
 
         // Mount a real behind-window NSVisualEffectView BELOW WKWebView inside panel.contentView.
         let hud_vibrancy_ptr = if let Some(content_view) = window.contentView() {
@@ -1110,7 +1133,14 @@ impl PlatformWindowOps for MacOsWindowController {
             None
         };
 
-        let metrics = Self::position_window_on_screen(window, envelope, placement, mtm)?;
+        let metrics = Self::position_window_on_screen(
+            window,
+            envelope,
+            placement,
+            floating_offset,
+            mtm,
+            true,
+        )?;
         window.orderFrontRegardless();
 
         let (current_rect, mut mask_cache) = {
@@ -1231,20 +1261,67 @@ impl PlatformWindowOps for MacOsWindowController {
 
     fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError> {
         let mtm = MainThreadMarker::new().ok_or(PlatformError::MainThreadRequired)?;
-        let (window_ptr, envelope) = {
+        let (window_ptr, envelope, floating_offset) = {
             let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
             guard.placement = placement;
-            (guard.window_ptr, guard.envelope)
+            (guard.window_ptr, guard.envelope, guard.floating_offset)
         };
         if let Some(ptr) = window_ptr {
             let window: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
-            let metrics = Self::position_window_on_screen(window, envelope, placement, mtm)?;
+            let metrics = Self::position_window_on_screen(
+                window,
+                envelope,
+                placement,
+                floating_offset,
+                mtm,
+                true,
+            )?;
             if let Ok(mut guard) = self.inner.lock() {
                 guard.last_monitor = Some(metrics);
             }
             Self::apply_mouse_hit_test(&self.inner);
+        }
+        Ok(())
+    }
+
+    fn set_floating_offset(&self, offset: Option<(f64, f64)>) -> Result<(), PlatformError> {
+        let (window_ptr, envelope, placement, last_monitor) = {
+            let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
+                detail: "window_lock_poisoned".into(),
+            })?;
+            guard.floating_offset = offset;
+            (
+                guard.window_ptr,
+                guard.envelope,
+                guard.placement,
+                guard.last_monitor.clone(),
+            )
+        };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return Ok(());
+        };
+        if placement == PlacementMode::FloatingTop {
+            if let Some(ptr) = window_ptr {
+                let window: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+                // Keep anchored to the window's current monitor during live drag so edges never teleport.
+                let metrics = window
+                    .screen()
+                    .map(|s| Self::screen_to_metrics(&s, 0))
+                    .or(last_monitor)
+                    .or_else(|| {
+                        Self::resolve_target_screen(mtm)
+                            .map(|(s, idx)| Self::screen_to_metrics(&s, idx))
+                    });
+                if let Some(m) = metrics {
+                    let (x, y, width, height) =
+                        envelope.compute_macos_frame_with_offset(&m, placement, offset);
+                    let target_rect = CGRect::new(CGPoint::new(x, y), CGSize::new(width, height));
+                    window.setFrame_display(target_rect, true);
+                    Self::apply_mouse_hit_test(&self.inner);
+                }
+            }
         }
         Ok(())
     }

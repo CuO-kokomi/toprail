@@ -164,6 +164,15 @@ pub enum CollapsedQuotaRingMode {
     Bottleneck,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollapsedGlassStyle {
+    #[default]
+    Auto,
+    Solid,
+    Glass,
+}
+
 /// User-persisted application preferences.
 ///
 /// Privacy-sensitive clipboard history (`clipboard_opt_in`) defaults strictly to `false`.
@@ -186,6 +195,18 @@ pub struct AppSettings {
     /// `false` (default) keeps the pill square-topped so it merges with the screen edge.
     #[serde(default)]
     pub flush_collapsed_top_rounded: bool,
+    /// Background style for the collapsed pill (`auto` = Glass on Windows / Solid on macOS).
+    #[serde(default)]
+    pub collapsed_glass_style: CollapsedGlassStyle,
+    /// Compact 2-icon collapsed capsule that stretches horizontally on status changes.
+    #[serde(default)]
+    pub compact_collapsed_pill: bool,
+    /// User-dragged horizontal offset (logical pt) relative to the default floating top-center anchor.
+    #[serde(default)]
+    pub floating_offset_x: Option<f64>,
+    /// User-dragged vertical offset (logical pt, +down) relative to the default floating top-center anchor.
+    #[serde(default)]
+    pub floating_offset_y: Option<f64>,
     pub desktop_notifications: bool,
     pub sound_effects: bool,
     #[serde(default = "default_true")]
@@ -241,6 +262,10 @@ impl Default for AppSettings {
             show_collapsed_quota_ring: true,
             collapsed_quota_ring_mode: CollapsedQuotaRingMode::FiveHour,
             flush_collapsed_top_rounded: false,
+            collapsed_glass_style: CollapsedGlassStyle::Auto,
+            compact_collapsed_pill: false,
+            floating_offset_x: None,
+            floating_offset_y: None,
             desktop_notifications: true,
             sound_effects: false,
             launch_at_login: true,
@@ -447,5 +472,40 @@ mod tests {
         };
         assert!(!ollama.upgrade_legacy_translator_preset(false));
         assert_eq!(ollama.translator_preset, "ollama");
+    }
+
+    #[test]
+    fn app_settings_defaults_v11_collapsed_capsule_fields_for_legacy_json() {
+        let mut legacy_value = serde_json::to_value(AppSettings::default()).expect("serialize");
+        let obj = legacy_value.as_object_mut().expect("settings object");
+        for key in [
+            "collapsed_glass_style",
+            "compact_collapsed_pill",
+            "floating_offset_x",
+            "floating_offset_y",
+        ] {
+            obj.remove(key);
+        }
+
+        let decoded: AppSettings =
+            serde_json::from_value(legacy_value).expect("deserialize legacy AppSettings");
+        assert_eq!(decoded.collapsed_glass_style, CollapsedGlassStyle::Auto);
+        assert!(!decoded.compact_collapsed_pill);
+        assert_eq!(decoded.floating_offset_x, None);
+        assert_eq!(decoded.floating_offset_y, None);
+
+        let customized = AppSettings {
+            collapsed_glass_style: CollapsedGlassStyle::Glass,
+            compact_collapsed_pill: true,
+            floating_offset_x: Some(140.0),
+            floating_offset_y: Some(36.0),
+            ..AppSettings::default()
+        };
+        let encoded = serde_json::to_string(&customized).expect("encode customized");
+        let roundtrip: AppSettings = serde_json::from_str(&encoded).expect("decode customized");
+        assert_eq!(roundtrip.collapsed_glass_style, CollapsedGlassStyle::Glass);
+        assert!(roundtrip.compact_collapsed_pill);
+        assert_eq!(roundtrip.floating_offset_x, Some(140.0));
+        assert_eq!(roundtrip.floating_offset_y, Some(36.0));
     }
 }

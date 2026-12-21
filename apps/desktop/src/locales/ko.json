@@ -523,7 +523,13 @@
     "collapsed_top_rounding_label": "접힌 상태 상단 모서리 둥글게",
     "collapsed_top_rounding_desc": "화면 상단에 붙은 접힌 알약의 왼쪽/오른쪽 위 모서리를 둥글게 합니다. 끄면 직각으로 유지됩니다",
     "collapsed_quota_ring_mode_five_hour": "5시간 할당량",
-    "collapsed_quota_ring_mode_bottleneck": "최저 병목 (5h/7d)"
+    "collapsed_quota_ring_mode_bottleneck": "최저 병목 (5h/7d)",
+    "collapsed_glass_style_label": "접힌 캡슐 배경",
+    "collapsed_glass_style_auto": "자동",
+    "collapsed_glass_style_glass": "글래스",
+    "collapsed_glass_style_solid": "솔리드 블랙",
+    "compact_collapsed_pill_label": "컴팩트 2아이콘 캡슐",
+    "compact_collapsed_pill_desc": "대기 시 좌우 아이콘만 표시하고 상태 변경 시 가로로 부드럽게 확장됩니다"
   },
   "demo": {
     "badge": "브라우저 미리보기",
@@ -538,6 +544,8 @@
   "context_menu": {
     "quit": "Toprail 종료",
     "peek_on_status_change": "상태 변경 시 피크 알림",
-    "flush_corners_rounded": "접힌 상태 상단 모서리 둥글게"
+    "flush_corners_rounded": "접힌 상태 상단 모서리 둥글게",
+    "compact_collapsed_pill": "컴팩트 2아이콘 캡슐",
+    "reset_floating_position": "캡슐 위치 초기화"
   }
 }

@@ -119,6 +119,26 @@ impl HudEnvelope {
         self.height + self.overshoot_margin_bottom
     }
 
+    /// Clamps an optional user-dragged floating offset `(dx, dy)` (logical points, `+x` right,
+    /// `+y` down from the default floating top-center anchor) so the collapsed capsule stays
+    /// strictly inside `monitor`'s visible bounds.
+    pub fn clamp_floating_offset(
+        monitor: &MonitorMetrics,
+        offset: Option<(f64, f64)>,
+    ) -> (f64, f64) {
+        let Some((dx, dy)) = offset else {
+            return (0.0, 0.0);
+        };
+        if !dx.is_finite() || !dy.is_finite() {
+            return (0.0, 0.0);
+        }
+        // Keep the ~260pt collapsed capsule + 8pt margin inside the active monitor.
+        let max_dx = (monitor.width_logical / 2.0 - 138.0).max(0.0);
+        let min_dy = -Self::FLOATING_TOP_GAP;
+        let max_dy = (monitor.height_logical - Self::FLOATING_TOP_GAP - 44.0).max(0.0);
+        (dx.clamp(-max_dx, max_dx), dy.clamp(min_dy, max_dy))
+    }
+
     /// Computes top-left screen coordinates `(x, y)` in a top-origin coordinate system
     /// (Windows / X11 / Wayland logical coordinates).
     pub fn compute_top_origin_position(
@@ -126,13 +146,28 @@ impl HudEnvelope {
         monitor: &MonitorMetrics,
         placement: PlacementMode,
     ) -> (f64, f64) {
+        self.compute_top_origin_position_with_offset(monitor, placement, None)
+    }
+
+    /// Computes top-left screen coordinates `(x, y)` in a top-origin coordinate system, applying
+    /// an optional clamped floating offset when `placement == PlacementMode::FloatingTop`.
+    pub fn compute_top_origin_position_with_offset(
+        &self,
+        monitor: &MonitorMetrics,
+        placement: PlacementMode,
+        floating_offset: Option<(f64, f64)>,
+    ) -> (f64, f64) {
         let win_w = self.total_width().min(monitor.width_logical);
-        let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0;
+        let (dx, dy) = match placement {
+            PlacementMode::FlushTop => (0.0, 0.0),
+            PlacementMode::FloatingTop => Self::clamp_floating_offset(monitor, floating_offset),
+        };
+        let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0 + dx;
         let top_gap = match placement {
             PlacementMode::FlushTop => Self::FLUSH_TOP_GAP,
             PlacementMode::FloatingTop => Self::FLOATING_TOP_GAP,
         };
-        let y = monitor.origin_y + top_gap;
+        let y = monitor.origin_y + top_gap + dy;
         (x.round(), y.round())
     }
 
@@ -154,15 +189,30 @@ impl HudEnvelope {
         monitor: &MonitorMetrics,
         placement: PlacementMode,
     ) -> (f64, f64, f64, f64) {
+        self.compute_macos_frame_with_offset(monitor, placement, None)
+    }
+
+    /// Computes full macOS AppKit frame `(x, y, width, height)` with an optional clamped floating
+    /// offset (`+dx` right, `+dy` downward in logical screen points) when in `FloatingTop` mode.
+    pub fn compute_macos_frame_with_offset(
+        &self,
+        monitor: &MonitorMetrics,
+        placement: PlacementMode,
+        floating_offset: Option<(f64, f64)>,
+    ) -> (f64, f64, f64, f64) {
         let win_w = self.total_width().min(monitor.width_logical).max(260.0);
         let win_h = self.total_height().min(monitor.height_logical).max(120.0);
-        let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0;
+        let (dx, dy) = match placement {
+            PlacementMode::FlushTop => (0.0, 0.0),
+            PlacementMode::FloatingTop => Self::clamp_floating_offset(monitor, floating_offset),
+        };
+        let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0 + dx;
         let top_y = match placement {
             PlacementMode::FlushTop => {
                 monitor.origin_y + monitor.height_logical - Self::FLUSH_TOP_GAP
             }
             PlacementMode::FloatingTop => {
-                monitor.origin_y + monitor.height_logical - Self::FLOATING_TOP_GAP
+                monitor.origin_y + monitor.height_logical - Self::FLOATING_TOP_GAP - dy
             }
         };
         let y = top_y - win_h;
@@ -263,6 +313,10 @@ pub trait PlatformWindowOps: Send + Sync {
 
     fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError>;
 
+    fn set_floating_offset(&self, _offset: Option<(f64, f64)>) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
     fn set_glass_theme(&self, _theme: GlassTheme) -> Result<(), PlatformError> {
         Ok(())
     }
@@ -355,6 +409,10 @@ impl ToprailWindowManager {
 
     pub fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError> {
         self.backend.set_placement(placement)
+    }
+
+    pub fn set_floating_offset(&self, offset: Option<(f64, f64)>) -> Result<(), PlatformError> {
+        self.backend.set_floating_offset(offset)
     }
 
     pub fn set_glass_theme(&self, theme: GlassTheme) -> Result<(), PlatformError> {
@@ -684,5 +742,57 @@ mod tests {
         // External non-notched display: strictly (0.0, 0.0)
         let (w_ext, h_ext) = compute_macos_notch_geometry(0.0, 0.0, 0.0, 0.0, 0.0);
         assert_eq!((w_ext, h_ext), (0.0, 0.0));
+    }
+
+    #[test]
+    fn floating_offset_clamps_inside_monitor_and_ignores_flush_mode() {
+        let env = HudEnvelope::default();
+        let mon = sample_monitor(); // 1512 x 982
+
+        // FlushTop ignores floating offset completely.
+        assert_eq!(
+            env.compute_macos_frame_with_offset(
+                &mon,
+                PlacementMode::FlushTop,
+                Some((200.0, 120.0))
+            ),
+            env.compute_macos_frame(&mon, PlacementMode::FlushTop)
+        );
+        assert_eq!(
+            env.compute_top_origin_position_with_offset(
+                &mon,
+                PlacementMode::FlushTop,
+                Some((200.0, 120.0))
+            ),
+            env.compute_top_origin_position(&mon, PlacementMode::FlushTop)
+        );
+
+        // FloatingTop applies moderate offset cleanly (+dx right, +dy down).
+        let (base_x, base_y, _, _) = env.compute_macos_frame(&mon, PlacementMode::FloatingTop);
+        let (off_x, off_y, _, _) = env.compute_macos_frame_with_offset(
+            &mon,
+            PlacementMode::FloatingTop,
+            Some((120.0, 50.0)),
+        );
+        assert_eq!(off_x, base_x + 120.0);
+        assert_eq!(off_y, base_y - 50.0); // AppKit Y increases upward
+
+        let (top_x, top_y) = env.compute_top_origin_position_with_offset(
+            &mon,
+            PlacementMode::FloatingTop,
+            Some((120.0, 50.0)),
+        );
+        assert_eq!(top_x, 120.0);
+        assert_eq!(top_y, HudEnvelope::FLOATING_TOP_GAP + 50.0);
+
+        // Extreme offsets are strictly clamped inside the monitor's visible area.
+        let (clamped_dx, clamped_dy) =
+            HudEnvelope::clamp_floating_offset(&mon, Some((9999.0, 9999.0)));
+        assert_eq!(clamped_dx, 1512.0 / 2.0 - 138.0);
+        assert_eq!(clamped_dy, 982.0 - HudEnvelope::FLOATING_TOP_GAP - 44.0);
+
+        let (neg_dx, neg_dy) = HudEnvelope::clamp_floating_offset(&mon, Some((-9999.0, -9999.0)));
+        assert_eq!(neg_dx, -(1512.0 / 2.0 - 138.0));
+        assert_eq!(neg_dy, -HudEnvelope::FLOATING_TOP_GAP);
     }
 }

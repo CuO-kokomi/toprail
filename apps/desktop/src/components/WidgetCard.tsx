@@ -76,13 +76,9 @@ export function WidgetCard({
           : 'opacity-100 scale-100'
       } ${className}`}
     >
-      {titleAlignment === 'center' ? (
-        <header className="relative flex items-center justify-center gap-1 mb-1 shrink-0 min-h-[16px]">
-          <div
-            className={`flex items-center justify-center gap-1 min-w-0 max-w-full ${
-              headerControls ? 'px-7' : ''
-            }`}
-          >
+      {titleAlignment === 'center' && !headerControls ? (
+        <header className="flex items-center justify-center gap-1 mb-1 shrink-0 min-h-[16px]">
+          <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
             {icon && <span className="shrink-0 flex items-center">{icon}</span>}
             <h2
               data-widget-title="true"
@@ -91,9 +87,19 @@ export function WidgetCard({
               {title}
             </h2>
           </div>
-          {headerControls && (
-            <div className="absolute end-0 top-1/2 -translate-y-1/2">{headerControls}</div>
-          )}
+        </header>
+      ) : titleAlignment === 'center' ? (
+        <header className="flex items-center justify-between gap-1.5 mb-1 shrink-0 min-h-[16px]">
+          <div className="flex items-center gap-1 min-w-0">
+            {icon && <span className="shrink-0 flex items-center">{icon}</span>}
+            <h2
+              data-widget-title="true"
+              className="text-[13px] font-semibold tracking-tight text-white/76 truncate leading-tight"
+            >
+              {title}
+            </h2>
+          </div>
+          {headerControls}
         </header>
       ) : (
         <header

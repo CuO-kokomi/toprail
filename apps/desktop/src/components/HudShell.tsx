@@ -20,10 +20,12 @@ import {
   Layers,
   Lock,
   LockOpen,
+  Minimize2,
   MoreHorizontal,
   PanelTop,
   Plus,
   Power,
+  RotateCcw,
   Settings,
   Sparkles,
   Wrench,
@@ -72,13 +74,17 @@ const COLLAPSED_FLUSH_HEIGHT_PX = 34;
 const COLLAPSED_FLOATING_HEIGHT_PX = 36;
 const COLLAPSED_PEEK_HEIGHT_PX = 24;
 const COLLAPSED_BODY_WIDTH_PX = 260;
+const COLLAPSED_COMPACT_WIDTH_PX = 78;
 const EAR_WING_PX = 36;
 const MAX_ENVELOPE_INNER_WIDTH_PX = 1720;
 const FALLBACK_MENU_WIDTH_PX = 212;
-const FALLBACK_MENU_HEIGHT_PX = 380;
+const FALLBACK_MENU_HEIGHT_PX = 430;
 const FALLBACK_SUBMENU_WIDTH_PX = 152;
 const STATUS_PEEK_DURATION_MS = 1800;
+const COMPACT_STRETCH_DURATION_MS = 2400;
 const ATTENTION_PEEK_POST_CLEAR_MS = 900;
+const LONG_PRESS_REPOSITION_MS = 350;
+const LONG_PRESS_CANCEL_MOVE_PX = 5;
 
 /**
  * Exact notch-aware symmetrical title alignment replicated from NotchPanelView.swift:
@@ -106,6 +112,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     inlineMode,
     completionFlash,
     peekVisible,
+    windowingCapability,
     monitorMetrics,
     settings,
     fleet,
@@ -148,6 +155,28 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const [langSubmenuOpen, setLangSubmenuOpen] = useState(false);
+  const [isRepositioning, setIsRepositioning] = useState(false);
+  const [previewFloatingOffset, setPreviewFloatingOffset] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const isRepositioningRef = useRef(false);
+  isRepositioningRef.current = isRepositioning;
+  const repositionSessionRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startScreenX: number;
+    startScreenY: number;
+    baseOffsetX: number;
+    baseOffsetY: number;
+    lastOffsetX: number;
+    lastOffsetY: number;
+    timer: ReturnType<typeof setTimeout> | null;
+    rafId: number | null;
+    pendingOffset: { x: number; y: number } | null;
+    active: boolean;
+  } | null>(null);
   // The native context menu takes the pointer away from the WebView (a DOM mouseleave fires) and
   // blocks the main thread while it is open. Collapsing then would run the island's size animation
   // while the native HWND is frozen at the old bounds, so hover-exit collapses are suppressed until
@@ -244,7 +273,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   // Cleanup retract timer on unmount.
   useEffect(() => () => clearPeekRetractTimer(), [clearPeekRetractTimer]);
 
-  // Trigger downward spring peek when semantic state changes while collapsed.
+  // Trigger downward spring peek (or horizontal sideways stretch in compact capsule mode)
+  // when semantic state changes while collapsed.
   useEffect(() => {
     if (!hydrated) return;
     if (baselinePeekKeyRef.current === null) {
@@ -254,14 +284,17 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     if (peekTriggerKey === baselinePeekKeyRef.current) return;
     baselinePeekKeyRef.current = peekTriggerKey;
 
-    if (!expanded && settings.peek_on_status_change) {
+    if (!expanded && (settings.peek_on_status_change || settings.compact_collapsed_pill)) {
       setStatusPeeking(true);
       clearPeekRetractTimer();
       if (!hasPendingAttention) {
+        const duration = settings.compact_collapsed_pill
+          ? COMPACT_STRETCH_DURATION_MS
+          : STATUS_PEEK_DURATION_MS;
         peekRetractTimerRef.current = setTimeout(() => {
           setStatusPeeking(false);
           peekRetractTimerRef.current = null;
-        }, STATUS_PEEK_DURATION_MS);
+        }, duration);
       }
     }
   }, [
@@ -270,13 +303,14 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     hasPendingAttention,
     hydrated,
     peekTriggerKey,
+    settings.compact_collapsed_pill,
     settings.peek_on_status_change,
   ]);
 
-  // Keep peek row extended while approvals or questions are pending; retract ~0.9s after cleared.
-  // Also immediately retract if user disables `peek_on_status_change` or expands the HUD.
+  // Keep peek/stretch extended while approvals or questions are pending; retract ~0.9s after cleared.
+  // Also immediately retract if user disables peek (and is not in compact mode) or expands the HUD.
   useEffect(() => {
-    if (!settings.peek_on_status_change || expanded) {
+    if ((!settings.peek_on_status_change && !settings.compact_collapsed_pill) || expanded) {
       clearPeekRetractTimer();
       setStatusPeeking(false);
       prevPendingAttentionRef.current = hasPendingAttention;
@@ -294,7 +328,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       }, ATTENTION_PEEK_POST_CLEAR_MS);
     }
     prevPendingAttentionRef.current = hasPendingAttention;
-  }, [clearPeekRetractTimer, expanded, hasPendingAttention, settings.peek_on_status_change]);
+  }, [
+    clearPeekRetractTimer,
+    expanded,
+    hasPendingAttention,
+    settings.compact_collapsed_pill,
+    settings.peek_on_status_change,
+  ]);
 
   const activeAgentIds = useMemo(
     () => Array.from(new Set(fleet.sessions.map((s) => s.agent_id))),
@@ -329,6 +369,17 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const inTauri = isTauriRuntime();
   const isFlush = settings.placement === 'flush_top';
   const topEarRadius = 0;
+  const isWindowsPlatform =
+    windowingCapability !== null
+      ? windowingCapability === 'windows_win32_topmost'
+      : typeof navigator !== 'undefined' &&
+        /win/i.test(navigator.platform || navigator.userAgent);
+  const collapsedGlassStyle = settings.collapsed_glass_style ?? 'auto';
+  const useCollapsedGlass =
+    collapsedGlassStyle === 'glass' ||
+    (collapsedGlassStyle === 'auto' && isWindowsPlatform);
+  const hasCustomFloatingOffset =
+    settings.floating_offset_x !== null || settings.floating_offset_y !== null;
 
   // Dynamic island sizing purely from active widget count (zero pagination arrows, zero clipping):
   // - Every widget card is locked to a crisp 170×160 natural size inside `bodyWidth` with clean
@@ -355,8 +406,22 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       ? Math.ceil(NATURAL_WIDGET_STRIP_HEIGHT_PX * fitScale)
       : NATURAL_WIDGET_STRIP_HEIGHT_PX;
 
+  const hasHardwareNotch = Boolean(monitorMetrics?.has_hardware_notch);
+  const notchWidthLogical =
+    hasHardwareNotch && monitorMetrics && monitorMetrics.notch_width_logical > 0
+      ? Math.round(monitorMetrics.notch_width_logical)
+      : 0;
+  const isNotchedFlush = isFlush && notchWidthLogical > 0;
+  const isCompactCapsule = Boolean(settings.compact_collapsed_pill) && !isNotchedFlush;
+  const isCompactStretched =
+    !expanded &&
+    isCompactCapsule &&
+    (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
+  // Avoid double-axis downward peek while compact horizontal stretch is active —
+  // horizontal sideways expansion IS the peek in compact capsule mode!
   const showPeekLine =
     !expanded &&
+    !isCompactCapsule &&
     settings.peek_on_status_change &&
     (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
 
@@ -374,15 +439,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     return scaledWidgetsHeight;
   }, [inlineMode, scaledWidgetsHeight]);
 
-  const hasHardwareNotch = Boolean(monitorMetrics?.has_hardware_notch);
-  const notchWidthLogical =
-    hasHardwareNotch && monitorMetrics && monitorMetrics.notch_width_logical > 0
-      ? Math.round(monitorMetrics.notch_width_logical)
-      : 0;
-  const isNotchedFlush = isFlush && notchWidthLogical > 0;
   const collapsedWidth = isNotchedFlush
     ? Math.round(notchWidthLogical + EAR_WING_PX * 2)
-    : COLLAPSED_BODY_WIDTH_PX;
+    : isCompactCapsule
+      ? isCompactStretched
+        ? COLLAPSED_BODY_WIDTH_PX
+        : COLLAPSED_COMPACT_WIDTH_PX
+      : COLLAPSED_BODY_WIDTH_PX;
   const collapsedBaseHeight = isNotchedFlush
     ? Math.round(
         Math.max(
@@ -426,7 +489,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       corner_radius: cornerRadius,
       top_ear_radius: topEarRadius,
       square_top_corners: squareTopCorners,
-      vibrancy_enabled: expanded && settings.glass_theme !== 'clear',
+      vibrancy_enabled: (expanded || useCollapsedGlass) && settings.glass_theme !== 'clear',
     };
     const prev = lastReportedRectRef.current;
     if (
@@ -453,6 +516,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     settings.glass_theme,
     squareTopCorners,
     topEarRadius,
+    useCollapsedGlass,
     wantsKeyboard,
   ]);
 
@@ -564,6 +628,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     statusPeeking,
     settings.peek_on_status_change,
     settings.placement,
+    settings.collapsed_glass_style,
+    settings.compact_collapsed_pill,
+    isCompactStretched,
     activeWidgets.length,
     viewportWidth,
     viewportHeight,
@@ -586,7 +653,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         clearTimeout(collapseTimerRef.current);
         collapseTimerRef.current = null;
       }
-      if (!expanded && !pendingApproval) {
+      if (!expanded && !pendingApproval && !isRepositioningRef.current) {
         setExpanded(true);
       }
     } else {
@@ -865,11 +932,167 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     };
   }, [inTauri]);
 
+  // Long-press (350ms) drag-to-reposition for collapsed floating capsule mode.
+  const cancelRepositionSession = useCallback((persistFinal: boolean) => {
+    const session = repositionSessionRef.current;
+    if (!session) return;
+    if (session.timer !== null) {
+      clearTimeout(session.timer);
+      session.timer = null;
+    }
+    if (session.rafId !== null) {
+      cancelAnimationFrame(session.rafId);
+      session.rafId = null;
+    }
+    repositionSessionRef.current = null;
+    if (session.active) {
+      isRepositioningRef.current = false;
+      setIsRepositioning(false);
+      if (persistFinal) {
+        void tauriBridge.setHudFloatingOffset(session.lastOffsetX, session.lastOffsetY, true);
+        if (!inTauri) {
+          setPreviewFloatingOffset({ x: session.lastOffsetX, y: session.lastOffsetY });
+          void updateSettings({
+            floating_offset_x: session.lastOffsetX,
+            floating_offset_y: session.lastOffsetY,
+          });
+        }
+      }
+      setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 80);
+    }
+  }, [inTauri, updateSettings]);
+
+  const handleFloatingPillPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || expanded || settings.placement !== 'floating_top') return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-no-reposition="true"]')) return;
+
+      cancelRepositionSession(false);
+      const baseX = settings.floating_offset_x ?? 0;
+      const baseY = settings.floating_offset_y ?? 0;
+      const session = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startScreenX: e.screenX,
+        startScreenY: e.screenY,
+        baseOffsetX: baseX,
+        baseOffsetY: baseY,
+        lastOffsetX: baseX,
+        lastOffsetY: baseY,
+        timer: null as ReturnType<typeof setTimeout> | null,
+        rafId: null as number | null,
+        pendingOffset: null as { x: number; y: number } | null,
+        active: false,
+      };
+      session.timer = setTimeout(() => {
+        if (repositionSessionRef.current !== session) return;
+        session.timer = null;
+        session.active = true;
+        suppressNextClickRef.current = true;
+        isRepositioningRef.current = true;
+        setIsRepositioning(true);
+        setMenuOpen(false);
+        setLangSubmenuOpen(false);
+      }, LONG_PRESS_REPOSITION_MS);
+      repositionSessionRef.current = session;
+    },
+    [
+      cancelRepositionSession,
+      expanded,
+      settings.floating_offset_x,
+      settings.floating_offset_y,
+      settings.placement,
+    ],
+  );
+
+  useEffect(() => {
+    if (expanded || settings.placement !== 'floating_top') {
+      cancelRepositionSession(false);
+    }
+  }, [cancelRepositionSession, expanded, settings.placement]);
+
+  useEffect(() => {
+    if (!inTauri) {
+      if (settings.placement === 'floating_top' && hasCustomFloatingOffset) {
+        setPreviewFloatingOffset({
+          x: settings.floating_offset_x ?? 0,
+          y: settings.floating_offset_y ?? 0,
+        });
+      } else {
+        setPreviewFloatingOffset(null);
+      }
+    }
+  }, [
+    hasCustomFloatingOffset,
+    inTauri,
+    settings.floating_offset_x,
+    settings.floating_offset_y,
+    settings.placement,
+  ]);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const session = repositionSessionRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+
+      if (!session.active) {
+        const dist = Math.hypot(
+          e.clientX - session.startClientX,
+          e.clientY - session.startClientY,
+        );
+        if (dist > LONG_PRESS_CANCEL_MOVE_PX) {
+          cancelRepositionSession(false);
+        }
+        return;
+      }
+
+      const nextX = Math.round(session.baseOffsetX + (e.screenX - session.startScreenX));
+      const nextY = Math.round(session.baseOffsetY + (e.screenY - session.startScreenY));
+      if (nextX === session.lastOffsetX && nextY === session.lastOffsetY) return;
+      session.lastOffsetX = nextX;
+      session.lastOffsetY = nextY;
+      session.pendingOffset = { x: nextX, y: nextY };
+
+      if (session.rafId === null) {
+        session.rafId = requestAnimationFrame(() => {
+          session.rafId = null;
+          const pending = session.pendingOffset;
+          if (!pending) return;
+          session.pendingOffset = null;
+          void tauriBridge.setHudFloatingOffset(pending.x, pending.y, false);
+          if (!inTauri) {
+            setPreviewFloatingOffset(pending);
+          }
+        });
+      }
+    };
+
+    const onPointerEnd = (e: PointerEvent) => {
+      const session = repositionSessionRef.current;
+      if (!session || e.pointerId !== session.pointerId) return;
+      cancelRepositionSession(true);
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+      cancelRepositionSession(false);
+    };
+  }, [cancelRepositionSession, inTauri]);
+
   const handleMouseEnter = () => {
     cancelPendingCollapse();
     setHovered(true);
-    // Keep collapsed approval pill steady so users can click inline ✓/✗ immediately without target shift.
-    if (!expanded && !pendingApproval) {
+    // Keep collapsed approval pill steady and suppress hover-expand while long-press repositioning.
+    if (!expanded && !pendingApproval && !isRepositioningRef.current) {
       setExpanded(true);
     }
   };
@@ -916,6 +1139,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       glass_frosted: t('settings_view.glass_frosted'),
       glass_clear: t('settings_view.glass_clear'),
       flush_corners_rounded: t('context_menu.flush_corners_rounded'),
+      compact_collapsed_pill: t('context_menu.compact_collapsed_pill'),
+      reset_floating_position: t('context_menu.reset_floating_position'),
       peek_on_status_change: t('context_menu.peek_on_status_change'),
       lock_open: locked ? t('hud.unlock_open') : t('hud.lock_open'),
       language: t('hud.switch_language'),
@@ -969,7 +1194,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     ? { duration: 0.16 }
     : expanded
       ? { type: 'spring' as const, stiffness: 360, damping: 29, mass: 0.9 }
-      : { type: 'spring' as const, stiffness: 430, damping: 34, mass: 0.85 };
+      : isCompactCapsule
+        ? { type: 'spring' as const, stiffness: 380, damping: 30, mass: 0.85 }
+        : { type: 'spring' as const, stiffness: 430, damping: 34, mass: 0.85 };
 
   const dominantAgentName = dominantSession
     ? t(`agents.${dominantSession.agent_id}`, { defaultValue: dominantSession.agent_id })
@@ -1126,9 +1353,16 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         data-top-ear-radius={topEarRadius}
         data-hud-expanded={expanded ? 'true' : 'false'}
         data-peek-active={showPeekLine ? 'true' : 'false'}
+        data-collapsed-glass={useCollapsedGlass ? 'true' : 'false'}
+        data-compact-capsule={isCompactCapsule ? 'true' : 'false'}
+        data-compact-stretched={isCompactStretched ? 'true' : 'false'}
+        data-repositioning={isRepositioning ? 'true' : 'false'}
         animate={{
           width: targetWidth,
           height: targetHeight,
+          scale: isRepositioning && !prefersReducedMotion ? 1.04 : 1,
+          x: !inTauri && !isFlush && previewFloatingOffset ? previewFloatingOffset.x : 0,
+          y: !inTauri && !isFlush && previewFloatingOffset ? previewFloatingOffset.y : 0,
           ...borderRadiusStyle,
         }}
         transition={springTransition}
@@ -1136,6 +1370,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         onAnimationComplete={syncActiveRect}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
+        onPointerDown={handleFloatingPillPointerDown}
         onPointerDownCapture={(e) => {
           const el = e.target as HTMLElement | null;
           if (el?.closest('input, textarea, [contenteditable="true"]')) {
@@ -1165,9 +1400,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
           openContextMenuAt(e.clientX, e.clientY);
         }}
         className={`pointer-events-auto relative overflow-hidden shrink-0 ${
-          expanded ? 'toprail-glass' : 'toprail-pill-glass'
+          expanded || useCollapsedGlass ? 'toprail-glass' : 'toprail-pill-glass'
         } ${squareTopCorners ? 'rounded-t-none' : ''} ${
           completionFlash && !expanded ? 'toprail-completion-glow' : ''
+        } ${
+          isRepositioning
+            ? 'cursor-grabbing ring-2 ring-sky-400/75 shadow-[0_0_24px_rgba(56,189,248,0.42)]'
+            : ''
         }`}
       >
         <div className="relative z-10 flex flex-col w-full h-full box-border">
@@ -1324,6 +1563,48 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         style={{ width: notchWidthLogical }}
                         className="shrink-0 h-full"
                       />
+                    ) : isCompactCapsule ? (
+                      <AnimatePresence initial={false}>
+                        {isCompactStretched && (
+                          <motion.div
+                            key="compact-stretch-center"
+                            data-pill-center-mode="compact-stretch"
+                            initial={{ opacity: 0, scale: prefersReducedMotion ? 1 : 0.92 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: prefersReducedMotion ? 1 : 0.92 }}
+                            transition={{
+                              duration: prefersReducedMotion ? 0.08 : 0.18,
+                              ease: [0.22, 1, 0.36, 1],
+                            }}
+                            className="flex flex-col items-center justify-center min-w-0 flex-1 h-full whitespace-nowrap overflow-hidden"
+                          >
+                            <div className="flex items-center gap-1.5 max-w-full overflow-hidden">
+                              <span className="text-[11.5px] font-semibold text-white/95 truncate leading-[1.12]">
+                                {dominantAgentName}
+                              </span>
+                              {activeAgentIds.length > 1 && (
+                                <span className="flex items-center gap-0.5 shrink-0">
+                                  {activeAgentIds.slice(0, 5).map((aid) => (
+                                    <span
+                                      key={aid}
+                                      className="w-1.5 h-1.5 rounded-full"
+                                      style={{ backgroundColor: getAgentAccentColor(aid) }}
+                                    />
+                                  ))}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className="text-[10.5px] font-medium tabular-nums truncate max-w-full leading-[1.12]"
+                              style={{ color: collapsedStatusColor }}
+                            >
+                              {peekDetailText}
+                              {fleet.sessions.length >= 2 &&
+                                `  ${t('hud.session_multiplier', { count: fleet.sessions.length })}`}
+                            </span>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     ) : (
                       <div
                         data-pill-center-mode={showPeekLine && !hasHardwareNotch ? 'merged-single' : 'compact-dual'}
@@ -1729,6 +2010,51 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       }`}
                     />
                   </button>
+
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={settings.compact_collapsed_pill}
+                    data-menu-toggle-compact="true"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void updateSettings({
+                        compact_collapsed_pill: !settings.compact_collapsed_pill,
+                      });
+                    }}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Minimize2 className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      <span className="truncate">{t('context_menu.compact_collapsed_pill')}</span>
+                    </span>
+                    <Check
+                      className={`w-3 h-3 shrink-0 ${
+                        settings.compact_collapsed_pill ? 'text-emerald-400' : 'text-transparent'
+                      }`}
+                    />
+                  </button>
+
+                  {!isFlush && hasCustomFloatingOffset && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-menu-reset-floating-pos="true"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setPreviewFloatingOffset(null);
+                        void tauriBridge.setHudFloatingOffset(null, null, true);
+                        void updateSettings({
+                          floating_offset_x: null,
+                          floating_offset_y: null,
+                        });
+                      }}
+                      className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      <span className="truncate">{t('context_menu.reset_floating_position')}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

@@ -523,7 +523,13 @@
     "collapsed_top_rounding_label": "Esquinas superiores redondeadas (contraído)",
     "collapsed_top_rounding_desc": "Redondea las esquinas superiores izquierda/derecha de la píldora contraída pegada al borde; desactivado mantiene el borde recto",
     "collapsed_quota_ring_mode_five_hour": "Cuota 5h",
-    "collapsed_quota_ring_mode_bottleneck": "Mínimo (5h/7d)"
+    "collapsed_quota_ring_mode_bottleneck": "Mínimo (5h/7d)",
+    "collapsed_glass_style_label": "Fondo de cápsula contraída",
+    "collapsed_glass_style_auto": "Auto",
+    "collapsed_glass_style_glass": "Cristal",
+    "collapsed_glass_style_solid": "Sólido",
+    "compact_collapsed_pill_label": "Cápsula compacta de 2 iconos",
+    "compact_collapsed_pill_desc": "Oculta el texto en reposo y se expande lateralmente al cambiar de estado"
   },
   "demo": {
     "badge": "Vista previa web",
@@ -538,6 +544,8 @@
   "context_menu": {
     "quit": "Salir de Toprail",
     "peek_on_status_change": "Vista rápida al cambiar estado",
-    "flush_corners_rounded": "Esquinas superiores redondeadas (contraído)"
+    "flush_corners_rounded": "Esquinas superiores redondeadas (contraído)",
+    "compact_collapsed_pill": "Cápsula compacta de 2 iconos",
+    "reset_floating_position": "Restablecer posición"
   }
 }

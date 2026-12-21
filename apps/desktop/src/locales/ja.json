@@ -523,7 +523,13 @@
     "collapsed_top_rounding_label": "格納時の上部角丸",
     "collapsed_top_rounding_desc": "画面上端に密着した格納ピルの左上/右上を角丸にします。オフなら直角のままです",
     "collapsed_quota_ring_mode_five_hour": "5時間クォータ",
-    "collapsed_quota_ring_mode_bottleneck": "最小ボトルネック (5h/7d)"
+    "collapsed_quota_ring_mode_bottleneck": "最小ボトルネック (5h/7d)",
+    "collapsed_glass_style_label": "折りたたみカプセル背景",
+    "collapsed_glass_style_auto": "自動",
+    "collapsed_glass_style_glass": "ガラス",
+    "collapsed_glass_style_solid": "ソリッド黒",
+    "compact_collapsed_pill_label": "コンパクト2アイコンカプセル",
+    "compact_collapsed_pill_desc": "待機時は左右の2アイコンのみ表示し、状態変化時に横へ展開します"
   },
   "demo": {
     "badge": "ブラウザプレビュー",
@@ -538,6 +544,8 @@
   "context_menu": {
     "quit": "Toprail を終了",
     "peek_on_status_change": "状態変化時にピーク表示",
-    "flush_corners_rounded": "格納時の上部角丸"
+    "flush_corners_rounded": "格納時の上部角丸",
+    "compact_collapsed_pill": "コンパクト2アイコンカプセル",
+    "reset_floating_position": "カプセル位置をリセット"
   }
 }

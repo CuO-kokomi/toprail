@@ -179,6 +179,26 @@ export const tauriBridge = {
     return invoke<void>('update_active_rect', { rect }).catch(() => undefined);
   },
 
+  setHudFloatingOffset(
+    offsetX: number | null,
+    offsetY: number | null,
+    persist: boolean,
+  ): Promise<void> {
+    if (!isTauriRuntime()) {
+      if (persist) {
+        const state = getDemoState();
+        state.settings.floating_offset_x = offsetX;
+        state.settings.floating_offset_y = offsetY;
+      }
+      return Promise.resolve();
+    }
+    return invoke<void>('set_hud_floating_offset', {
+      offsetX,
+      offsetY,
+      persist,
+    }).catch(() => undefined);
+  },
+
   toggleOverlayWindow(
     visible: boolean,
     tab?: OverlayTab,

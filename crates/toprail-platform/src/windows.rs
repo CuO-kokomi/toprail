@@ -435,10 +435,11 @@ pub fn enable_dark_mode_menus() {
 }
 
 /// Computes physical-pixel `(x, y, width, height)` for the fixed full-envelope Windows HUD HWND,
-/// top-centered on `metrics` at `y = origin_y` (flush) or `origin_y + 8` (floating).
+/// top-centered on `metrics` at `y = origin_y` (flush) or `origin_y + 8` + clamped floating offset.
 fn compute_envelope_hud_bounds(
     envelope: &HudEnvelope,
     placement: PlacementMode,
+    floating_offset: Option<(f64, f64)>,
     metrics: &MonitorMetrics,
 ) -> (i32, i32, i32, i32) {
     let scale = metrics.scale_factor.clamp(1.0, 4.0);
@@ -447,12 +448,16 @@ fn compute_envelope_hud_bounds(
         .total_height()
         .min(metrics.height_logical)
         .max(120.0);
-    let x_logical = metrics.origin_x + (metrics.width_logical - w_logical) / 2.0;
+    let (dx, dy) = match placement {
+        PlacementMode::FlushTop => (0.0, 0.0),
+        PlacementMode::FloatingTop => HudEnvelope::clamp_floating_offset(metrics, floating_offset),
+    };
+    let x_logical = metrics.origin_x + (metrics.width_logical - w_logical) / 2.0 + dx;
     let top_gap = match placement {
         PlacementMode::FlushTop => HudEnvelope::FLUSH_TOP_GAP,
         PlacementMode::FloatingTop => HudEnvelope::FLOATING_TOP_GAP,
     };
-    let y_logical = metrics.origin_y + top_gap;
+    let y_logical = metrics.origin_y + top_gap + dy;
 
     let x_px = (x_logical * scale).round() as i32;
     let y_px = (y_logical * scale).round() as i32;
@@ -484,6 +489,7 @@ struct WindowsWindowInner {
     overlay_backdrop: Option<Arc<WindowsBackdropHost>>,
     envelope: HudEnvelope,
     placement: PlacementMode,
+    floating_offset: Option<(f64, f64)>,
     glass_theme: GlassTheme,
     region: InteractiveRegionState,
     last_hud_bounds: Option<(i32, i32, i32, i32)>,
@@ -602,11 +608,12 @@ impl WindowsWindowController {
         hwnd: HWND,
         envelope: &HudEnvelope,
         placement: PlacementMode,
+        floating_offset: Option<(f64, f64)>,
         metrics: &MonitorMetrics,
         bounds_cache: &mut Option<(i32, i32, i32, i32)>,
         force: bool,
     ) -> (i32, i32, i32, i32) {
-        let target = compute_envelope_hud_bounds(envelope, placement, metrics);
+        let target = compute_envelope_hud_bounds(envelope, placement, floating_offset, metrics);
         if !force && *bounds_cache == Some(target) {
             return target;
         }
@@ -630,6 +637,7 @@ impl WindowsWindowController {
         hwnd: HWND,
         envelope: &HudEnvelope,
         placement: PlacementMode,
+        floating_offset: Option<(f64, f64)>,
         bounds_cache: &mut Option<(i32, i32, i32, i32)>,
         force: bool,
     ) -> (MonitorMetrics, (i32, i32, i32, i32)) {
@@ -638,6 +646,7 @@ impl WindowsWindowController {
             hwnd,
             envelope,
             placement,
+            floating_offset,
             &metrics,
             bounds_cache,
             force,
@@ -992,6 +1001,7 @@ impl WindowsWindowController {
             hwnd_raw,
             envelope,
             placement,
+            floating_offset,
             rect,
             glass_theme,
             prev_monitor,
@@ -1009,6 +1019,7 @@ impl WindowsWindowController {
                 hwnd,
                 guard.envelope,
                 guard.placement,
+                guard.floating_offset,
                 guard.region.rect,
                 guard.glass_theme,
                 guard.last_monitor.clone(),
@@ -1045,6 +1056,7 @@ impl WindowsWindowController {
                 hwnd,
                 &envelope,
                 placement,
+                floating_offset,
                 &current_metrics,
                 &mut bounds_cache,
                 true,
@@ -1126,20 +1138,34 @@ impl PlatformWindowOps for WindowsWindowController {
         }
         Self::apply_hud_transparent_chrome(hwnd);
 
-        let (mut initial_rect, glass_theme, existing_backdrop) = self
+        let (mut initial_rect, glass_theme, floating_offset, existing_backdrop) = self
             .inner
             .lock()
             .ok()
-            .map(|g| (g.region.rect, g.glass_theme, g.backdrop.clone()))
+            .map(|g| {
+                (
+                    g.region.rect,
+                    g.glass_theme,
+                    g.floating_offset,
+                    g.backdrop.clone(),
+                )
+            })
             .unwrap_or((
                 InteractiveRegionState::default().rect,
                 GlassTheme::Obsidian,
                 None,
+                None,
             ));
 
         let mut bounds_cache = None;
-        let (metrics, target_bounds) =
-            Self::apply_envelope_bounds(hwnd, &envelope, placement, &mut bounds_cache, true);
+        let (metrics, target_bounds) = Self::apply_envelope_bounds(
+            hwnd,
+            &envelope,
+            placement,
+            floating_offset,
+            &mut bounds_cache,
+            true,
+        );
         let mon_count = unsafe { GetSystemMetrics(SM_CMONITORS) };
 
         let win_w_logical = envelope.total_width().min(metrics.width_logical).max(260.0);
@@ -1378,7 +1404,7 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn set_placement(&self, placement: PlacementMode) -> Result<(), PlatformError> {
-        let (hwnd_raw, envelope, rect, glass_theme, backdrop) = {
+        let (hwnd_raw, envelope, floating_offset, rect, glass_theme, backdrop) = {
             let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
@@ -1387,6 +1413,7 @@ impl PlatformWindowOps for WindowsWindowController {
             (
                 guard.hwnd,
                 guard.envelope,
+                guard.floating_offset,
                 guard.region.rect,
                 guard.glass_theme,
                 guard.backdrop.clone(),
@@ -1402,6 +1429,7 @@ impl PlatformWindowOps for WindowsWindowController {
                 hwnd,
                 &envelope,
                 placement,
+                floating_offset,
                 &metrics,
                 &mut bounds_cache,
                 true,
@@ -1420,6 +1448,52 @@ impl PlatformWindowOps for WindowsWindowController {
                 guard.last_monitor = Some(metrics);
                 guard.last_monitor_count = mon_count;
                 guard.last_hud_bounds = bounds_cache;
+            }
+        }
+        Ok(())
+    }
+
+    fn set_floating_offset(&self, offset: Option<(f64, f64)>) -> Result<(), PlatformError> {
+        let (hwnd_raw, envelope, placement, rect, glass_theme, backdrop) = {
+            let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
+                detail: "window_lock_poisoned".into(),
+            })?;
+            guard.floating_offset = offset;
+            guard.last_hud_bounds = None;
+            (
+                guard.hwnd,
+                guard.envelope,
+                guard.placement,
+                guard.region.rect,
+                guard.glass_theme,
+                guard.backdrop.clone(),
+            )
+        };
+        if placement == PlacementMode::FloatingTop {
+            if let Some(h) = hwnd_raw {
+                let hwnd = h as HWND;
+                let mut bounds_cache = None;
+                let metrics = Self::window_monitor_metrics(hwnd);
+                let target = Self::apply_envelope_bounds_for_metrics(
+                    hwnd,
+                    &envelope,
+                    placement,
+                    offset,
+                    &metrics,
+                    &mut bounds_cache,
+                    true,
+                );
+                Self::sync_backdrop_bounds(
+                    backdrop.as_ref(),
+                    h,
+                    target,
+                    &rect,
+                    metrics.scale_factor,
+                    glass_theme,
+                );
+                if let Ok(mut guard) = self.inner.lock() {
+                    guard.last_hud_bounds = bounds_cache;
+                }
             }
         }
         Ok(())
@@ -1474,7 +1548,7 @@ impl PlatformWindowOps for WindowsWindowController {
     }
 
     fn reposition_hud_window(&self) -> Result<Option<MonitorMetrics>, PlatformError> {
-        let (hwnd_raw, envelope, placement, rect, glass_theme, cb, backdrop) = {
+        let (hwnd_raw, envelope, placement, floating_offset, rect, glass_theme, cb, backdrop) = {
             let guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
@@ -1482,6 +1556,7 @@ impl PlatformWindowOps for WindowsWindowController {
                 guard.hwnd,
                 guard.envelope,
                 guard.placement,
+                guard.floating_offset,
                 guard.region.rect,
                 guard.glass_theme,
                 guard.monitor_changed_cb.clone(),
@@ -1500,6 +1575,7 @@ impl PlatformWindowOps for WindowsWindowController {
             hwnd,
             &envelope,
             placement,
+            floating_offset,
             &metrics,
             &mut bounds_cache,
             true,
@@ -2229,13 +2305,23 @@ mod tests {
         // x_logical = (2048 - 1768) / 2 = 140 -> * 1.25 = 175
         // w_px = 1768 * 1.25 = 2210, h_px = 396 * 1.25 = 495
         assert_eq!(
-            compute_envelope_hud_bounds(&env, PlacementMode::FlushTop, &monitor),
+            compute_envelope_hud_bounds(&env, PlacementMode::FlushTop, None, &monitor),
             (175, 0, 2210, 495)
         );
         // Floating top offset = 8 logical -> 10 physical
         assert_eq!(
-            compute_envelope_hud_bounds(&env, PlacementMode::FloatingTop, &monitor),
+            compute_envelope_hud_bounds(&env, PlacementMode::FloatingTop, None, &monitor),
             (175, 10, 2210, 495)
+        );
+        // Floating custom offset (+80, +40) logical -> (+100, +50) physical
+        assert_eq!(
+            compute_envelope_hud_bounds(
+                &env,
+                PlacementMode::FloatingTop,
+                Some((80.0, 40.0)),
+                &monitor
+            ),
+            (275, 60, 2210, 495)
         );
 
         let narrow = MonitorMetrics {
@@ -2252,7 +2338,7 @@ mod tests {
         };
         // Clamps to monitor width 1280 -> x = 0, w_px = 1920, h_px = 594
         assert_eq!(
-            compute_envelope_hud_bounds(&env, PlacementMode::FlushTop, &narrow),
+            compute_envelope_hud_bounds(&env, PlacementMode::FlushTop, None, &narrow),
             (0, 0, 1920, 594)
         );
 

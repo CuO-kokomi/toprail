@@ -107,6 +107,37 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                 }
             }
         }
+        "ctx_toggle_compact_pill" => {
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                let updated = state.settings.lock().ok().map(|mut s| {
+                    s.compact_collapsed_pill = !s.compact_collapsed_pill;
+                    s.clone()
+                });
+                if let Some(settings) = updated {
+                    save_settings_to_disk(&settings);
+                    let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
+                }
+            }
+        }
+        "ctx_reset_floating_position" => {
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                let updated = state.settings.lock().ok().map(|mut s| {
+                    s.floating_offset_x = None;
+                    s.floating_offset_y = None;
+                    s.clone()
+                });
+                if let Some(settings) = updated {
+                    let wm = Arc::clone(&state.window_manager);
+                    let _ = app.run_on_main_thread(move || {
+                        if let Err(err) = wm.set_floating_offset(None) {
+                            tracing::warn!(error = %err, "failed to reset HUD floating offset");
+                        }
+                    });
+                    save_settings_to_disk(&settings);
+                    let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
+                }
+            }
+        }
         "ctx_placement_flush" | "ctx_placement_floating" => {
             let placement = if id == "ctx_placement_flush" {
                 PlacementMode::FlushTop
@@ -539,13 +570,22 @@ pub fn snapshot_clipboard_once(app: &AppHandle, state: &AppState) -> bool {
 
 /// Attaches `ToprailWindowManager` to the native `hud` & `overlay` window handles and relays OS hover events.
 pub fn configure_hud_window(app: &AppHandle, state: &AppState) {
-    let (placement, glass_theme) = state
+    let (placement, glass_theme, floating_offset) = state
         .settings
         .lock()
-        .map(|s| (s.placement, s.glass_theme))
-        .unwrap_or((PlacementMode::FlushTop, GlassTheme::Obsidian));
+        .map(|s| {
+            let off = match (s.floating_offset_x, s.floating_offset_y) {
+                (Some(x), Some(y)) => Some((x, y)),
+                (Some(x), None) => Some((x, 0.0)),
+                (None, Some(y)) => Some((0.0, y)),
+                (None, None) => None,
+            };
+            (s.placement, s.glass_theme, off)
+        })
+        .unwrap_or((PlacementMode::FlushTop, GlassTheme::Obsidian, None));
 
     let _ = state.window_manager.set_glass_theme(glass_theme);
+    let _ = state.window_manager.set_floating_offset(floating_offset);
 
     if let Some(win) = app.get_webview_window("hud") {
         let native_handle = extract_native_handle(&win);

@@ -66,6 +66,7 @@ pub fn run() {
             commands::get_windowing_capability,
             commands::get_monitor_metrics,
             commands::update_active_rect,
+            commands::set_hud_floating_offset,
             commands::toggle_overlay_window,
             commands::show_hud_context_menu,
             commands::quit_app,

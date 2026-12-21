@@ -523,7 +523,13 @@
     "collapsed_top_rounding_label": "Coins supérieurs arrondis (réduit)",
     "collapsed_top_rounding_desc": "Arrondit les coins supérieurs gauche/droite de la pastille réduite collée en haut ; désactivé = angle droit",
     "collapsed_quota_ring_mode_five_hour": "Quota 5h",
-    "collapsed_quota_ring_mode_bottleneck": "Minimum (5h/7j)"
+    "collapsed_quota_ring_mode_bottleneck": "Minimum (5h/7j)",
+    "collapsed_glass_style_label": "Fond de capsule repliée",
+    "collapsed_glass_style_auto": "Auto",
+    "collapsed_glass_style_glass": "Verre",
+    "collapsed_glass_style_solid": "Uni",
+    "compact_collapsed_pill_label": "Capsule compacte à 2 icônes",
+    "compact_collapsed_pill_desc": "Masque le texte au repos et s’étire latéralement lors des changements d’état"
   },
   "demo": {
     "badge": "Aperçu navigateur",
@@ -538,6 +544,8 @@
   "context_menu": {
     "quit": "Quitter Toprail",
     "peek_on_status_change": "Aperçu sur changement d'état",
-    "flush_corners_rounded": "Coins supérieurs arrondis (réduit)"
+    "flush_corners_rounded": "Coins supérieurs arrondis (réduit)",
+    "compact_collapsed_pill": "Capsule compacte à 2 icônes",
+    "reset_floating_position": "Réinitialiser la position"
   }
 }

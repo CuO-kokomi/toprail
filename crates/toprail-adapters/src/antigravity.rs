@@ -17,12 +17,15 @@ use toprail_core::{
 
 use crate::common::{
     base_session, clamp_chars, classify_error_code, classify_tool, extract_tool_target,
-    file_mtime_utc, first_str, is_toprail_command, json_f64, json_u64, parse_timestamp,
-    project_name_from_cwd, quote_cli_arg, read_json_object_or_empty, read_tail_lines,
-    sanitize_summary, write_json_with_backup,
+    file_mtime_utc, first_str, is_stale_passive_error, is_toprail_command, json_f64, json_u64,
+    parse_timestamp, project_name_from_cwd, quote_cli_arg, read_json_object_or_empty,
+    read_tail_lines, sanitize_summary, write_json_with_backup,
 };
 
 const TOPRAIL_AGY_HOOK_GROUP: &str = "toprail";
+/// Completed Antigravity replies stay in `WaitingUser` (`待输入`) for 3 minutes,
+/// then decay to `Idle` so idle tabs do not remain stuck on amber for 30 minutes.
+const WAITING_USER_DECAY_SECS: i64 = 180;
 
 /// Parsed metrics & summary from a local Antigravity `transcript.jsonl` brain log.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +41,10 @@ pub struct AntigravityTranscriptInfo {
     pub message_count: u32,
     pub started_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub latest_state: SessionState,
+    pub active_tool: Option<ActiveTool>,
+    pub last_error_message: Option<String>,
+    pub latest_step_tool_result: bool,
 }
 
 /// First-class adapter for Antigravity (`~/.gemini/config/hooks.json` fail-open `"toprail"` group,
@@ -593,6 +600,12 @@ impl AntigravityAdapter {
         let mut started_at: Option<DateTime<Utc>> = None;
         let mut updated_at: Option<DateTime<Utc>> = None;
         let mut saw_any = false;
+        let mut latest_state = SessionState::Idle;
+        let mut active_tool: Option<ActiveTool> = None;
+        let mut last_error_message: Option<String> = None;
+        let mut latest_step_tool_result = false;
+        let mut pending_tool_calls: Vec<(String, Value)> = Vec::new();
+        let mut generic_steps_since_planner: usize = 0;
 
         for raw in lines {
             let trimmed = raw.as_ref().trim();
@@ -607,11 +620,11 @@ impl AntigravityAdapter {
             };
             saw_any = true;
 
-            if let Some(ts) = obj
+            let step_ts = obj
                 .get("timestamp")
                 .or_else(|| obj.get("created_at"))
-                .and_then(parse_timestamp)
-            {
+                .and_then(parse_timestamp);
+            if let Some(ts) = step_ts {
                 if started_at.is_none() || Some(ts) < started_at {
                     started_at = Some(ts);
                 }
@@ -635,8 +648,16 @@ impl AntigravityAdapter {
                 latest_model = Some(m.to_string());
             }
 
+            let source = first_str(obj, &["source"])
+                .unwrap_or("")
+                .to_ascii_uppercase();
             let entry_type = first_str(obj, &["type", "kind", "role"]).unwrap_or("");
             let lower_type = entry_type.to_ascii_lowercase();
+            let upper_type = entry_type.to_ascii_uppercase();
+            let status = first_str(obj, &["status"])
+                .unwrap_or("")
+                .to_ascii_uppercase();
+
             if lower_type.contains("user") {
                 message_count = message_count.saturating_add(1);
                 if first_user.is_none() {
@@ -658,6 +679,133 @@ impl AntigravityAdapter {
                         last_assistant = Some(clean);
                     }
                 }
+            }
+
+            // Classify the latest non-system step (while still catching SYSTEM ERROR_MESSAGE).
+            let err_text = extract_agy_error(obj);
+            if status == "ERROR"
+                || status == "INVALID"
+                || upper_type == "ERROR_MESSAGE"
+                || upper_type.contains("ERROR")
+            {
+                let raw_err = err_text
+                    .or_else(|| extract_agy_text(obj))
+                    .unwrap_or_default();
+                latest_state = SessionState::Error {
+                    code: classify_error_code(&raw_err),
+                };
+                active_tool = None;
+                last_error_message =
+                    (!raw_err.trim().is_empty()).then(|| sanitize_summary(&raw_err, 160));
+                latest_step_tool_result = false;
+            } else if source == "SYSTEM"
+                || upper_type == "SYSTEM_MESSAGE"
+                || upper_type == "CHECKPOINT"
+            {
+                // Ignore non-error system notifications / compaction checkpoints so we preserve
+                // the latest user/model step's state.
+            } else if status == "RUNNING" || status == "PENDING" || status == "IN_PROGRESS" {
+                if upper_type.contains("PLANNER") || upper_type.contains("ASSISTANT") {
+                    latest_state = SessionState::Thinking;
+                    active_tool = None;
+                } else {
+                    let tool_info = extract_step_tool(obj).or_else(|| {
+                        pending_tool_calls
+                            .get(generic_steps_since_planner)
+                            .or_else(|| pending_tool_calls.last())
+                            .cloned()
+                    });
+                    if upper_type == "GENERIC" {
+                        generic_steps_since_planner = generic_steps_since_planner.saturating_add(1);
+                    }
+                    latest_state = SessionState::RunningTool;
+                    active_tool = tool_info.map(|(name, args)| ActiveTool {
+                        category: classify_tool(&name),
+                        target: extract_tool_target(&name, &args),
+                        name,
+                        started_at: step_ts.unwrap_or(mtime),
+                    });
+                }
+                last_error_message = None;
+                latest_step_tool_result = false;
+            } else if source.contains("USER") || lower_type.contains("user") {
+                pending_tool_calls.clear();
+                generic_steps_since_planner = 0;
+                latest_state = SessionState::Thinking;
+                active_tool = None;
+                last_error_message = None;
+                latest_step_tool_result = false;
+            } else if upper_type.contains("PLANNER") || upper_type.contains("ASSISTANT") {
+                if status == "CANCELED" || status == "CANCELLED" {
+                    pending_tool_calls.clear();
+                    generic_steps_since_planner = 0;
+                    latest_state = SessionState::Idle;
+                    active_tool = None;
+                } else if !status.is_empty() && status != "DONE" {
+                    latest_state = SessionState::Thinking;
+                    active_tool = None;
+                } else {
+                    let calls = extract_planner_tool_calls(obj);
+                    if !calls.is_empty() {
+                        pending_tool_calls = calls;
+                        generic_steps_since_planner = 0;
+                        if pending_tool_calls
+                            .iter()
+                            .all(|(n, _)| n.eq_ignore_ascii_case("swarm_wait"))
+                        {
+                            latest_state = SessionState::Idle;
+                            active_tool = None;
+                        } else {
+                            let display_call = pending_tool_calls
+                                .iter()
+                                .rev()
+                                .find(|(n, _)| !n.eq_ignore_ascii_case("update_focus"))
+                                .or_else(|| pending_tool_calls.last());
+                            latest_state = SessionState::RunningTool;
+                            active_tool = display_call.map(|(name, args)| ActiveTool {
+                                category: classify_tool(name),
+                                target: extract_tool_target(name, args),
+                                name: name.clone(),
+                                started_at: step_ts.unwrap_or(mtime),
+                            });
+                        }
+                    } else {
+                        pending_tool_calls.clear();
+                        generic_steps_since_planner = 0;
+                        latest_state = SessionState::WaitingUser;
+                        active_tool = None;
+                    }
+                }
+                last_error_message = None;
+                latest_step_tool_result = false;
+            } else if upper_type == "GENERIC" {
+                let completed_name = pending_tool_calls
+                    .get(generic_steps_since_planner)
+                    .map(|(n, _)| n.as_str());
+                let was_swarm_wait =
+                    completed_name.is_some_and(|n| n.eq_ignore_ascii_case("swarm_wait"));
+                generic_steps_since_planner = generic_steps_since_planner.saturating_add(1);
+                if was_swarm_wait {
+                    latest_state = SessionState::Idle;
+                    active_tool = None;
+                    latest_step_tool_result = false;
+                } else if let Some((next_name, next_args)) =
+                    pending_tool_calls.get(generic_steps_since_planner)
+                {
+                    latest_state = SessionState::RunningTool;
+                    active_tool = Some(ActiveTool {
+                        category: classify_tool(next_name),
+                        target: extract_tool_target(next_name, next_args),
+                        name: next_name.clone(),
+                        started_at: step_ts.unwrap_or(mtime),
+                    });
+                    latest_step_tool_result = true;
+                } else {
+                    latest_state = SessionState::Thinking;
+                    active_tool = None;
+                    latest_step_tool_result = true;
+                }
+                last_error_message = None;
             }
 
             // Token extraction (supports flat fields and nested `usage` / `tokenUsage`).
@@ -749,6 +897,10 @@ impl AntigravityAdapter {
             message_count,
             started_at: started_at.unwrap_or(mtime),
             updated_at: updated_at.unwrap_or(mtime),
+            latest_state,
+            active_tool,
+            last_error_message,
+            latest_step_tool_result,
         })
     }
 
@@ -802,6 +954,78 @@ impl AntigravityAdapter {
             }
         }
         results
+    }
+
+    /// Scans recent `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`
+    /// transcripts at an explicit timestamp `now`, classifying each session's real state from
+    /// its latest non-system step instead of hardcoding `WaitingUser`.
+    pub fn poll_passive_sessions_at(&self, now: DateTime<Utc>) -> Vec<AgentSession> {
+        let cutoff = now - Duration::minutes(30);
+        let mut sessions = Vec::new();
+
+        for (conv_id, path) in self.collect_brain_transcripts() {
+            let Some(mtime) = file_mtime_utc(&path) else {
+                continue;
+            };
+            if mtime < cutoff {
+                continue;
+            }
+            let Some(info) = Self::parse_transcript_file(&path, &conv_id) else {
+                continue;
+            };
+            if info.updated_at < cutoff {
+                continue;
+            }
+            if is_stale_passive_error(&info.latest_state, info.updated_at, now) {
+                continue;
+            }
+
+            let age_secs = (now - info.updated_at).num_seconds();
+            let state = match &info.latest_state {
+                SessionState::WaitingUser if age_secs > WAITING_USER_DECAY_SECS => {
+                    SessionState::Idle
+                }
+                SessionState::Thinking | SessionState::RunningTool
+                    if info.latest_step_tool_result && age_secs > WAITING_USER_DECAY_SECS =>
+                {
+                    SessionState::Idle
+                }
+                other => other.clone(),
+            };
+
+            let mut s = base_session(
+                AgentId::Antigravity,
+                info.conversation_id,
+                state.clone(),
+                info.cwd,
+                None,
+                info.updated_at,
+            );
+            s.active_tool = if state == SessionState::RunningTool {
+                info.active_tool
+            } else {
+                None
+            };
+            s.started_at = info.started_at;
+            s.model = info.model.clone();
+            s.context = info.context;
+            s.turn_tokens = info.last_turn_tokens;
+            s.last_summary = if matches!(state, SessionState::Error { .. }) {
+                info.last_error_message
+                    .or(info.last_assistant_message)
+                    .or(info.first_user_message)
+            } else {
+                info.last_assistant_message.or(info.first_user_message)
+            };
+            if let Some(m) = &info.model {
+                s.estimated_cost_usd = self.pricing.calculate_cost_usd(m, &info.total_tokens);
+            }
+            s.transcript_path = Some(path.display().to_string());
+            sessions.push(s);
+        }
+
+        sessions.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
+        sessions
     }
 }
 
@@ -929,7 +1153,7 @@ impl AgentAdapter for AntigravityAdapter {
                 raw.pid,
                 raw.received_at,
             ),
-            "PostToolUse" => {
+            "PreToolUse" | "PostToolUse" => {
                 let tool_call = obj.get("toolCall").and_then(Value::as_object);
                 let tool_name = tool_call
                     .and_then(|tc| first_str(tc, &["name", "toolName"]))
@@ -1004,6 +1228,11 @@ impl AgentAdapter for AntigravityAdapter {
                         },
                         Some(sanitize_summary(&term_reason, 160)),
                     )
+                } else if term_reason.contains("cancel")
+                    || term_reason.contains("abort")
+                    || term_reason.contains("interrupt")
+                {
+                    (SessionState::Idle, None)
                 } else if !fully_idle {
                     (SessionState::RunningTool, None)
                 } else {
@@ -1047,45 +1276,7 @@ impl AgentAdapter for AntigravityAdapter {
     }
 
     async fn poll_passive_sessions(&self) -> Vec<AgentSession> {
-        let now = Utc::now();
-        let cutoff = now - Duration::minutes(30);
-        let mut sessions = Vec::new();
-
-        for (conv_id, path) in self.collect_brain_transcripts() {
-            let Some(mtime) = file_mtime_utc(&path) else {
-                continue;
-            };
-            if mtime < cutoff {
-                continue;
-            }
-            let Some(info) = Self::parse_transcript_file(&path, &conv_id) else {
-                continue;
-            };
-            if info.updated_at < cutoff {
-                continue;
-            }
-            let mut s = base_session(
-                AgentId::Antigravity,
-                info.conversation_id,
-                SessionState::WaitingUser,
-                info.cwd,
-                None,
-                info.updated_at,
-            );
-            s.started_at = info.started_at;
-            s.model = info.model.clone();
-            s.context = info.context;
-            s.turn_tokens = info.last_turn_tokens;
-            s.last_summary = info.last_assistant_message.or(info.first_user_message);
-            if let Some(m) = &info.model {
-                s.estimated_cost_usd = self.pricing.calculate_cost_usd(m, &info.total_tokens);
-            }
-            s.transcript_path = Some(path.display().to_string());
-            sessions.push(s);
-        }
-
-        sessions.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
-        sessions
+        self.poll_passive_sessions_at(Utc::now())
     }
 
     async fn fetch_usage_telemetry(&self) -> Option<AgentUsageSnapshot> {
@@ -1612,6 +1803,63 @@ fn extract_agy_text(obj: &Map<String, Value>) -> Option<String> {
         }
     }
     None
+}
+
+fn extract_agy_error(obj: &Map<String, Value>) -> Option<String> {
+    obj.get("error").and_then(|e| match e {
+        Value::Null | Value::Bool(false) => None,
+        Value::String(s) if s.trim().is_empty() => None,
+        Value::String(s) => Some(s.clone()),
+        other => Some(other.to_string()),
+    })
+}
+
+fn extract_planner_tool_calls(obj: &Map<String, Value>) -> Vec<(String, Value)> {
+    let Some(arr) = obj
+        .get("tool_calls")
+        .or_else(|| obj.get("toolCalls"))
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|item| {
+            let tc = item.as_object()?;
+            let name = first_str(tc, &["name", "toolName", "tool_name"])?.to_string();
+            let args = tc
+                .get("args")
+                .or_else(|| tc.get("arguments"))
+                .or_else(|| tc.get("toolInput"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            Some((name, args))
+        })
+        .collect()
+}
+
+fn extract_step_tool(obj: &Map<String, Value>) -> Option<(String, Value)> {
+    if let Some(tc) = obj
+        .get("toolCall")
+        .or_else(|| obj.get("tool_call"))
+        .and_then(Value::as_object)
+    {
+        if let Some(name) = first_str(tc, &["name", "toolName", "tool_name"]) {
+            let args = tc
+                .get("args")
+                .or_else(|| tc.get("arguments"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            return Some((name.to_string(), args));
+        }
+    }
+    let name = first_str(obj, &["tool_name", "toolName", "name"])?;
+    let args = obj
+        .get("args")
+        .or_else(|| obj.get("toolInput"))
+        .or_else(|| obj.get("tool_input"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    Some((name.to_string(), args))
 }
 
 #[cfg(test)]
@@ -2193,6 +2441,280 @@ mod tests {
         assert!(after.windows[3].resets_at.is_none());
         assert_eq!(after.tokens_today.total_tokens(), 101_000_000);
         assert!(after.cost_today_usd.unwrap() > 50.0);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn poll_passive_sessions_classifies_real_transcript_states_and_decays_waiting_user() {
+        let root = temp_root("agy-passive-states");
+        let gemini_dir = root.join(".gemini");
+        let cfg_dir = root.join("cfg");
+        let now = Utc::now();
+
+        let write_conv = |conv_id: &str, lines: &[Value]| {
+            let logs_dir = gemini_dir
+                .join("antigravity/brain")
+                .join(conv_id)
+                .join(".system_generated/logs");
+            std::fs::create_dir_all(&logs_dir).unwrap();
+            let body = lines
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n";
+            std::fs::write(logs_dir.join("transcript.jsonl"), body).unwrap();
+        };
+
+        let ts_fresh = (now - Duration::seconds(20)).to_rfc3339();
+        let ts_old_5m = (now - Duration::minutes(5)).to_rfc3339();
+
+        // 1. Active running tool (GENERIC status == RUNNING) -> RunningTool with extracted tool name
+        write_conv(
+            "conv-running-tool",
+            &[
+                json!({
+                    "step_index": 0,
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "status": "DONE",
+                    "created_at": ts_fresh,
+                    "content": "Run unit tests"
+                }),
+                json!({
+                    "step_index": 1,
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "status": "DONE",
+                    "created_at": ts_fresh,
+                    "model": "gemini-4-neon-medium",
+                    "tool_calls": [
+                        { "name": "run_command", "args": { "CommandLine": "cargo test -p toprail-adapters" } }
+                    ]
+                }),
+                json!({
+                    "step_index": 2,
+                    "source": "MODEL",
+                    "type": "GENERIC",
+                    "status": "RUNNING",
+                    "created_at": ts_fresh,
+                    "content": "Tool is running as a background task"
+                }),
+            ],
+        );
+
+        // 2. Latest step is USER_EXPLICIT awaiting reply -> Thinking
+        write_conv(
+            "conv-thinking-user",
+            &[json!({
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "created_at": ts_fresh,
+                "content": "Explain the architecture"
+            })],
+        );
+
+        // 3. Latest step is in-progress PLANNER_RESPONSE -> Thinking
+        write_conv(
+            "conv-thinking-planner",
+            &[
+                json!({
+                    "step_index": 0,
+                    "source": "USER",
+                    "type": "USER_INPUT",
+                    "status": "DONE",
+                    "created_at": ts_fresh,
+                    "content": "Draft a plan"
+                }),
+                json!({
+                    "step_index": 1,
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "status": "RUNNING",
+                    "created_at": ts_fresh,
+                    "model": "gemini-4-neon-high"
+                }),
+            ],
+        );
+
+        // 4. Completed MODEL reply modified within last 3 minutes (<3m) -> WaitingUser
+        //    (even when followed by a trailing SYSTEM_MESSAGE)
+        write_conv(
+            "conv-waiting-recent",
+            &[
+                json!({
+                    "step_index": 0,
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "status": "DONE",
+                    "created_at": ts_fresh,
+                    "content": "Fix the bug"
+                }),
+                json!({
+                    "step_index": 1,
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "status": "DONE",
+                    "created_at": ts_fresh,
+                    "model": "gemini-4-neon-medium",
+                    "content": "Done! Please review the patch."
+                }),
+                json!({
+                    "step_index": 2,
+                    "source": "SYSTEM",
+                    "type": "SYSTEM_MESSAGE",
+                    "status": "DONE",
+                    "created_at": ts_fresh,
+                    "content": "<SYSTEM_MESSAGE>background notice</SYSTEM_MESSAGE>"
+                }),
+            ],
+        );
+
+        // 5. Completed MODEL reply untouched for >3 minutes (5m) -> decays to Idle
+        write_conv(
+            "conv-idle-decayed",
+            &[
+                json!({
+                    "step_index": 0,
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "status": "DONE",
+                    "created_at": ts_old_5m,
+                    "content": "Summarize changes"
+                }),
+                json!({
+                    "step_index": 1,
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "status": "DONE",
+                    "created_at": ts_old_5m,
+                    "model": "gemini-4-neon-medium",
+                    "content": "All changes summarized."
+                }),
+            ],
+        );
+
+        // 6. Fresh error (<3m) -> Error with classified error code
+        write_conv(
+            "conv-error-fresh",
+            &[
+                json!({
+                    "step_index": 0,
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "status": "DONE",
+                    "created_at": ts_fresh,
+                    "content": "Deploy build"
+                }),
+                json!({
+                    "step_index": 1,
+                    "source": "MODEL",
+                    "type": "PLANNER_RESPONSE",
+                    "status": "ERROR",
+                    "error": "API error: RESOURCE_EXHAUSTED (code 429): rate limit exceeded",
+                    "created_at": ts_fresh
+                }),
+            ],
+        );
+
+        // 7. Stale error (>3m) -> MUST be skipped by is_stale_passive_error!
+        write_conv(
+            "conv-error-stale",
+            &[
+                json!({
+                    "step_index": 0,
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "status": "DONE",
+                    "created_at": ts_old_5m,
+                    "content": "Old failing run"
+                }),
+                json!({
+                    "step_index": 1,
+                    "source": "MODEL",
+                    "type": "GENERIC",
+                    "status": "ERROR",
+                    "error": "connection timeout",
+                    "created_at": ts_old_5m
+                }),
+            ],
+        );
+
+        let adapter = AntigravityAdapter::with_paths(gemini_dir, cfg_dir);
+        let sessions = adapter.poll_passive_sessions_at(now);
+
+        let by_id = |id: &str| sessions.iter().find(|s| s.id == id);
+
+        // 1. RunningTool with active tool name & Shell category
+        let running = by_id("conv-running-tool").expect("running tool session missing");
+        assert_eq!(running.state, SessionState::RunningTool);
+        let tool = running
+            .active_tool
+            .as_ref()
+            .expect("expected active_tool for RunningTool");
+        assert_eq!(tool.name, "run_command");
+        assert_eq!(tool.category, ToolCategory::Shell);
+
+        // 2. User input -> Thinking
+        let thinking_user = by_id("conv-thinking-user").expect("thinking user session missing");
+        assert_eq!(thinking_user.state, SessionState::Thinking);
+        assert!(thinking_user.active_tool.is_none());
+
+        // 3. In-progress planner -> Thinking
+        let thinking_planner =
+            by_id("conv-thinking-planner").expect("thinking planner session missing");
+        assert_eq!(thinking_planner.state, SessionState::Thinking);
+
+        // 4. Recent completed reply (<3m) -> WaitingUser
+        let waiting = by_id("conv-waiting-recent").expect("waiting recent session missing");
+        assert_eq!(waiting.state, SessionState::WaitingUser);
+        assert!(waiting.active_tool.is_none());
+
+        // 5. Completed reply (>3m) -> Idle (no longer stuck on WaitingUser!)
+        let idle = by_id("conv-idle-decayed").expect("idle decayed session missing");
+        assert_eq!(idle.state, SessionState::Idle);
+
+        // 6. Fresh error (<3m) -> Error { RateLimit }
+        let fresh_err = by_id("conv-error-fresh").expect("fresh error session missing");
+        assert_eq!(
+            fresh_err.state,
+            SessionState::Error {
+                code: AgentErrorCode::RateLimit
+            }
+        );
+        assert!(fresh_err
+            .last_summary
+            .as_deref()
+            .unwrap_or("")
+            .contains("429"));
+
+        // 7. Stale error (>3m) -> filtered out completely
+        assert!(
+            by_id("conv-error-stale").is_none(),
+            "stale passive error (>3m) must be skipped"
+        );
+
+        // Hook consistency: Stop with CANCELED terminationReason -> Idle
+        let stop_cancel = adapter
+            .normalize_hook_event(RawHookEvent {
+                agent_id: AgentId::Antigravity,
+                event_name: "Stop".into(),
+                session_id: Some("conv-cancel".into()),
+                pid: None,
+                cwd: None,
+                received_at: now,
+                payload: json!({ "terminationReason": "USER_CANCELED" }),
+            })
+            .await
+            .unwrap();
+        assert!(matches!(
+            stop_cancel,
+            NormalizedAgentEvent::SessionUpdated { ref session }
+                if session.state == SessionState::Idle
+        ));
 
         let _ = std::fs::remove_dir_all(&root);
     }

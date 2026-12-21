@@ -117,7 +117,16 @@ pub fn update_app_settings(
     let wm = Arc::clone(&state.window_manager);
     let placement = settings.placement;
     let glass_theme = settings.glass_theme;
+    let floating_offset = match (settings.floating_offset_x, settings.floating_offset_y) {
+        (Some(x), Some(y)) => Some((x, y)),
+        (Some(x), None) => Some((x, 0.0)),
+        (None, Some(y)) => Some((0.0, y)),
+        (None, None) => None,
+    };
     let _ = app.run_on_main_thread(move || {
+        if let Err(err) = wm.set_floating_offset(floating_offset) {
+            tracing::warn!(error = %err, ?floating_offset, "failed to update HUD floating offset");
+        }
         if let Err(err) = wm.set_placement(placement) {
             tracing::warn!(error = %err, ?placement, "failed to update HUD placement");
         }
@@ -166,6 +175,48 @@ pub fn update_active_rect(
 }
 
 #[tauri::command]
+pub fn set_hud_floating_offset(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    offset_x: Option<f64>,
+    offset_y: Option<f64>,
+    persist: bool,
+) -> Result<(), String> {
+    let offset = match (offset_x, offset_y) {
+        (Some(x), Some(y)) if x.is_finite() && y.is_finite() => Some((x, y)),
+        (Some(x), None) if x.is_finite() => Some((x, 0.0)),
+        (None, Some(y)) if y.is_finite() => Some((0.0, y)),
+        _ => None,
+    };
+
+    let wm = Arc::clone(&state.window_manager);
+    app.run_on_main_thread(move || {
+        if let Err(err) = wm.set_floating_offset(offset) {
+            tracing::debug!(error = %err, ?offset, "failed to set HUD floating offset");
+        }
+    })
+    .map_err(|e| e.to_string())?;
+
+    if persist {
+        let updated = {
+            let mut guard = state
+                .settings
+                .lock()
+                .map_err(|_| "settings_lock_poisoned".to_string())?;
+            guard.floating_offset_x = offset.map(|(x, _)| x);
+            guard.floating_offset_y = offset.map(|(_, y)| y);
+            guard.clone()
+        };
+        let settings_for_disk = updated.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            save_settings_to_disk(&settings_for_disk);
+        });
+        let _ = app.emit(EVENT_SETTINGS_UPDATED, &updated);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn toggle_overlay_window(
     app: AppHandle,
     visible: bool,
@@ -210,6 +261,8 @@ pub struct ContextMenuLabels {
     pub glass_frosted: String,
     pub glass_clear: String,
     pub flush_corners_rounded: String,
+    pub compact_collapsed_pill: String,
+    pub reset_floating_position: String,
     pub peek_on_status_change: String,
     pub lock_open: String,
     pub language: String,
@@ -226,26 +279,37 @@ pub fn show_hud_context_menu(
     state: State<'_, Arc<AppState>>,
     labels: ContextMenuLabels,
 ) -> Result<(), String> {
-    let (placement, glass_theme, flush_corners_rounded, peek_on_status_change, current_locale) =
-        state
-            .settings
-            .lock()
-            .map(|s| {
-                (
-                    s.placement,
-                    s.glass_theme,
-                    s.flush_collapsed_top_rounded,
-                    s.peek_on_status_change,
-                    s.locale.clone(),
-                )
-            })
-            .unwrap_or((
-                PlacementMode::FlushTop,
-                GlassTheme::Obsidian,
-                false,
-                true,
-                "en".into(),
-            ));
+    let (
+        placement,
+        glass_theme,
+        flush_corners_rounded,
+        compact_collapsed_pill,
+        has_floating_offset,
+        peek_on_status_change,
+        current_locale,
+    ) = state
+        .settings
+        .lock()
+        .map(|s| {
+            (
+                s.placement,
+                s.glass_theme,
+                s.flush_collapsed_top_rounded,
+                s.compact_collapsed_pill,
+                s.floating_offset_x.is_some() || s.floating_offset_y.is_some(),
+                s.peek_on_status_change,
+                s.locale.clone(),
+            )
+        })
+        .unwrap_or((
+            PlacementMode::FlushTop,
+            GlassTheme::Obsidian,
+            false,
+            false,
+            false,
+            true,
+            "en".into(),
+        ));
 
     let app_for_menu = app.clone();
     app.run_on_main_thread(move || {
@@ -296,6 +360,23 @@ pub fn show_hud_context_menu(
             )
             .checked(flush_corners_rounded)
             .build(&app_for_menu)?;
+            let compact_pill = CheckMenuItemBuilder::with_id(
+                "ctx_toggle_compact_pill",
+                &labels.compact_collapsed_pill,
+            )
+            .checked(compact_collapsed_pill)
+            .build(&app_for_menu)?;
+            let reset_pos = if placement == PlacementMode::FloatingTop && has_floating_offset {
+                Some(
+                    MenuItemBuilder::with_id(
+                        "ctx_reset_floating_position",
+                        &labels.reset_floating_position,
+                    )
+                    .build(&app_for_menu)?,
+                )
+            } else {
+                None
+            };
 
             let sep3 = PredefinedMenuItem::separator(&app_for_menu)?;
             let peek_item =
@@ -320,29 +401,28 @@ pub fn show_hud_context_menu(
             let sep4 = PredefinedMenuItem::separator(&app_for_menu)?;
             let quit = MenuItemBuilder::with_id("ctx_quit", &labels.quit).build(&app_for_menu)?;
 
-            MenuBuilder::new(&app_for_menu)
-                .items(&[
-                    &sessions,
-                    &cost,
-                    &translator,
-                    &doctor,
-                    &settings,
-                    &sep1,
-                    &flush,
-                    &floating,
-                    &sep2,
-                    &obsidian,
-                    &frosted,
-                    &clear_theme,
-                    &sep_corners,
-                    &rounded_corners,
-                    &sep3,
-                    &peek_item,
-                    &lock_item,
-                    &lang_submenu,
-                    &sep4,
-                    &quit,
-                ])
+            let mut builder = MenuBuilder::new(&app_for_menu).items(&[
+                &sessions,
+                &cost,
+                &translator,
+                &doctor,
+                &settings,
+                &sep1,
+                &flush,
+                &floating,
+                &sep2,
+                &obsidian,
+                &frosted,
+                &clear_theme,
+                &sep_corners,
+                &rounded_corners,
+                &compact_pill,
+            ]);
+            if let Some(ref reset_item) = reset_pos {
+                builder = builder.item(reset_item);
+            }
+            builder
+                .items(&[&sep3, &peek_item, &lock_item, &lang_submenu, &sep4, &quit])
                 .build()
         })();
 
