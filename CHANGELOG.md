@@ -6,11 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [Unreleased] — v1.1 Development
+## [1.1.0] — 2026-12-21
 
 ### Added
 - **Collapsed Pill Background Style (`Auto / Glass / Solid`)**: Independently configure whether the collapsed Dynamic Island pill uses translucent frosted/Acrylic glass or classic obsidian black (`Auto` defaults to translucent Glass on Windows and Solid obsidian on macOS). Available in Settings and the reorganized right-click menu.
-- **Compact 2-Icon Capsule Mode**: Opt-in ultra-minimal `78px` resting capsule showing only the left Agent + Quota Ring ear and right Dynamic Semantic Icon, with elastic horizontal stretch (`78px -> 260px`) on status/tool changes that retracts automatically after a few seconds (auto-bypassed on notched flush-top MacBooks).
+- **Compact 2-Icon Capsule Mode (Default)**: Ultra-minimal `78px` resting capsule enabled by default showing only the left Agent + Quota Ring ear and right Dynamic Semantic Icon, with elastic horizontal stretch (`78px -> 260px`) on status/tool changes that retracts automatically after a few seconds (auto-bypassed on notched flush-top MacBooks; toggleable anytime in right-click menu or Settings).
 - **Draggable Floating Capsule**: Reposition the floating capsule anywhere on screen by dragging the collapsed pill (or grabbing the top center handle when expanded), with persisted per-monitor offset and a one-click **Reset Capsule Position** action in the right-click menu.
 - **GitHub Releases Auto-Updater**: Zero-key automatic update checks against `CuO-kokomi/toprail` Releases (startup + every 6 hours + manual trigger), SHA-256 verification against `SHA256SUMS.txt`, live download progress, and native in-place install & relaunch on macOS (`.dmg` → `.app`) and Windows (NSIS `.exe`), with configurable **Auto-Check** and **Auto-Download & Install** toggles in Settings.
 - **Reorganized Native Context Menu**: Consolidated 17 flat items into clean native submenus (**Appearance ▶** with Glass Theme & Collapsed Pill Background, **Capsule & Position ▶** with Placement / Compact Capsule / Status Peek / Reset Position, plus **Check for Updates**).

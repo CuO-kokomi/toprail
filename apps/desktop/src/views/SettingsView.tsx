@@ -554,7 +554,7 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               <div className="flex flex-col gap-0.5 min-w-0">
                 <span className="text-[13px] font-semibold text-white">
                   {t('settings_view.current_version', {
-                    version: updateStatus?.current_version ?? '1.0.0',
+                    version: updateStatus?.current_version ?? '1.1.0',
                   })}
                 </span>
                 <span className="text-[12px] text-white/60 truncate">
@@ -563,7 +563,7 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                     if (phase === 'checking') return t('settings_view.update_status_checking');
                     if (phase === 'up_to_date') {
                       return t('settings_view.update_status_up_to_date', {
-                        version: updateStatus?.current_version ?? '1.0.0',
+                        version: updateStatus?.current_version ?? '1.1.0',
                       });
                     }
                     if (phase === 'available' && updateStatus?.latest_version) {

@@ -8,7 +8,7 @@
 
 **面向 AI 编程智能体的原生跨平台顶部灵动岛 HUD —— 一站式掌控多智能体状态、工具审批、配额圆环、Token 费用与开发者小组件。**
 
-[![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-2dd4bf?style=flat-square&logo=github)](https://github.com/CuO-kokomi/toprail/releases/tag/v1.0.0)
+[![Release v1.1.0](https://img.shields.io/badge/Release-v1.1.0-2dd4bf?style=flat-square&logo=github)](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)
 [![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-111827?style=flat-square)](#下载与快速开始)
 [![Built with Rust + Tauri v2](https://img.shields.io/badge/Built%20with-Rust%20%2B%20Tauri%20v2-f97316?style=flat-square&logo=rust&logoColor=white)](#架构一览)
 [![10 Locales](https://img.shields.io/badge/多语言-内置%2010%20种语言-6366f1?style=flat-square)](#多语言支持)
@@ -151,13 +151,13 @@
 
 ## 下载与快速开始
 
-### 预构建安装包 — [Release v1.0.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.0.0)
+### 预构建安装包 — [Release v1.1.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)
 
 | 平台 | 安装包 | 说明 |
 | :--- | :--- | :--- |
-| **macOS（Apple Silicon）** | `Toprail_1.0.0_aarch64.dmg` | 原生液态玻璃 `NSPanel` + 内置 `toprail` / `toprail-hook` CLI |
-| **Windows 11 / 10（x64）** | `Toprail_1.0.0_x64-setup.exe` *(NSIS)* 与 `Toprail_1.0.0_x64-portable.zip` | 原生 DirectComposition 圆角亚克力 + WebView2 |
-| **Linux（x64）** | `Toprail_1.0.0_amd64.AppImage` 与 `Toprail_1.0.0_amd64.deb` | Wayland `wlr-layer-shell` & X11 EWMH + GNOME 托盘回退 |
+| **macOS（Apple Silicon）** | `Toprail_1.1.0_aarch64.dmg` | 原生液态玻璃 `NSPanel` + 内置 `toprail` / `toprail-hook` CLI |
+| **Windows 11 / 10（x64）** | `Toprail_1.1.0_x64-setup.exe` *(NSIS)* 与 `Toprail_1.1.0_x64-portable.zip` | 原生 DirectComposition 圆角亚克力 + WebView2 |
+| **Linux（x64）** | `Toprail_1.1.0_amd64.AppImage` 与 `Toprail_1.1.0_amd64.deb` | Wayland `wlr-layer-shell` & X11 EWMH + GNOME 托盘回退 |
 
 ### 10 秒接入你的 AI 编程智能体
 

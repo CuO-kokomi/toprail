@@ -76,7 +76,7 @@ export function createDefaultSettings(): AppSettings {
     collapsed_quota_ring_mode: 'five_hour',
     flush_collapsed_top_rounded: false,
     collapsed_glass_style: 'auto',
-    compact_collapsed_pill: false,
+    compact_collapsed_pill: true,
     floating_offset_x: null,
     floating_offset_y: null,
     desktop_notifications: true,

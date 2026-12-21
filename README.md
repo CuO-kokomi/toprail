@@ -8,7 +8,7 @@
 
 **The native, cross-platform top-edge Dynamic Island HUD for commanding all your AI coding agents, approvals, quota rings, token costs, and dev tools.**
 
-[![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-2dd4bf?style=flat-square&logo=github)](https://github.com/CuO-kokomi/toprail/releases/tag/v1.0.0)
+[![Release v1.1.0](https://img.shields.io/badge/Release-v1.1.0-2dd4bf?style=flat-square&logo=github)](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)
 [![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-111827?style=flat-square)](#download--quick-start)
 [![Built with Rust + Tauri v2](https://img.shields.io/badge/Built%20with-Rust%20%2B%20Tauri%20v2-f97316?style=flat-square&logo=rust&logoColor=white)](#architecture)
 [![10 Locales](https://img.shields.io/badge/Locales-10%20Built--in-6366f1?style=flat-square)](#localization)
@@ -151,13 +151,13 @@ See [SECURITY.md](SECURITY.md) for the complete threat model and disclosure poli
 
 ## Download & Quick Start
 
-### Prebuilt Installers — [Release v1.0.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.0.0)
+### Prebuilt Installers — [Release v1.1.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)
 
 | Platform | Artifact | Notes |
 | :--- | :--- | :--- |
-| **macOS (Apple Silicon)** | `Toprail_1.0.0_aarch64.dmg` | Universal Liquid Glass `NSPanel` + bundled `toprail` / `toprail-hook` CLI |
-| **Windows 11 / 10 (x64)** | `Toprail_1.0.0_x64-setup.exe` *(NSIS)* & `Toprail_1.0.0_x64-portable.zip` | Native DirectComposition rounded Acrylic + WebView2 |
-| **Linux (x64)** | `Toprail_1.0.0_amd64.AppImage` & `Toprail_1.0.0_amd64.deb` | Wayland `wlr-layer-shell` & X11 EWMH + GNOME Tray fallback |
+| **macOS (Apple Silicon)** | `Toprail_1.1.0_aarch64.dmg` | Universal Liquid Glass `NSPanel` + bundled `toprail` / `toprail-hook` CLI |
+| **Windows 11 / 10 (x64)** | `Toprail_1.1.0_x64-setup.exe` *(NSIS)* & `Toprail_1.1.0_x64-portable.zip` | Native DirectComposition rounded Acrylic + WebView2 |
+| **Linux (x64)** | `Toprail_1.1.0_amd64.AppImage` & `Toprail_1.1.0_amd64.deb` | Wayland `wlr-layer-shell` & X11 EWMH + GNOME Tray fallback |
 
 ### Wire Your AI Agents in 10 Seconds
 

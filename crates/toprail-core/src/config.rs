@@ -199,7 +199,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub collapsed_glass_style: CollapsedGlassStyle,
     /// Compact 2-icon collapsed capsule that stretches horizontally on status changes.
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub compact_collapsed_pill: bool,
     /// User-dragged horizontal offset (logical pt) relative to the default floating top-center anchor.
     #[serde(default)]
@@ -269,7 +269,7 @@ impl Default for AppSettings {
             collapsed_quota_ring_mode: CollapsedQuotaRingMode::FiveHour,
             flush_collapsed_top_rounded: false,
             collapsed_glass_style: CollapsedGlassStyle::Auto,
-            compact_collapsed_pill: false,
+            compact_collapsed_pill: true,
             floating_offset_x: None,
             floating_offset_y: None,
             desktop_notifications: true,
@@ -498,13 +498,13 @@ mod tests {
         let decoded: AppSettings =
             serde_json::from_value(legacy_value).expect("deserialize legacy AppSettings");
         assert_eq!(decoded.collapsed_glass_style, CollapsedGlassStyle::Auto);
-        assert!(!decoded.compact_collapsed_pill);
+        assert!(decoded.compact_collapsed_pill);
         assert_eq!(decoded.floating_offset_x, None);
         assert_eq!(decoded.floating_offset_y, None);
 
         let customized = AppSettings {
             collapsed_glass_style: CollapsedGlassStyle::Glass,
-            compact_collapsed_pill: true,
+            compact_collapsed_pill: false,
             floating_offset_x: Some(140.0),
             floating_offset_y: Some(36.0),
             ..AppSettings::default()
@@ -512,7 +512,7 @@ mod tests {
         let encoded = serde_json::to_string(&customized).expect("encode customized");
         let roundtrip: AppSettings = serde_json::from_str(&encoded).expect("decode customized");
         assert_eq!(roundtrip.collapsed_glass_style, CollapsedGlassStyle::Glass);
-        assert!(roundtrip.compact_collapsed_pill);
+        assert!(!roundtrip.compact_collapsed_pill);
         assert_eq!(roundtrip.floating_offset_x, Some(140.0));
         assert_eq!(roundtrip.floating_offset_y, Some(36.0));
     }

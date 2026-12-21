@@ -4976,7 +4976,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toprail-adapters"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4991,7 +4991,7 @@ dependencies = [
 
 [[package]]
 name = "toprail-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -5007,7 +5007,7 @@ dependencies = [
 
 [[package]]
 name = "toprail-hook-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "serde",
@@ -5018,7 +5018,7 @@ dependencies = [
 
 [[package]]
 name = "toprail-platform"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "block2",
  "keyring",
@@ -5041,7 +5041,7 @@ dependencies = [
 
 [[package]]
 name = "toprail-server"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "axum",
  "chrono",
@@ -5059,7 +5059,7 @@ dependencies = [
 
 [[package]]
 name = "toprail-tauri"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "glib",
@@ -5087,7 +5087,7 @@ dependencies = [
 
 [[package]]
 name = "toprail-widgets"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "bollard",
