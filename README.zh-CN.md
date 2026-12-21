@@ -155,9 +155,14 @@
 
 | 平台 | 安装包 | 说明 |
 | :--- | :--- | :--- |
-| **macOS（Apple Silicon）** | `Toprail_1.1.0_aarch64.dmg` | 原生液态玻璃 `NSPanel` + 内置 `toprail` / `toprail-hook` CLI |
-| **Windows 11 / 10（x64）** | `Toprail_1.1.0_x64-setup.exe` *(NSIS)* 与 `Toprail_1.1.0_x64-portable.zip` | 原生 DirectComposition 圆角亚克力 + WebView2 |
+| **macOS（Apple Silicon & Intel）** | `Toprail_1.1.0_aarch64.dmg` 与 `Toprail_1.1.0_x64.dmg` | 原生液态玻璃 `NSPanel` 与动态物理刘海适配 |
+| **Windows 11 / 10（x64）** | `Toprail_1.1.0_x64-setup.exe` *(NSIS)* 与 `Toprail_1.1.0_x64_en-US.msi` | 原生 DirectComposition 圆角亚克力 + WebView2 |
 | **Linux（x64）** | `Toprail_1.1.0_amd64.AppImage` 与 `Toprail_1.1.0_amd64.deb` | Wayland `wlr-layer-shell` & X11 EWMH + GNOME 托盘回退 |
+
+> **macOS 首次打开提示**：由于开源构建暂未购买 Apple 公证，通过浏览器下载的 `.dmg` 可能会触发系统提示「“Toprail.app”已损坏，无法打开」。将 `Toprail.app` 拖入「应用程序」后，在终端执行一次以下命令清除浏览器隔离标记即可正常打开：
+> ```bash
+> xattr -cr /Applications/Toprail.app
+> ```
 
 ### 10 秒接入你的 AI 编程智能体
 

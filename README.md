@@ -155,9 +155,14 @@ See [SECURITY.md](SECURITY.md) for the complete threat model and disclosure poli
 
 | Platform | Artifact | Notes |
 | :--- | :--- | :--- |
-| **macOS (Apple Silicon)** | `Toprail_1.1.0_aarch64.dmg` | Universal Liquid Glass `NSPanel` + bundled `toprail` / `toprail-hook` CLI |
-| **Windows 11 / 10 (x64)** | `Toprail_1.1.0_x64-setup.exe` *(NSIS)* & `Toprail_1.1.0_x64-portable.zip` | Native DirectComposition rounded Acrylic + WebView2 |
+| **macOS (Apple Silicon & Intel)** | `Toprail_1.1.0_aarch64.dmg` & `Toprail_1.1.0_x64.dmg` | Native Liquid Glass `NSPanel` with dynamic Notch adaptation |
+| **Windows 11 / 10 (x64)** | `Toprail_1.1.0_x64-setup.exe` *(NSIS)* & `Toprail_1.1.0_x64_en-US.msi` | Native DirectComposition rounded Acrylic + WebView2 |
 | **Linux (x64)** | `Toprail_1.1.0_amd64.AppImage` & `Toprail_1.1.0_amd64.deb` | Wayland `wlr-layer-shell` & X11 EWMH + GNOME Tray fallback |
+
+> **macOS First-Launch Note**: Because community builds are not yet Apple-notarized, macOS Gatekeeper may show *"Toprail.app is damaged and can't be opened"* when downloaded via a browser. After dragging `Toprail.app` into `/Applications`, clear the browser quarantine attribute once:
+> ```bash
+> xattr -cr /Applications/Toprail.app
+> ```
 
 ### Wire Your AI Agents in 10 Seconds
 
