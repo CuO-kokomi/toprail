@@ -1263,6 +1263,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         updateStatus?.phase === 'available' && updateStatus.latest_version
           ? t('context_menu.update_available', { version: updateStatus.latest_version })
           : t('context_menu.check_updates'),
+      about: t('context_menu.about'),
+      github_homepage: t('context_menu.github_homepage'),
+      release_notes: t('context_menu.release_notes'),
       quit: t('context_menu.quit'),
       locked,
       locales: SUPPORTED_LOCALES.map((code) => ({

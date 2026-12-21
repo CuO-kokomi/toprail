@@ -567,6 +567,9 @@
     "appearance": "Оформление",
     "capsule_and_position": "Капсула и позиция",
     "check_updates": "Проверить обновления",
-    "update_available": "Обновить до v{{version}}"
+    "update_available": "Обновить до v{{version}}",
+    "about": "О Toprail",
+    "github_homepage": "Страница на GitHub",
+    "release_notes": "Релизы и список изменений"
   }
 }

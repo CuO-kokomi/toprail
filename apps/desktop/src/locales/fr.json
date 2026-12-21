@@ -567,6 +567,9 @@
     "appearance": "Apparence",
     "capsule_and_position": "Capsule et position",
     "check_updates": "Vérifier les mises à jour",
-    "update_available": "Mettre à jour vers v{{version}}"
+    "update_available": "Mettre à jour vers v{{version}}",
+    "about": "À propos de Toprail",
+    "github_homepage": "Page GitHub",
+    "release_notes": "Versions et notes de mise à jour"
   }
 }

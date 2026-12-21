@@ -275,6 +275,9 @@ pub struct ContextMenuLabels {
     pub lock_open: String,
     pub language: String,
     pub check_updates: String,
+    pub about: String,
+    pub github_homepage: String,
+    pub release_notes: String,
     pub quit: String,
     pub locked: bool,
     pub locales: Vec<ContextMenuLocaleOption>,
@@ -471,6 +474,31 @@ pub fn show_hud_context_menu(
             let check_updates =
                 MenuItemBuilder::with_id("ctx_check_updates", &labels.check_updates)
                     .build(&app_for_menu)?;
+
+            let version_item = MenuItemBuilder::with_id(
+                "ctx_about_version",
+                format!("Toprail v{}", crate::updater::CURRENT_VERSION),
+            )
+            .enabled(false)
+            .build(&app_for_menu)?;
+            let sep_about = PredefinedMenuItem::separator(&app_for_menu)?;
+            let open_github = MenuItemBuilder::with_id(
+                "ctx_open_github",
+                format!(
+                    "{} ({})",
+                    labels.github_homepage,
+                    crate::updater::GITHUB_REPO
+                ),
+            )
+            .build(&app_for_menu)?;
+            let open_releases =
+                MenuItemBuilder::with_id("ctx_open_releases", &labels.release_notes)
+                    .build(&app_for_menu)?;
+            let about_submenu =
+                SubmenuBuilder::with_id(&app_for_menu, "ctx_about_submenu", &labels.about)
+                    .items(&[&version_item, &sep_about, &open_github, &open_releases])
+                    .build()?;
+
             let quit = MenuItemBuilder::with_id("ctx_quit", &labels.quit).build(&app_for_menu)?;
 
             MenuBuilder::new(&app_for_menu)
@@ -488,6 +516,7 @@ pub fn show_hud_context_menu(
                     &lang_submenu,
                     &sep3,
                     &check_updates,
+                    &about_submenu,
                     &quit,
                 ])
                 .build()

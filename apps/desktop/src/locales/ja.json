@@ -567,6 +567,9 @@
     "appearance": "外観",
     "capsule_and_position": "カプセルと位置",
     "check_updates": "アップデートを確認",
-    "update_available": "v{{version}} にアップデート"
+    "update_available": "v{{version}} にアップデート",
+    "about": "Toprail について",
+    "github_homepage": "GitHub ホームページ",
+    "release_notes": "リリースと変更履歴"
   }
 }

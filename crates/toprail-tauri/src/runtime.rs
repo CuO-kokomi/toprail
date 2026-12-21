@@ -212,6 +212,22 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                 });
             }
         }
+        "ctx_open_github" => {
+            use tauri_plugin_opener::OpenerExt;
+            let url = format!("https://github.com/{}", crate::updater::GITHUB_REPO);
+            if let Err(err) = app.opener().open_url(&url, None::<&str>) {
+                tracing::warn!(error = %err, %url, "failed to open GitHub homepage from context menu");
+            }
+        }
+        "ctx_open_releases" => {
+            use tauri_plugin_opener::OpenerExt;
+            if let Err(err) = app
+                .opener()
+                .open_url(crate::updater::GITHUB_RELEASES_PAGE, None::<&str>)
+            {
+                tracing::warn!(error = %err, "failed to open GitHub releases page from context menu");
+            }
+        }
         "ctx_quit" => {
             if let Some(state) = app.try_state::<Arc<AppState>>() {
                 quit_app_cleanly(app, &state);

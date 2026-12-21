@@ -567,6 +567,9 @@
     "appearance": "외관",
     "capsule_and_position": "캡슐 및 위치",
     "check_updates": "업데이트 확인",
-    "update_available": "v{{version}}(으)로 업데이트"
+    "update_available": "v{{version}}(으)로 업데이트",
+    "about": "Toprail 정보",
+    "github_homepage": "GitHub 홈페이지",
+    "release_notes": "릴리스 및 변경 로그"
   }
 }

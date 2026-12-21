@@ -567,6 +567,9 @@
     "appearance": "外觀",
     "capsule_and_position": "膠囊與位置",
     "check_updates": "檢查更新",
-    "update_available": "更新至 v{{version}}"
+    "update_available": "更新至 v{{version}}",
+    "about": "關於 Toprail",
+    "github_homepage": "GitHub 主頁",
+    "release_notes": "版本發行與更新日誌"
   }
 }

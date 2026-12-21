@@ -720,6 +720,9 @@ export interface ContextMenuLabels {
   lock_open: string;
   language: string;
   check_updates: string;
+  about: string;
+  github_homepage: string;
+  release_notes: string;
   quit: string;
   locked: boolean;
   locales: ContextMenuLocaleOption[];
