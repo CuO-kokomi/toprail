@@ -43,3 +43,6 @@ runtime.json
 *.db
 *.db-shm
 *.db-wal
+
+# Local film masters and editing files; the README editions live in docs/media.
+/宣传片/

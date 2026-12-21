@@ -36,7 +36,7 @@
 │   ├── src/views/SettingsView.tsx     # 设置页（含外观、胶囊、快捷键、软件更新卡片）
 │   ├── src/locales/*.json             # 10 国语言包（495 keys）
 │   └── src/stores/hudStore.ts         # 前端统一状态库
-├── docs/media/                        # 宣传头图（v1.1 hero-banner.png）、截图、演示视频与 GIF
+├── docs/media/                        # 中英文发布片、WebVTT、审批动图与 README 配图
 ├── packaging/homebrew/                # Homebrew Cask 模板（toprail.rb.tmpl）
 └── .github/workflows/
     ├── ci.yml                         # 三端 Rust Clippy/Test + 前端检查 + gitleaks
@@ -135,4 +135,4 @@ cd apps/desktop && npm run typecheck && npm run build
 1. **实测自动更新闭环**：安装 `v1.1.0` 正式包后，在后续发 `v1.2.0` 时验证右键「检查更新 → 下载校验 → 原子替换重启」全链路体验。
 2. **代码签名与公证（可选）**：若后续购置 Apple Developer 证书或 Windows 代码签名证书，可在 GitHub Secrets 配置并在 `release.yml` 中按非空条件透传，消除首次打开的 Gatekeeper / SmartScreen 提示。
 3. **更多 Agent 适配器**：在 `crates/toprail-adapters` 中按统一 `AgentAdapter` trait 扩展 Cursor / Windsurf / Aider / Continue 等。
-4. **本地演示视频更新**：如需在 README 展示 v1.1 的极简双图标胶囊弹性伸展与悬浮拖拽效果，可重新录制 `docs/media/toprail-demo.mp4` & `.gif`。
+4. **更新双语发布素材**：中英文 README 分别引用 `docs/media/toprail-zh-CN.mp4` 与 `docs/media/toprail-en.mp4`，配套同名 WebVTT 和各自的头图、动图及静态回退图。更新时同步检查两种语言、审批动作和片尾仓库名 `CuO-kokomi/toprail`。

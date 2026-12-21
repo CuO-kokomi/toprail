@@ -1,232 +1,187 @@
+<h1 align="center">
+  <a href="docs/media/toprail-zh-CN.mp4">
+    <img src="docs/media/hero-zh-CN.jpg" width="100%" alt="Toprail · AI 编程的灵动岛。Claude Code 正在构建，Codex CLI 正在编辑，Antigravity 正在思考。">
+  </a>
+</h1>
+
 <div align="center">
 
-<img src="docs/media/hero-banner.png" alt="Toprail — 面向 AI 编程智能体的原生跨平台顶部灵动岛 HUD" width="100%" />
+**[下载 v1.1.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
 
-<br />
-
-# Toprail
-
-**面向 AI 编程智能体的原生跨平台顶部灵动岛 HUD —— 一站式掌控多智能体状态、工具审批、配额圆环、Token 费用与开发者小组件。**
-
-[![Release v1.1.0](https://img.shields.io/badge/Release-v1.1.0-2dd4bf?style=flat-square&logo=github)](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)
-[![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux-111827?style=flat-square)](#下载与快速开始)
-[![Built with Rust + Tauri v2](https://img.shields.io/badge/Built%20with-Rust%20%2B%20Tauri%20v2-f97316?style=flat-square&logo=rust&logoColor=white)](#架构一览)
-[![10 Locales](https://img.shields.io/badge/多语言-内置%2010%20种语言-6366f1?style=flat-square)](#多语言支持)
-[![License: MIT](https://img.shields.io/badge/License-MIT-3b82f6?style=flat-square)](LICENSE)
-
-[English](README.md) · **简体中文**
-
-<br />
-
-<img src="docs/media/toprail-demo.gif" alt="Toprail 实机演示：灵动岛胶囊、实时状态轻窥、液态玻璃组件栏、5h/7d 配额圆环、费用视图与翻译面板" width="800" />
-
-<sub>观看高清完整演示：<a href="docs/media/toprail-demo.mp4"><strong>toprail-demo.mp4 (1280×720 HD)</strong></a></sub>
+macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 </div>
 
----
+**Toprail 把 AI 编程助手的进度和审批放在屏幕顶部。** Claude Code 在构建、Codex CLI 在改文件、Antigravity 在思考，抬眼就能看到。也支持 OpenCode 和 Gemini CLI。
 
-## 为什么选择 Toprail？
+写到 `Hello,` 时，Claude Code 请求运行测试。点一下「允许」，接着敲完 `Toprail`。光标还在第 18 行。
 
-今天的 AI 编程工作流被割裂在五个工具之间：终端状态栏看上下文占比、仅限 macOS 的刘海小工具点审批、菜单栏看 5h/7d 配额、CLI 脚本查美元账单、再在一堆终端标签页里翻旧会话。**Toprail 将这五件事合而为一，打造出覆盖 macOS、Windows 11 与 Linux 的贴顶液态玻璃指挥中心。**
+<a href="docs/media/toprail-zh-CN.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/approve-zh-CN.jpg">
+    <img src="docs/media/approve-zh-CN.webp" width="100%" alt="审批演示：在顶部允许 Claude Code 执行 npm test，编辑器保留键盘焦点，继续在第 18 行输入 Hello, Toprail。">
+  </picture>
+</a>
 
-- **5 个割裂工具 &rarr; 1 条原生顶部指挥栏**：多智能体实时状态、不抢焦点的 `Y / N / 始终允许` 审批与问答、5h/7d 配额圆环 + LiteLLM 美元成本统计、`<10ms` SQLite FTS5 跨智能体会话全文检索，以及 11 个模块化开发者小组件。
-- **绝不抢占 IDE 焦点**：点击「允许」、查看 Git 变更、控制 Docker 容器或划词翻译，全程不打断编辑器与终端的键盘输入。
-- **极致原生系统工艺**：纯 Rust 核心 + Tauri v2 + 各平台原生窗口合成（macOS `NSPanel` + `NSVisualEffectView`、Windows 11 GPU DirectComposition 任意圆角亚克力、Linux `gtk-layer-shell`）。
-- **零高危权限与隐私优先**：绝不读取第三方钥匙串、浏览器 Cookie 或 IDE `state.vscdb` OAuth 凭证。
-- **内置 GitHub Releases 自动更新**：后台定期检查新版本、自动校验 `SHA256SUMS.txt` 完整性，并支持在设置中一键更新或开启全自动下载安装。
-
----
-
-## 界面一览
-
-### 展开态 · 液态玻璃组件栏
-> 支持拖拽排序的模块化组件栏：AI 舰队实时状态、5h/7d 配额圆环、跨智能体会话历史、Git 状态、系统监控、开发者翻译器与快捷启动一应俱全。
-
-<div align="center">
-  <img src="docs/media/hud-expanded-zh.png" alt="Toprail 展开态液态玻璃 HUD（简体中文）：AI 舰队、配额圆环、会话历史、Git 状态、系统监控、翻译器与快捷启动" width="100%" />
-</div>
-
-### 灵动岛胶囊 & 实时状态轻窥
-> 支持贴顶或**可拖拽悬浮定位**的收起态胶囊，可独立切换**纯黑 / 玻璃透底**背景，配备可配置的**左耳 5h 配额圆环**、**右耳动态语义图标**、可选的**极简双图标胶囊**（状态变化时横向弹性伸展提示），以及克制优雅的**双行向下轻窥条**与任务完成翡翠绿微光反馈。
-
-<div align="center">
-  <img src="docs/media/hud-collapsed-peek.png" alt="Toprail 灵动岛收起态胶囊：工具执行轻窥与任务完成翡翠绿光效" width="100%" />
-</div>
-
-### 居中液态玻璃命令面板
-> 按下 `⌘⇧K` / `Ctrl+Shift+K` 或 `⌥A` / `Alt+A`，即刻唤出开发者翻译器（FreeInstant 零配置 + 本地 Ollama 模型自动发现 + BYOK）、费用看板、会话检索、Hook 诊断与设置中心。
-
-<div align="center">
-  <img src="docs/media/overlay-showcase.png" alt="Toprail 居中液态玻璃命令面板展示开发者翻译器" width="90%" />
-</div>
-
----
-
-## 5 大平等一等公民 AI 编程智能体
-
-所有智能体基于完全统一的 `AgentAdapter` 能力接口接入——**核心与界面绝不硬编码任何单一默认智能体**，社区可在 `crates/toprail-adapters` 轻松扩展新适配器。
-
-| 智能体 | 接入方式 | 实时遥测 | 双向审批 / 问答 | 配额与 Token 费用 | 会话搜索与一键恢复 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Claude Code** | 原生命令 & HTTP Hook（`~/.claude/settings.json`）+ `statusLine` JSON | 活跃工具、子智能体树、上下文占比、5 分钟 Prompt Cache TTL | **完整支持**：阻塞式 `PermissionRequest` / `PreToolUse`（允许 / 始终 / 拒绝） | 原生 5h/7d 速率限制 + `total_cost_usd` + JSONL 轮次统计 | `~/.claude/projects/**/*.jsonl` FTS5 &rarr; `claude --resume <id>` |
-| **Codex CLI** | 原生 `~/.codex/hooks.json` + rollout JSONL 监听 | 活跃工具、轮次状态、上下文与模型遥测 | **完整支持**：阻塞式 `PermissionRequest` / `PreToolUse`（allow / deny） | Rollout JSONL `token_count` + 原生 5h/7d `rate_limits` + LiteLLM 美元 | `~/.codex/sessions/**/rollout-*.jsonl` FTS5 &rarr; `codex resume <id>` |
-| **OpenCode** | 原生 HTTP + SSE 守护进程（`/global/event`, `/permission`, `/question`） | 实时 SSE 工具流、子智能体、空闲/忙碌状态 | **完整支持（审批 + 问答）**：交互式审批与结构化问题回复 | 直读 SQLite `opencode.db` Token + API 等效美元 | `opencode.db` FTS5 &rarr; `opencode -s <id>` |
-| **Gemini CLI** | 同步 Hook（`~/.gemini/settings.json`：`BeforeTool` / `AfterTool` / `BeforeModel`） | 活跃工具、模型轮次、预压缩事件 | **完整工具门控**：同步 `BeforeTool` 允许/拒绝并附带原因 | 会话 JSON 逐轮 `input`/`output`/`cached` Token + LiteLLM 美元 | `~/.gemini/tmp/*/chats/session-*.json` FTS5 &rarr; `gemini --resume <id>` |
-| **Antigravity** | 本地 brain & `transcript.jsonl` 监听 + 子智能体发现 | 实时会话活动、活跃工具与子智能体状态 | 本地会话观测与一键跳转工作区 | Gemini / Claude 双配额池 + 本地转录 LiteLLM 美元估算 | `~/.gemini/antigravity/brain/**/transcript.jsonl` FTS5 &rarr; 工作区跳转 |
-
-> **透明费用标签**：Toprail 明确区分 **订阅配额 %** 与 **API 等效美元**，无论你是 Pro/Max/Plus 订阅用户还是按量付费 API 开发者，每个数字的含义都一目了然。
-
----
-
-## 11 个模块化开发者小组件
-
-直接在顶部栏中按需开启、关闭或拖拽排序。隐藏的组件会自动休眠其后台轮询，零多余资源占用。
-
-| 分层 | 组件 | ID | 核心能力 |
-| :--- | :--- | :--- | :--- |
-| **第一层 · 核心 AI 舰队** | **AI 舰队与审批** | `agent_status` | 多智能体实时卡片、活跃工具预览、子智能体计数、上下文进度条、5 分钟缓存 TTL 倒计时，以及键盘优先的 `Y / N / 始终允许` 审批与问答。 |
-| **第一层 · 核心 AI 舰队** | **配额与费用** | `usage_cost` | 5h/7d 配额圆环（精确到「小时+分钟 / 天+小时」重置倒计时）与今日 / 7 天 / 30 天美元消耗双视图，内置 LiteLLM 分层定价。 |
-| **第一层 · 核心 AI 舰队** | **会话历史** | `session_history` | `<10ms` SQLite FTS5 跨智能体全文搜索，支持按智能体/项目筛选、一键聚焦终端与原生 CLI 恢复会话。 |
-| **第二层 · 开发伴侣** | **Git 状态** | `git_status` | 通过 `notify` 监听 `.git/HEAD` 与 `.git/index` 自动跟随当前活跃智能体工作目录，实时显示分支、领先/落后提交与变更统计。 |
-| **第二层 · 开发伴侣** | **系统监控** | `system_stats` | 跨平台原生 `sysinfo` CPU 占用、内存压力与物理网卡实时吞吐（避免 VPN 重复计量）。 |
-| **第二层 · 开发伴侣** | **端口监控** | `port_monitor` | 零子进程原生 Socket 监听检测（`listeners` crate），一键打开 `localhost` 并支持带确认的安全终止进程。 |
-| **第二层 · 开发伴侣** | **Docker** | `docker` | 直连 `bollard` Socket/管道（支持 Docker、Podman、OrbStack、Colima），实时查看容器状态并一键启动 / 停止 / 重启。 |
-| **第二层 · 开发伴侣** | **专注计时器** | `focus_timer` | 集秒表、倒计时与番茄钟于一体，支持收起态胶囊实时读数与原生桌面提醒。 |
-| **第三层 · 效率工具** | **剪贴板** *(默认关闭)* | `clipboard` | 纯内存 30 条环形缓冲（暂停 / 置顶 / 搜索 / 清空），遵循系统密码管理器隐匿标记并内置正则 `SecretScrubber` 脱敏。 |
-| **第三层 · 效率工具** | **开发者翻译** | `translator` | 零配置 **FreeInstant**、自动发现**本地 Ollama 模型**（含 **Hunyuan-MT GGUF**）、**BYOK** 流式 SSE、本地 CLI 与原生截图 OCR。 |
-| **第三层 · 效率工具** | **快捷启动** | `quick_launch` | 可自定义 8 槽位跨平台启动器，支持系统角色（终端、编辑器、浏览器）、本地应用、白名单链接与**打开当前智能体目录**。 |
-
----
-
-## 原生系统级工艺
-
-### macOS（Apple Silicon & Intel）
-- **真贴顶 `NSPanel`**（`NSStatusWindowLevel`）搭配窗口背后 **`NSVisualEffectView` 液态玻璃**，在显示器热插拔与缩放比例变化时自动无缝重建模糊遮罩。
-- **MacBook 物理刘海动态适配**：自动适配各缩放分辨率与多显示器下的精确物理刘海宽/高，边缘严丝合缝。
-- **本地 Apple Vision 截图 OCR（`⌥S`）**：框选屏幕任意区域即可离线识别代码、终端报错与界面文本并直接翻译，零云端图片上传。
-
-### Windows 11（x64）
-- **原生 DirectComposition GPU 任意圆角亚克力毛玻璃**：基于 `Windows.UI.Composition` `HostBackdropBrush` + `D2D1GaussianBlur` + `D2D1Saturation` + `CompositionRoundedRectangleGeometry`，灵动岛与 24px 圆角命令面板共享同一条真毛玻璃管线。
-- **固定全包络 120Hz HUD**：展开与收起期间零次 `SetWindowPos` 窗口缩放闪烁，采用 `WS_EX_LAYERED | WS_EX_TRANSPARENT` 动态点击穿透，彻底消除 Win11 顶部 28px DWM 伪标题栏残留。
-- **原生深色菜单与 Win32 能力**：进程启动即启用 Win11 原生深色右键/托盘菜单（`uxtheme.dll`），支持 Win32 `CF_UNICODETEXT` 剪贴板及本地 **`Windows.Media.Ocr`**（`Alt+S`）离线截图翻译。
-
-### 开发者翻译器（从零配置到完全离线）
-- **FreeInstant**：开箱即用，无需 API Key 即可秒速翻译。
-- **本地 Ollama 自动发现**：自动扫描并列举本机运行的 Ollama 模型（原生支持 **Hunyuan-MT GGUF** 及 Qwen/Llama 翻译模型），100% 私密离线。
-- **BYOK 与本地 CLI**：支持 **OpenAI、Anthropic、Gemini、DeepSeek、OpenRouter、DeepL** 流式 SSE 翻译，以及可自定义本地命令行预设。
-
-### Linux（Wayland & X11）
-- 在 **Hyprland、Sway、River、Niri、KDE Plasma 6** 上通过 `gtk-layer-shell`（`wlr-layer-shell-v1`）实现原生贴顶穿透灵动岛，在 **X11** 上支持 EWMH 置顶。
-- 在不支持 `wlr-layer-shell-v1` 的 **GNOME Shell (Mutter) Wayland** 下自动平滑回退为**托盘弹窗 + 全局快捷键面板**模式，功能 100% 完整。
-
----
-
-## 全局快捷键
-
-| macOS 快捷键 | Windows / Linux 快捷键 | 功能 |
-| :--- | :--- | :--- |
-| `⌥A` | `Alt+A` | 即刻打开开发者翻译器并自动聚焦输入框 |
-| `⌥D` | `Alt+D` | 划词翻译当前选中文本 |
-| `⌥S` | `Alt+S` | 框选截图并执行本地 OCR 翻译（Apple Vision / `Windows.Media.Ocr`） |
-| `⌘⇧K` | `Ctrl+Shift+K` | 唤出 / 收起居中液态玻璃命令面板 |
-
-> 所有快捷键均可在**设置**中自由修改或随时关闭。
-
----
-
-## 隐私与安全设计
-
-| 安全机制 | 实现细节 |
-| :--- | :--- |
-| **零第三方凭证抓取** | 架构级禁止读取第三方 macOS 钥匙串条目、浏览器 Cookie 或 IDE `state.vscdb` OAuth 令牌。 |
-| **加固回环鉴权** | 仅监听 `127.0.0.1` 随机端口，启动生成 `OsRng` 256-bit Bearer 令牌写入 `0600` 权限 `runtime.json`，采用常量时间比对（`subtle`）、严格 `Host` 白名单（防御 DNS 重绑定）及无条件拒绝 `Origin` 头（防御 CSRF）。 |
-| **可选纯内存剪贴板** | 默认关闭且永不落盘。读取前先检查 macOS `ConcealedType`/`TransientType`/1Password、Windows `ExcludeClipboardContentFromMonitorProcessing`、Linux `x-kde-passwordManagerHint=secret` 隐匿标记；`SecretScrubber` 自动过滤 `sk-*`、`ghp_*`、`AKIA*`、PEM 私钥、JWT 与 Bearer Token。 |
-| **`<5ms` 故障开放 Rust Hook CLI** | 独立零依赖 `toprail-hook` 二进制彻底取代脆弱 Shell 脚本；HUD 未运行时**始终以 `exit 0` 放行**，绝不阻塞任何智能体。 |
-| **零遥测** | 100% 本地优先，无账号体系、无行为分析、无静默联网上报。 |
-
-完整威胁模型与漏洞披露流程请参阅 [SECURITY.md](SECURITY.md)。
-
----
+<p align="center"><sub><a href="docs/media/toprail-zh-CN.mp4">《抬眼之间》</a> · 45 秒 · 1080p60 · <a href="docs/media/toprail-zh-CN.vtt">中文字幕</a> · 演示数据</sub></p>
 
 ## 下载与快速开始
 
-### 预构建安装包 — [Release v1.1.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)
+| 系统 | [v1.1.0 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0) |
+| :--- | :--- |
+| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64_en-US.msi) |
+| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_amd64.deb) |
 
-| 平台 | 安装包 | 说明 |
+<details>
+<summary>macOS 首次打开提示「Toprail.app 已损坏」？</summary>
+
+v1.1.0 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
+
+```bash
+xattr -cr /Applications/Toprail.app
+```
+
+</details>
+
+1. **启动 Toprail。** 按 `⌘⇧K`（macOS）或 `Ctrl+Shift+K`（Windows / Linux）打开命令面板。
+2. **接入智能体。** 进入「Hook 诊断」，选择要接入的工具。需要安装 Hook 的工具可先点「预览 Diff」，确认配置变更后再安装。
+3. **开始一次任务。** 把鼠标移到顶部胶囊上，展开查看进度。收到审批时，点绿色勾允许、红色叉拒绝，或在审批提示中使用 `Y` / `N`。
+
+<details>
+<summary>更习惯终端？用 CLI 预览、接入、检查或撤销</summary>
+
+如果 `toprail` 已在 `PATH` 中，可在终端执行：
+
+```bash
+toprail install --dry-run   # 仅查看配置差异
+toprail install             # 备份配置并接入已检测到的工具
+toprail doctor              # 检查 Hook 和本地连接
+```
+
+只接入某一项可用 `toprail install --agent claude-code`。要移除集成，先用 `toprail uninstall --dry-run` 预览，再执行 `toprail uninstall`。
+
+</details>
+
+## 五个智能体，各自能做什么？
+
+![五个受支持的智能体，中间依次为 Claude Code、Codex CLI 和 Antigravity，两侧为 OpenCode 和 Gemini CLI](docs/media/agents.jpg)
+
+| 智能体 | 进度与交互 |
+| :--- | :--- |
+| **Claude Code** | 查看工具、子智能体、上下文和缓存倒计时。可允许一次、始终允许或拒绝。 |
+| **Codex CLI** | 跟踪工具、模型和当前轮次。允许或拒绝工具请求。 |
+| **Antigravity** | 跟踪会话和子智能体，分别查看 Gemini 与 Claude 配额，一键跳到工作区。 |
+| **OpenCode** | 实时查看工具活动，处理权限审批和结构化问答。 |
+| **Gemini CLI** | 查看模型轮次和工具调用。在执行前允许或拒绝，并附上理由。 |
+
+<details>
+<summary>接入方式、会话来源与恢复命令</summary>
+
+五个适配器都实现 [`AgentAdapter`](crates/toprail-adapters)，没有硬编码的主智能体。Toprail 用 SQLite FTS5 为本地会话建立全文索引。
+
+- **Claude Code**：读取 `~/.claude/settings.json` 中的 Hook 和 `statusLine` 配置，使用 `PermissionRequest` / `PreToolUse` 处理审批。会话来自 `~/.claude/projects/**/*.jsonl`。恢复命令：`claude --resume <id>`。
+- **Codex CLI**：通过 `~/.codex/hooks.json` 接入；从 `~/.codex/sessions/**/rollout-*.jsonl` 中读取 `token_count` 和 `rate_limits`。恢复命令：`codex resume <id>`。
+- **Antigravity**：监听 `~/.gemini/antigravity/brain/**/transcript.jsonl`，识别子智能体。会话恢复是工作区跳转，不代替工具审批。
+- **OpenCode**：对接本地 HTTP 服务的 `/global/event`、`/permission`、`/question`，会话与 Token 统计来自 `opencode.db`。恢复命令：`opencode -s <id>`。
+- **Gemini CLI**：通过 `~/.gemini/settings.json` 中的 `BeforeTool`、`AfterTool`、`BeforeModel` 接入，记录来自 `~/.gemini/tmp/*/chats/session-*.json`。恢复命令：`gemini --resume <id>`。
+
+</details>
+
+## 还剩多少额度？上次聊到哪了？
+
+![配额卡显示 Codex 的 5 小时和 7 天剩余额度，费用卡按时间段估算开销，会话卡可恢复上次的任务](docs/media/usage-zh-CN.jpg)
+
+- **配额**：圆环显示剩余百分比和重置倒计时。以片中 Codex 为例，5 小时窗口还剩 78%，7 天窗口还剩 59%。
+- **费用**：切到费用视图，查看今天、近 7 天和近 30 天的用量。标为 `API $` 的金额按 API 价格估算，**不是订阅账单**。
+- **会话**：按关键词、项目或智能体找回之前的对话。对支持恢复的会话，点「恢复」就能接着做。
+
+## 11 个小组件，按你的习惯排
+
+只打开常用的组件，拖动即可排序。隐藏组件时，对应的后台轮询会暂停。收起后，胶囊可以贴顶或悬浮，也可以只保留配额环和任务状态两个图标。
+
+![11 个可调顺序的小组件，包括智能体、配额与费用、会话、Git、专注、系统、端口、Docker、翻译、快捷启动与剪贴板](docs/media/widgets-zh-CN.jpg)
+
+<details>
+<summary>展开查看全部组件、功能与配置 ID</summary>
+
+| 组件与 ID | 用途 |
+| :--- | :--- |
+| 智能体与审批<br>`agent_status` | 活跃工具、子智能体、上下文、缓存倒计时与审批 |
+| 配额与费用<br>`usage_cost` | 滚动窗口、重置时间、Token 和费用估算 |
+| 会话历史<br>`session_history` | 跨智能体搜索、筛选、定位与恢复 |
+| Git 状态<br>`git_status` | 跟随活跃项目，查看分支、提交差异和改动文件 |
+| 专注计时器<br>`focus_timer` | 秒表、倒计时、番茄钟与桌面提醒 |
+| 系统监控<br>`system_stats` | CPU、内存和物理网卡吞吐 |
+| 端口监控<br>`port_monitor` | 查看监听进程，打开 `localhost`，确认后终止进程 |
+| Docker<br>`docker` | 查看、启动、停止或重启容器，兼容 Podman、OrbStack 和 Colima |
+| 开发者翻译<br>`translator` | 翻译选区、输入内容与截图识别的文字 |
+| 快捷启动<br>`quick_launch` | 8 个自定义入口，直达终端、编辑器、链接或当前项目目录 |
+| 剪贴板<br>`clipboard` | 默认关闭；在内存中保存最近 30 项，可搜索、置顶、暂停和清空 |
+
+</details>
+
+## 全局快捷键
+
+| 功能 | macOS | Windows / Linux |
 | :--- | :--- | :--- |
-| **macOS（Apple Silicon & Intel）** | `Toprail_1.1.0_aarch64.dmg` 与 `Toprail_1.1.0_x64.dmg` | 原生液态玻璃 `NSPanel` 与动态物理刘海适配 |
-| **Windows 11 / 10（x64）** | `Toprail_1.1.0_x64-setup.exe` *(NSIS)* 与 `Toprail_1.1.0_x64_en-US.msi` | 原生 DirectComposition 圆角亚克力 + WebView2 |
-| **Linux（x64）** | `Toprail_1.1.0_amd64.AppImage` 与 `Toprail_1.1.0_amd64.deb` | Wayland `wlr-layer-shell` & X11 EWMH + GNOME 托盘回退 |
+| 打开或收起命令面板 | `⌘⇧K` | `Ctrl+Shift+K` |
+| 打开翻译并聚焦输入框 | `⌥A` | `Alt+A` |
+| 翻译选中文字 | `⌥D` | `Alt+D` |
+| 截图识别并翻译 | `⌥S` | `Alt+S` |
 
-> **macOS 首次打开提示**：由于开源构建暂未购买 Apple 公证，通过浏览器下载的 `.dmg` 可能会触发系统提示「“Toprail.app”已损坏，无法打开」。将 `Toprail.app` 拖入「应用程序」后，在终端执行一次以下命令清除浏览器隔离标记即可正常打开：
-> ```bash
-> xattr -cr /Applications/Toprail.app
-> ```
+快捷键可在设置里单独修改或关闭。截图识别使用 macOS 的 Apple Vision 或 Windows 的 `Windows.Media.Ocr`。翻译可选 FreeInstant、本地 Ollama、自带密钥的服务或本地 CLI。
 
-### 10 秒接入你的 AI 编程智能体
+## 隐私与安全设计
 
-```bash
-# 1. 预览即将写入的 Hook 配置变更（不修改任何文件）
-toprail install --dry-run
+Toprail 无需账号，不收集使用分析。会话索引保存在本机。剪贴板默认关闭，开启后也只存于内存。检查更新和使用在线翻译会访问相应服务；需要离线翻译时可选本地 Ollama 或 CLI。
 
-# 2. 自动检测已安装智能体、备份原配置并完成 Hook 接入
-toprail install
+<details>
+<summary>查看本地通信、数据保护与更新机制</summary>
 
-# 3. 校验智能体发现状态、Hook 配置与回环服务延迟
-toprail doctor
+- 不读取第三方钥匙串、浏览器 Cookie 或 IDE `state.vscdb` 中的 OAuth 令牌。
+- Hook 服务只监听 `127.0.0.1` 的随机端口。`runtime.json` 记录本地凭据；服务检查 `Host` 和 `Origin`，并使用常量时间比较验证 Bearer 令牌。
+- 剪贴板遵循系统的敏感内容标记，`SecretScrubber` 过滤常见密钥与令牌格式。桌面端未运行时，`toprail-hook` 直接退出，避免阻塞智能体。
+- 内置更新器从 Releases 获取安装包，按 `SHA256SUMS.txt` 校验。可在设置中调整自动检查和自动安装。
 
-# 随时一键卸载并无损恢复原始备份配置
-toprail uninstall
-```
+详见 [安全模型与漏洞报告](SECURITY.md)。
 
-### 从源码构建
+</details>
 
-需要 **Rust `>= 1.80`**、**Node.js `>= 22.6`** 及对应平台的 Tauri v2 构建依赖（详见 [CONTRIBUTING.md](CONTRIBUTING.md#1-local-development-setup)）。
+## 从源码构建
+
+需要 Rust 1.80+、Node.js 22.6+ 和 [Tauri v2 平台依赖](CONTRIBUTING.md#1-local-development-setup)。在仓库根目录执行：
 
 ```bash
-git clone https://github.com/CuO-kokomi/toprail.git
-cd toprail
-
-# 安装前端依赖
-cd apps/desktop && npm ci
-
-# 开发模式启动桌面 HUD
+cd apps/desktop
+npm ci
 npm run tauri dev
-
-# 构建发布安装包 + 独立 Hook CLI
-npm run tauri build
-cd ../.. && cargo build --release --package toprail-hook-cli
 ```
 
----
+退出开发模式后，在 `apps/desktop` 中运行 `npm run tauri build` 构建安装包。要单独构建 CLI，在仓库根目录运行 `cargo build --release --package toprail-hook-cli`。
 
-## 架构一览
+<details>
+<summary>架构、平台适配与多语言</summary>
 
-```text
-crates/
-├── toprail-core       # 规范 snake_case 类型、AgentAdapter 接口、FleetAggregator 状态机、LiteLLM 定价、SQLite FTS5、SecretScrubber
-├── toprail-adapters   # 5 大平等适配器：Claude Code、Codex CLI、OpenCode、Gemini CLI、Antigravity
-├── toprail-server     # 仅限回环的 Axum HTTP 服务（256-bit Bearer、Host/Origin 防护、阻塞式审批代理）
-├── toprail-hook-cli   # <5ms 故障开放独立 `toprail` / `toprail-hook` CLI（install / uninstall / doctor）
-├── toprail-widgets    # Git (notify)、系统监控 (sysinfo)、端口 (listeners)、Docker (bollard)、计时器、剪贴板、翻译、快捷启动
-├── toprail-platform   # macOS NSPanel/NSVisualEffectView/Vision OCR、Windows DirectComposition/Win32/Media.Ocr、Linux layer-shell
-└── toprail-tauri      # Tauri v2 桌面外壳、系统托盘、全局快捷键、开机自启、强类型 IPC
-apps/desktop/          # React 19 + TypeScript + Vite + Tailwind CSS v4 液态玻璃 HUD 与命令面板
-```
+### 架构一览
 
----
+| 目录 | 职责 |
+| :--- | :--- |
+| [`apps/desktop`](apps/desktop) | React 19、TypeScript、Vite、Tailwind CSS v4，负责胶囊和命令面板 |
+| [`toprail-core`](crates/toprail-core) | 共享类型、智能体聚合、FTS5 索引、LiteLLM 定价、敏感内容过滤 |
+| [`toprail-adapters`](crates/toprail-adapters) | 各智能体的事件、配额与会话接口 |
+| [`toprail-server`](crates/toprail-server) | 本地 Axum HTTP 服务与审批转发 |
+| [`toprail-hook-cli`](crates/toprail-hook-cli) | `toprail` 和 `toprail-hook` 两个命令行程序 |
+| [`toprail-widgets`](crates/toprail-widgets) | Git、监控、计时、剪贴板与翻译等数据源 |
+| [`toprail-platform`](crates/toprail-platform) | 原生窗口、合成、托盘与 OCR |
+| [`toprail-tauri`](crates/toprail-tauri) | Tauri v2 桌面外壳、快捷键、开机自启与 IPC |
 
-## 多语言支持
+**macOS** 用 `NSPanel` 与 `NSVisualEffectView` 适配刘海、多显示器及缩放。**Windows 11** 用 DirectComposition 渲染圆角亚克力效果。**Linux** 支持 Wayland 的 `gtk-layer-shell` 和 X11 的 EWMH；在不支持 layer-shell 的 GNOME Wayland 下使用托盘弹窗和快捷键面板。
 
-Toprail 内置 **10 种语言**，通过 `node scripts/check-i18n.ts` 保证 100% Key 与 `{{var}}` 占位符一致：
+### 多语言支持
 
-`English (en)` · `简体中文 (zh-CN)` · `繁體中文 (zh-TW)` · `日本語 (ja)` · `한국어 (ko)` · `Deutsch (de)` · `Français (fr)` · `Español (es)` · `Português (pt-BR)` · `Русский (ru)`
+内置 English、简体中文、繁體中文、日本語、한국어、Deutsch、Français、Español、Português 和 Русский。在根目录运行 `node scripts/check-i18n.ts --require-all`，检查翻译键与变量占位符。
 
----
+</details>
 
-## 参与贡献与开源协议
-
-欢迎提交 PR！查阅 [CONTRIBUTING.md](CONTRIBUTING.md) 了解如何新增 `AgentAdapter`、开发小组件或补充语言包；完整版本变更请参阅 [CHANGELOG.md](CHANGELOG.md)。
-
-本项目基于 [MIT License](LICENSE) 开源。
+[贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md) · [安全政策](SECURITY.md) · [MIT 协议](LICENSE) · [CuO-kokomi/toprail](https://github.com/CuO-kokomi/toprail)
