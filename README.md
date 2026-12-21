@@ -34,6 +34,7 @@ AI coding workflows today are fragmented across terminal statuslines, macOS-only
 - **Zero focus stealing**: Click **Allow**, inspect Git diffs, check Docker containers, or translate text without ever pulling keyboard focus away from your IDE or terminal.
 - **Built for craft & speed**: Pure Rust core + Tauri v2 + native OS compositing (`NSPanel` + `NSVisualEffectView` on macOS, GPU DirectComposition rounded Acrylic on Windows 11, `gtk-layer-shell` on Linux).
 - **Zero scary permissions**: Never scrapes third-party Keychain items, browser cookies, or IDE `state.vscdb` OAuth tokens.
+- **Built-in GitHub Releases Auto-Updater**: Automatic background update checks, SHA-256 checksum verification (`SHA256SUMS.txt`), and one-click or hands-free in-place updates directly from GitHub Releases.
 
 ---
 
@@ -47,7 +48,7 @@ AI coding workflows today are fragmented across terminal statuslines, macOS-only
 </div>
 
 ### Dynamic Island Pill & Ambient Status Peek
-> Flush-top collapsed pill with a configurable **left-ear 5h Quota Ring**, **right-ear Dynamic Semantic Icon**, and a crisp **2-row downward status peek** for live tool transitions (`Edit · App.swift`) and emerald completion glow.
+> Flush-top or draggable floating collapsed pill with configurable **Glass / Solid** backdrop, a **left-ear 5h Quota Ring**, **right-ear Dynamic Semantic Icon**, optional **Compact 2-Icon Capsule** (elastic horizontal stretch on status changes), and a crisp **2-row downward status peek** for live tool transitions (`Edit · App.swift`) and emerald completion glow.
 
 <div align="center">
   <img src="docs/media/hud-collapsed-peek.png" alt="Toprail Dynamic Island collapsed pill with live Edit tool status peek and Completed emerald glow" width="100%" />

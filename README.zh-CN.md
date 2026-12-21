@@ -34,6 +34,7 @@
 - **绝不抢占 IDE 焦点**：点击「允许」、查看 Git 变更、控制 Docker 容器或划词翻译，全程不打断编辑器与终端的键盘输入。
 - **极致原生系统工艺**：纯 Rust 核心 + Tauri v2 + 各平台原生窗口合成（macOS `NSPanel` + `NSVisualEffectView`、Windows 11 GPU DirectComposition 任意圆角亚克力、Linux `gtk-layer-shell`）。
 - **零高危权限与隐私优先**：绝不读取第三方钥匙串、浏览器 Cookie 或 IDE `state.vscdb` OAuth 凭证。
+- **内置 GitHub Releases 自动更新**：后台定期检查新版本、自动校验 `SHA256SUMS.txt` 完整性，并支持在设置中一键更新或开启全自动下载安装。
 
 ---
 
@@ -47,7 +48,7 @@
 </div>
 
 ### 灵动岛胶囊 & 实时状态轻窥
-> 贴顶收起态胶囊配备可配置的**左耳 5h 配额圆环**、**右耳动态语义图标**，以及克制优雅的**双行向下轻窥条**——实时呈现工具切换（`Edit · App.swift`）与任务完成的翡翠绿微光反馈。
+> 支持贴顶或**可拖拽悬浮定位**的收起态胶囊，可独立切换**纯黑 / 玻璃透底**背景，配备可配置的**左耳 5h 配额圆环**、**右耳动态语义图标**、可选的**极简双图标胶囊**（状态变化时横向弹性伸展提示），以及克制优雅的**双行向下轻窥条**与任务完成翡翠绿微光反馈。
 
 <div align="center">
   <img src="docs/media/hud-collapsed-peek.png" alt="Toprail 灵动岛收起态胶囊：工具执行轻窥与任务完成翡翠绿光效" width="100%" />

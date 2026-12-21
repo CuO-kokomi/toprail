@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased] — v1.1 Development
+
+### Added
+- **Collapsed Pill Background Style (`Auto / Glass / Solid`)**: Independently configure whether the collapsed Dynamic Island pill uses translucent frosted/Acrylic glass or classic obsidian black (`Auto` defaults to translucent Glass on Windows and Solid obsidian on macOS). Available in Settings and the reorganized right-click menu.
+- **Compact 2-Icon Capsule Mode**: Opt-in ultra-minimal `78px` resting capsule showing only the left Agent + Quota Ring ear and right Dynamic Semantic Icon, with elastic horizontal stretch (`78px -> 260px`) on status/tool changes that retracts automatically after a few seconds (auto-bypassed on notched flush-top MacBooks).
+- **Draggable Floating Capsule**: Reposition the floating capsule anywhere on screen by dragging the collapsed pill (or grabbing the top center handle when expanded), with persisted per-monitor offset and a one-click **Reset Capsule Position** action in the right-click menu.
+- **GitHub Releases Auto-Updater**: Zero-key automatic update checks against `CuO-kokomi/toprail` Releases (startup + every 6 hours + manual trigger), SHA-256 verification against `SHA256SUMS.txt`, live download progress, and native in-place install & relaunch on macOS (`.dmg` → `.app`) and Windows (NSIS `.exe`), with configurable **Auto-Check** and **Auto-Download & Install** toggles in Settings.
+- **Reorganized Native Context Menu**: Consolidated 17 flat items into clean native submenus (**Appearance ▶** with Glass Theme & Collapsed Pill Background, **Capsule & Position ▶** with Placement / Compact Capsule / Status Peek / Reset Position, plus **Check for Updates**).
+
+### Fixed
+- **Antigravity Session State Detection**: Replaced the hardcoded passive `WaitingUser` state with real `transcript.jsonl` tail classification (`RunningTool`, `Thinking`, `Error`, `WaitingUser` with 3-minute decay to `Idle`, and `Idle` for canceled/waiting turns).
+- **Odd-Count Center Card Header Overlap**: Switched centered widget headers with right-side action buttons from absolute overlay positioning to non-overlapping flex layout so titles and buttons never collide.
+- **Right-Click "Lock Open" Race Condition**: Guarded all hover-exit and post-menu collapse timers with live store lock state so clicking **Lock Open** reliably pins the expanded HUD open.
+
+---
+
 ## [1.0.0] — 2026-12-20
 
 **Initial public launch of Toprail** — a fast, native, cross-platform top-edge Dynamic Island HUD for commanding all your AI coding agents, interactive approvals, quota countdowns, token costs, and developer companion tools.

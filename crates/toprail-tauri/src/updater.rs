@@ -4,7 +4,9 @@
 //! downloaded installers against `SHA256SUMS.txt` when present, and performs native
 //! platform replacement + relaunch on macOS (`.dmg` -> `.app`) and Windows (NSIS `.exe`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
