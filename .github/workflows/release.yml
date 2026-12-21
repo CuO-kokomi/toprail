@@ -128,9 +128,6 @@ jobs:
         shell: bash
         run: echo "${GITHUB_WORKSPACE}/apps/desktop/node_modules/.bin" >> "$GITHUB_PATH"
 
-      - name: Build standalone hook CLI sidecar (toprail + toprail-hook)
-        run: cargo build --release --package toprail-hook-cli --target ${{ matrix.target }}
-
       - name: Build Tauri v2 installers (${{ matrix.bundles }})
         working-directory: crates/toprail-tauri
         shell: bash
@@ -143,13 +140,10 @@ jobs:
           set -euo pipefail
           mkdir -p release-assets
           BUNDLE_DIR="target/${{ matrix.target }}/release/bundle"
-          BIN_DIR="target/${{ matrix.target }}/release"
-          VERSION="${{ needs.preflight.outputs.version }}"
 
-          find "$BUNDLE_DIR" -type f \( -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" \) -exec cp -v {} release-assets/ \;
-
-          tar -czf "release-assets/toprail-cli_${VERSION}_${{ matrix.label }}.tar.gz" \
-            -C "$BIN_DIR" toprail toprail-hook
+          find "$BUNDLE_DIR/dmg" -maxdepth 1 -type f -name "*.dmg" -exec cp -v {} release-assets/ \; 2>/dev/null || true
+          find "$BUNDLE_DIR/appimage" -maxdepth 1 -type f -name "Toprail*.AppImage" -exec cp -v {} release-assets/ \; 2>/dev/null || true
+          find "$BUNDLE_DIR/deb" -maxdepth 1 -type f -name "*.deb" -exec cp -v {} release-assets/ \; 2>/dev/null || true
 
       - name: Collect release assets (Windows)
         if: runner.os == 'Windows'
@@ -158,11 +152,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
           $bundleDir = "target\${{ matrix.target }}\release\bundle"
-          $binDir = "target\${{ matrix.target }}\release"
-          $version = "${{ needs.preflight.outputs.version }}"
 
           Get-ChildItem -Path $bundleDir -Recurse -Include *.msi, *.exe | Copy-Item -Destination release-assets\ -Verbose
-          Compress-Archive -Path "$binDir\toprail.exe", "$binDir\toprail-hook.exe" -DestinationPath "release-assets\toprail-cli_${version}_${{ matrix.label }}.zip"
 
       - name: Upload platform artifacts
         uses: actions/upload-artifact@v4
