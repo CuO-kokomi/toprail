@@ -12,8 +12,8 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tokio::sync::mpsc;
 use toprail_adapters::{AntigravityAdapter, ClaudeCodeAdapter};
 use toprail_core::{
-    AgentId, GlassTheme, NormalizedAgentEvent, OverlayMode, PlacementMode, RawHookEvent,
-    SessionState,
+    AgentId, CollapsedGlassStyle, GlassTheme, NormalizedAgentEvent, OverlayMode, PlacementMode,
+    RawHookEvent, SessionState,
 };
 use toprail_platform::clipboard_guard;
 use toprail_platform::windowing::{HudEnvelope, NativeWindowHandle};
@@ -179,6 +179,23 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                             tracing::warn!(error = %err, ?glass_theme, "failed to update HUD glass theme");
                         }
                     });
+                    save_settings_to_disk(&settings);
+                    let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
+                }
+            }
+        }
+        "ctx_collapsed_glass_auto" | "ctx_collapsed_glass_glass" | "ctx_collapsed_glass_solid" => {
+            let style = match id {
+                "ctx_collapsed_glass_glass" => CollapsedGlassStyle::Glass,
+                "ctx_collapsed_glass_solid" => CollapsedGlassStyle::Solid,
+                _ => CollapsedGlassStyle::Auto,
+            };
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                let updated = state.settings.lock().ok().map(|mut s| {
+                    s.collapsed_glass_style = style;
+                    s.clone()
+                });
+                if let Some(settings) = updated {
                     save_settings_to_disk(&settings);
                     let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
                 }

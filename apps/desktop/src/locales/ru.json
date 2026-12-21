@@ -546,6 +546,8 @@
     "peek_on_status_change": "Подсказка при смене статуса",
     "flush_corners_rounded": "Скруглённые верхние углы (свёрнуто)",
     "compact_collapsed_pill": "Компактная капсула (2 иконки)",
-    "reset_floating_position": "Сбросить позицию капсулы"
+    "reset_floating_position": "Сбросить позицию капсулы",
+    "appearance": "Оформление",
+    "capsule_and_position": "Капсула и позиция"
   }
 }

@@ -546,6 +546,8 @@
     "peek_on_status_change": "Aperçu sur changement d'état",
     "flush_corners_rounded": "Coins supérieurs arrondis (réduit)",
     "compact_collapsed_pill": "Capsule compacte à 2 icônes",
-    "reset_floating_position": "Réinitialiser la position"
+    "reset_floating_position": "Réinitialiser la position",
+    "appearance": "Apparence",
+    "capsule_and_position": "Capsule et position"
   }
 }

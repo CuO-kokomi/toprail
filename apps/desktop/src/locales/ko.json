@@ -546,6 +546,8 @@
     "peek_on_status_change": "상태 변경 시 피크 알림",
     "flush_corners_rounded": "접힌 상태 상단 모서리 둥글게",
     "compact_collapsed_pill": "컴팩트 2아이콘 캡슐",
-    "reset_floating_position": "캡슐 위치 초기화"
+    "reset_floating_position": "캡슐 위치 초기화",
+    "appearance": "외관",
+    "capsule_and_position": "캡슐 및 위치"
   }
 }

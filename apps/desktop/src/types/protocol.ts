@@ -671,6 +671,13 @@ export interface ContextMenuLabels {
   translator: string;
   doctor: string;
   settings: string;
+  appearance: string;
+  capsule_and_position: string;
+  glass_theme_menu: string;
+  collapsed_glass_menu: string;
+  collapsed_glass_auto: string;
+  collapsed_glass_glass: string;
+  collapsed_glass_solid: string;
   placement_flush_top: string;
   placement_floating_top: string;
   glass_obsidian: string;

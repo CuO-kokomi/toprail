@@ -546,6 +546,8 @@
     "peek_on_status_change": "Status-Change Peek",
     "flush_corners_rounded": "Rounded collapsed top corners",
     "compact_collapsed_pill": "Compact 2-Icon Capsule",
-    "reset_floating_position": "Reset Capsule Position"
+    "reset_floating_position": "Reset Capsule Position",
+    "appearance": "Appearance",
+    "capsule_and_position": "Capsule & Position"
   }
 }

@@ -546,6 +546,8 @@
     "peek_on_status_change": "Statuswechsel-Peek",
     "flush_corners_rounded": "Abgerundete obere Ecken (eingeklappt)",
     "compact_collapsed_pill": "Kompakte 2-Icon-Kapsel",
-    "reset_floating_position": "Kapselposition zurücksetzen"
+    "reset_floating_position": "Kapselposition zurücksetzen",
+    "appearance": "Erscheinungsbild",
+    "capsule_and_position": "Kapsel & Position"
   }
 }

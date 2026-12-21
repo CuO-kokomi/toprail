@@ -1230,6 +1230,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       translator: t('overlay.tabs.translator'),
       doctor: t('overlay.tabs.doctor'),
       settings: t('overlay.tabs.settings'),
+      appearance: t('context_menu.appearance'),
+      capsule_and_position: t('context_menu.capsule_and_position'),
+      glass_theme_menu: t('settings_view.glass_label'),
+      collapsed_glass_menu: t('settings_view.collapsed_glass_style_label'),
+      collapsed_glass_auto: t('settings_view.collapsed_glass_style_auto'),
+      collapsed_glass_glass: t('settings_view.collapsed_glass_style_glass'),
+      collapsed_glass_solid: t('settings_view.collapsed_glass_style_solid'),
       placement_flush_top: t('settings_view.placement_flush_top'),
       placement_floating_top: t('settings_view.placement_floating_top'),
       glass_obsidian: t('settings_view.glass_obsidian'),
@@ -2089,6 +2096,33 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       {t(`settings_view.glass_${settings.glass_theme}`)
                         .split(/[（(]/)[0]
                         .trim()}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-menu-toggle-collapsed-glass="true"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      const nextStyle =
+                        collapsedGlassStyle === 'auto'
+                          ? 'glass'
+                          : collapsedGlassStyle === 'glass'
+                            ? 'solid'
+                            : 'auto';
+                      void updateSettings({ collapsed_glass_style: nextStyle });
+                    }}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Layers className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                      <span className="truncate">
+                        {t('settings_view.collapsed_glass_style_label')}
+                      </span>
+                    </span>
+                    <span className="text-[11px] text-white/55 shrink-0">
+                      {t(`settings_view.collapsed_glass_style_${collapsedGlassStyle}`)}
                     </span>
                   </button>
 

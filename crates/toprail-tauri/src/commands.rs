@@ -13,10 +13,11 @@ use tauri::menu::{
 use tauri::{AppHandle, Emitter, Manager, State};
 use toprail_core::{
     runtime_file_path, ActiveRect, AgentDescriptor, AgentId, AppSettings, ApprovalDecision,
-    ClipboardState, CostSummary, FocusTimerState, GitStatusSnapshot, GlassTheme, InstallReport,
-    ListeningPort, OllamaModelInfo, PlacementMode, QuestionAnswer, QuickLaunchSlot,
-    QuickLaunchTarget, ResumeOptions, SessionFleetState, SessionHistoryEntry, SessionSearchQuery,
-    SystemStatsSnapshot, TranslationEngineKind, TranslationRequest, TranslationResult,
+    ClipboardState, CollapsedGlassStyle, CostSummary, FocusTimerState, GitStatusSnapshot,
+    GlassTheme, InstallReport, ListeningPort, OllamaModelInfo, PlacementMode, QuestionAnswer,
+    QuickLaunchSlot, QuickLaunchTarget, ResumeOptions, SessionFleetState, SessionHistoryEntry,
+    SessionSearchQuery, SystemStatsSnapshot, TranslationEngineKind, TranslationRequest,
+    TranslationResult,
 };
 use toprail_platform::clipboard_guard;
 use toprail_platform::keyring;
@@ -255,6 +256,13 @@ pub struct ContextMenuLabels {
     pub translator: String,
     pub doctor: String,
     pub settings: String,
+    pub appearance: String,
+    pub capsule_and_position: String,
+    pub glass_theme_menu: String,
+    pub collapsed_glass_menu: String,
+    pub collapsed_glass_auto: String,
+    pub collapsed_glass_glass: String,
+    pub collapsed_glass_solid: String,
     pub placement_flush_top: String,
     pub placement_floating_top: String,
     pub glass_obsidian: String,
@@ -282,6 +290,7 @@ pub fn show_hud_context_menu(
     let (
         placement,
         glass_theme,
+        collapsed_glass_style,
         flush_corners_rounded,
         compact_collapsed_pill,
         has_floating_offset,
@@ -294,6 +303,7 @@ pub fn show_hud_context_menu(
             (
                 s.placement,
                 s.glass_theme,
+                s.collapsed_glass_style,
                 s.flush_collapsed_top_rounded,
                 s.compact_collapsed_pill,
                 s.floating_offset_x.is_some() || s.floating_offset_y.is_some(),
@@ -304,6 +314,7 @@ pub fn show_hud_context_menu(
         .unwrap_or((
             PlacementMode::FlushTop,
             GlassTheme::Obsidian,
+            CollapsedGlassStyle::Auto,
             false,
             false,
             false,
@@ -319,6 +330,7 @@ pub fn show_hud_context_menu(
         };
 
         let build_result: Result<tauri::menu::Menu<tauri::Wry>, tauri::Error> = (|| {
+            // Section 1: Core panels
             let sessions =
                 MenuItemBuilder::with_id("ctx_sessions", &labels.sessions).build(&app_for_menu)?;
             let cost = MenuItemBuilder::with_id("ctx_cost", &labels.cost).build(&app_for_menu)?;
@@ -329,19 +341,7 @@ pub fn show_hud_context_menu(
             let settings =
                 MenuItemBuilder::with_id("ctx_settings", &labels.settings).build(&app_for_menu)?;
 
-            let sep1 = PredefinedMenuItem::separator(&app_for_menu)?;
-            let flush =
-                CheckMenuItemBuilder::with_id("ctx_placement_flush", &labels.placement_flush_top)
-                    .checked(placement == PlacementMode::FlushTop)
-                    .build(&app_for_menu)?;
-            let floating = CheckMenuItemBuilder::with_id(
-                "ctx_placement_floating",
-                &labels.placement_floating_top,
-            )
-            .checked(placement == PlacementMode::FloatingTop)
-            .build(&app_for_menu)?;
-
-            let sep2 = PredefinedMenuItem::separator(&app_for_menu)?;
+            // Section 2: Appearance submenu (Glass Theme + Collapsed Pill Background + Corners)
             let obsidian =
                 CheckMenuItemBuilder::with_id("ctx_glass_obsidian", &labels.glass_obsidian)
                     .checked(glass_theme == GlassTheme::Obsidian)
@@ -352,37 +352,103 @@ pub fn show_hud_context_menu(
             let clear_theme = CheckMenuItemBuilder::with_id("ctx_glass_clear", &labels.glass_clear)
                 .checked(glass_theme == GlassTheme::Clear)
                 .build(&app_for_menu)?;
+            let glass_theme_submenu = SubmenuBuilder::with_id(
+                &app_for_menu,
+                "ctx_glass_theme_submenu",
+                &labels.glass_theme_menu,
+            )
+            .items(&[&obsidian, &frosted, &clear_theme])
+            .build()?;
 
-            let sep_corners = PredefinedMenuItem::separator(&app_for_menu)?;
+            let collapsed_auto = CheckMenuItemBuilder::with_id(
+                "ctx_collapsed_glass_auto",
+                &labels.collapsed_glass_auto,
+            )
+            .checked(collapsed_glass_style == CollapsedGlassStyle::Auto)
+            .build(&app_for_menu)?;
+            let collapsed_glass = CheckMenuItemBuilder::with_id(
+                "ctx_collapsed_glass_glass",
+                &labels.collapsed_glass_glass,
+            )
+            .checked(collapsed_glass_style == CollapsedGlassStyle::Glass)
+            .build(&app_for_menu)?;
+            let collapsed_solid = CheckMenuItemBuilder::with_id(
+                "ctx_collapsed_glass_solid",
+                &labels.collapsed_glass_solid,
+            )
+            .checked(collapsed_glass_style == CollapsedGlassStyle::Solid)
+            .build(&app_for_menu)?;
+            let collapsed_glass_submenu = SubmenuBuilder::with_id(
+                &app_for_menu,
+                "ctx_collapsed_glass_submenu",
+                &labels.collapsed_glass_menu,
+            )
+            .items(&[&collapsed_auto, &collapsed_glass, &collapsed_solid])
+            .build()?;
+
+            let sep_appearance = PredefinedMenuItem::separator(&app_for_menu)?;
             let rounded_corners = CheckMenuItemBuilder::with_id(
                 "ctx_flush_corners_rounded",
                 &labels.flush_corners_rounded,
             )
             .checked(flush_corners_rounded)
             .build(&app_for_menu)?;
+
+            let appearance_submenu = SubmenuBuilder::with_id(
+                &app_for_menu,
+                "ctx_appearance_submenu",
+                &labels.appearance,
+            )
+            .items(&[
+                &glass_theme_submenu,
+                &collapsed_glass_submenu,
+                &sep_appearance,
+                &rounded_corners,
+            ])
+            .build()?;
+
+            // Section 2b: Capsule & Position submenu
+            let flush =
+                CheckMenuItemBuilder::with_id("ctx_placement_flush", &labels.placement_flush_top)
+                    .checked(placement == PlacementMode::FlushTop)
+                    .build(&app_for_menu)?;
+            let floating = CheckMenuItemBuilder::with_id(
+                "ctx_placement_floating",
+                &labels.placement_floating_top,
+            )
+            .checked(placement == PlacementMode::FloatingTop)
+            .build(&app_for_menu)?;
+            let sep_capsule = PredefinedMenuItem::separator(&app_for_menu)?;
             let compact_pill = CheckMenuItemBuilder::with_id(
                 "ctx_toggle_compact_pill",
                 &labels.compact_collapsed_pill,
             )
             .checked(compact_collapsed_pill)
             .build(&app_for_menu)?;
-            let reset_pos = if placement == PlacementMode::FloatingTop && has_floating_offset {
-                Some(
-                    MenuItemBuilder::with_id(
-                        "ctx_reset_floating_position",
-                        &labels.reset_floating_position,
-                    )
-                    .build(&app_for_menu)?,
-                )
-            } else {
-                None
-            };
-
-            let sep3 = PredefinedMenuItem::separator(&app_for_menu)?;
             let peek_item =
                 CheckMenuItemBuilder::with_id("ctx_toggle_peek", &labels.peek_on_status_change)
                     .checked(peek_on_status_change)
                     .build(&app_for_menu)?;
+
+            let mut capsule_builder = SubmenuBuilder::with_id(
+                &app_for_menu,
+                "ctx_capsule_submenu",
+                &labels.capsule_and_position,
+            )
+            .items(&[&flush, &floating, &sep_capsule, &compact_pill, &peek_item]);
+
+            if placement == PlacementMode::FloatingTop && has_floating_offset {
+                let sep_reset = PredefinedMenuItem::separator(&app_for_menu)?;
+                let reset_pos = MenuItemBuilder::with_id(
+                    "ctx_reset_floating_position",
+                    &labels.reset_floating_position,
+                )
+                .build(&app_for_menu)?;
+                capsule_builder = capsule_builder.items(&[&sep_reset, &reset_pos]);
+            }
+            let capsule_submenu = capsule_builder.build()?;
+
+            // Section 3: Quick controls & Language
             let lock_item = CheckMenuItemBuilder::with_id("ctx_toggle_lock", &labels.lock_open)
                 .checked(labels.locked)
                 .build(&app_for_menu)?;
@@ -398,31 +464,27 @@ pub fn show_hud_context_menu(
             }
             let lang_submenu = lang_builder.build()?;
 
-            let sep4 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let sep1 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let sep2 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let sep3 = PredefinedMenuItem::separator(&app_for_menu)?;
             let quit = MenuItemBuilder::with_id("ctx_quit", &labels.quit).build(&app_for_menu)?;
 
-            let mut builder = MenuBuilder::new(&app_for_menu).items(&[
-                &sessions,
-                &cost,
-                &translator,
-                &doctor,
-                &settings,
-                &sep1,
-                &flush,
-                &floating,
-                &sep2,
-                &obsidian,
-                &frosted,
-                &clear_theme,
-                &sep_corners,
-                &rounded_corners,
-                &compact_pill,
-            ]);
-            if let Some(ref reset_item) = reset_pos {
-                builder = builder.item(reset_item);
-            }
-            builder
-                .items(&[&sep3, &peek_item, &lock_item, &lang_submenu, &sep4, &quit])
+            MenuBuilder::new(&app_for_menu)
+                .items(&[
+                    &sessions,
+                    &cost,
+                    &translator,
+                    &doctor,
+                    &settings,
+                    &sep1,
+                    &appearance_submenu,
+                    &capsule_submenu,
+                    &sep2,
+                    &lock_item,
+                    &lang_submenu,
+                    &sep3,
+                    &quit,
+                ])
                 .build()
         })();
 

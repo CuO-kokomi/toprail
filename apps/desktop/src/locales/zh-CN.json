@@ -546,6 +546,8 @@
     "peek_on_status_change": "状态变更探出提醒",
     "flush_corners_rounded": "收起态顶部圆角",
     "compact_collapsed_pill": "极简双图标胶囊",
-    "reset_floating_position": "重置胶囊位置"
+    "reset_floating_position": "重置胶囊位置",
+    "appearance": "外观",
+    "capsule_and_position": "胶囊与位置"
   }
 }

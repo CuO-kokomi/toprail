@@ -546,6 +546,8 @@
     "peek_on_status_change": "状態変化時にピーク表示",
     "flush_corners_rounded": "格納時の上部角丸",
     "compact_collapsed_pill": "コンパクト2アイコンカプセル",
-    "reset_floating_position": "カプセル位置をリセット"
+    "reset_floating_position": "カプセル位置をリセット",
+    "appearance": "外観",
+    "capsule_and_position": "カプセルと位置"
   }
 }
