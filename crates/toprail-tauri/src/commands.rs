@@ -274,6 +274,7 @@ pub struct ContextMenuLabels {
     pub peek_on_status_change: String,
     pub lock_open: String,
     pub language: String,
+    pub check_updates: String,
     pub quit: String,
     pub locked: bool,
     pub locales: Vec<ContextMenuLocaleOption>,
@@ -467,6 +468,9 @@ pub fn show_hud_context_menu(
             let sep1 = PredefinedMenuItem::separator(&app_for_menu)?;
             let sep2 = PredefinedMenuItem::separator(&app_for_menu)?;
             let sep3 = PredefinedMenuItem::separator(&app_for_menu)?;
+            let check_updates =
+                MenuItemBuilder::with_id("ctx_check_updates", &labels.check_updates)
+                    .build(&app_for_menu)?;
             let quit = MenuItemBuilder::with_id("ctx_quit", &labels.quit).build(&app_for_menu)?;
 
             MenuBuilder::new(&app_for_menu)
@@ -483,6 +487,7 @@ pub fn show_hud_context_menu(
                     &lock_item,
                     &lang_submenu,
                     &sep3,
+                    &check_updates,
                     &quit,
                 ])
                 .build()
@@ -503,6 +508,33 @@ pub fn show_hud_context_menu(
         let _ = app_for_menu.emit(EVENT_HUD_MENU_CLOSED, ());
     })
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_update_status(
+    state: State<'_, Arc<AppState>>,
+) -> Result<crate::updater::UpdateStatus, String> {
+    state
+        .update_status
+        .lock()
+        .map(|s| s.clone())
+        .map_err(|_| "update_status_lock_poisoned".to_string())
+}
+
+#[tauri::command]
+pub async fn check_for_updates(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<crate::updater::UpdateStatus, String> {
+    Ok(crate::updater::check_for_updates(&app, &state).await)
+}
+
+#[tauri::command]
+pub async fn install_available_update(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<crate::updater::UpdateStatus, String> {
+    crate::updater::install_available_update(&app, &state).await
 }
 
 #[tauri::command]

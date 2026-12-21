@@ -529,7 +529,24 @@
     "collapsed_glass_style_glass": "글래스",
     "collapsed_glass_style_solid": "솔리드 블랙",
     "compact_collapsed_pill_label": "컴팩트 2아이콘 캡슐",
-    "compact_collapsed_pill_desc": "대기 시 좌우 아이콘만 표시하고 상태 변경 시 가로로 부드럽게 확장됩니다"
+    "compact_collapsed_pill_desc": "대기 시 좌우 아이콘만 표시하고 상태 변경 시 가로로 부드럽게 확장됩니다",
+    "section_updates": "업데이트",
+    "current_version": "현재 버전: v{{version}}",
+    "check_updates_btn": "업데이트 확인",
+    "install_update_btn": "v{{version}}(으)로 업데이트",
+    "auto_check_updates_label": "자동 업데이트 확인",
+    "auto_check_updates_desc": "GitHub Releases에서 새 버전을 주기적으로 확인합니다",
+    "auto_install_updates_label": "자동 다운로드 및 설치",
+    "auto_install_updates_desc": "새 버전 발견 시 자동으로 다운로드, SHA-256 검증 후 설치합니다",
+    "update_status_checking": "GitHub Releases 확인 중…",
+    "update_status_up_to_date": "최신 버전입니다 (v{{version}})",
+    "update_status_available": "새 버전 v{{version}} 사용 가능",
+    "update_status_downloading": "업데이트 다운로드 중… {{percent}}%",
+    "update_status_verifying": "SHA-256 무결성 검증 중…",
+    "update_status_installing": "업데이트 설치 및 재시작 중…",
+    "update_status_ready": "설치 프로그램이 열렸습니다",
+    "update_status_error": "업데이트 실패: {{error}}",
+    "view_release_notes": "GitHub 릴리스"
   },
   "demo": {
     "badge": "브라우저 미리보기",
@@ -548,6 +565,8 @@
     "compact_collapsed_pill": "컴팩트 2아이콘 캡슐",
     "reset_floating_position": "캡슐 위치 초기화",
     "appearance": "외관",
-    "capsule_and_position": "캡슐 및 위치"
+    "capsule_and_position": "캡슐 및 위치",
+    "check_updates": "업데이트 확인",
+    "update_available": "v{{version}}(으)로 업데이트"
   }
 }

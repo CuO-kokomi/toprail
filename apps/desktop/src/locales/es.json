@@ -529,7 +529,24 @@
     "collapsed_glass_style_glass": "Cristal",
     "collapsed_glass_style_solid": "Sólido",
     "compact_collapsed_pill_label": "Cápsula compacta de 2 iconos",
-    "compact_collapsed_pill_desc": "Oculta el texto en reposo y se expande lateralmente al cambiar de estado"
+    "compact_collapsed_pill_desc": "Oculta el texto en reposo y se expande lateralmente al cambiar de estado",
+    "section_updates": "Actualizaciones",
+    "current_version": "Versión actual: v{{version}}",
+    "check_updates_btn": "Buscar actualizaciones",
+    "install_update_btn": "Actualizar a v{{version}}",
+    "auto_check_updates_label": "Comprobación automática",
+    "auto_check_updates_desc": "Comprueba periódicamente GitHub Releases en busca de nuevas versiones",
+    "auto_install_updates_label": "Descarga e instalación automática",
+    "auto_install_updates_desc": "Descarga, verifica SHA-256 e instala nuevas versiones automáticamente",
+    "update_status_checking": "Comprobando GitHub Releases…",
+    "update_status_up_to_date": "Estás actualizado (v{{version}})",
+    "update_status_available": "Nueva versión v{{version}} disponible",
+    "update_status_downloading": "Descargando actualización… {{percent}}%",
+    "update_status_verifying": "Verificando suma SHA-256…",
+    "update_status_installing": "Instalando y reiniciando…",
+    "update_status_ready": "Instalador abierto — completa la actualización",
+    "update_status_error": "Error al actualizar: {{error}}",
+    "view_release_notes": "Lanzamiento en GitHub"
   },
   "demo": {
     "badge": "Vista previa web",
@@ -548,6 +565,8 @@
     "compact_collapsed_pill": "Cápsula compacta de 2 iconos",
     "reset_floating_position": "Restablecer posición",
     "appearance": "Apariencia",
-    "capsule_and_position": "Cápsula y posición"
+    "capsule_and_position": "Cápsula y posición",
+    "check_updates": "Buscar actualizaciones",
+    "update_available": "Actualizar a v{{version}}"
   }
 }

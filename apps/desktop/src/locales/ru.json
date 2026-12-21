@@ -529,7 +529,24 @@
     "collapsed_glass_style_glass": "Стекло",
     "collapsed_glass_style_solid": "Чёрный",
     "compact_collapsed_pill_label": "Компактная капсула (2 иконки)",
-    "compact_collapsed_pill_desc": "Скрывает текст в покое и плавно расширяется в стороны при смене статуса"
+    "compact_collapsed_pill_desc": "Скрывает текст в покое и плавно расширяется в стороны при смене статуса",
+    "section_updates": "Обновления",
+    "current_version": "Текущая версия: v{{version}}",
+    "check_updates_btn": "Проверить обновления",
+    "install_update_btn": "Обновить до v{{version}}",
+    "auto_check_updates_label": "Автопроверка обновлений",
+    "auto_check_updates_desc": "Периодически проверять новые релизы Toprail на GitHub",
+    "auto_install_updates_label": "Автозагрузка и установка",
+    "auto_install_updates_desc": "Автоматически скачивать, проверять SHA-256 и устанавливать обновления",
+    "update_status_checking": "Проверка GitHub Releases…",
+    "update_status_up_to_date": "Установлена последняя версия (v{{version}})",
+    "update_status_available": "Доступна новая версия v{{version}}",
+    "update_status_downloading": "Загрузка обновления… {{percent}}%",
+    "update_status_verifying": "Проверка SHA-256…",
+    "update_status_installing": "Установка и перезапуск…",
+    "update_status_ready": "Установщик открыт — завершите обновление",
+    "update_status_error": "Ошибка обновления: {{error}}",
+    "view_release_notes": "Релиз на GitHub"
   },
   "demo": {
     "badge": "Превью в браузере",
@@ -548,6 +565,8 @@
     "compact_collapsed_pill": "Компактная капсула (2 иконки)",
     "reset_floating_position": "Сбросить позицию капсулы",
     "appearance": "Оформление",
-    "capsule_and_position": "Капсула и позиция"
+    "capsule_and_position": "Капсула и позиция",
+    "check_updates": "Проверить обновления",
+    "update_available": "Обновить до v{{version}}"
   }
 }

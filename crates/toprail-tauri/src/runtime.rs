@@ -37,6 +37,7 @@ pub const EVENT_HUD_CONTEXT_ACTION: &str = "toprail://hud-context-action";
 /// Emitted after the native HUD context menu closes (popup_menu returns) so the island does not
 /// stay collapsed behind a stale menu-sized glass during the popup.
 pub const EVENT_HUD_MENU_CLOSED: &str = "toprail://hud-menu-closed";
+pub const EVENT_UPDATE_STATUS: &str = "toprail://update-status";
 
 /// Cleanly tears down hover tracking, deletes `runtime.json`, shuts down the loopback server,
 /// and exits the Tauri application.
@@ -199,6 +200,16 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                     save_settings_to_disk(&settings);
                     let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
                 }
+            }
+        }
+        "ctx_check_updates" => {
+            open_feature_from_menu(app, OverlayTab::Settings);
+            if let Some(state) = app.try_state::<Arc<AppState>>() {
+                let app_clone = app.clone();
+                let state_clone = Arc::clone(&state);
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::updater::check_for_updates(&app_clone, &state_clone).await;
+                });
             }
         }
         "ctx_quit" => {
@@ -923,6 +934,37 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
         loop {
             interval.tick().await;
             trigger_agy_cli_usage_if_needed(&app_agy, &state_agy, false);
+        }
+    });
+
+    // 4d. Background GitHub Releases update checker (8s after startup, then every 6 hours).
+    let app_upd = app.clone();
+    let state_upd = Arc::clone(&state);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let mut interval = tokio::time::interval(Duration::from_secs(6 * 3600));
+        loop {
+            interval.tick().await;
+            let (auto_check, auto_install) = state_upd
+                .settings
+                .lock()
+                .map(|s| (s.auto_check_updates, s.auto_install_updates))
+                .unwrap_or((true, false));
+            if !auto_check {
+                continue;
+            }
+            let status = crate::updater::check_for_updates(&app_upd, &state_upd).await;
+            if status.phase == crate::updater::UpdatePhase::Available && auto_install {
+                tracing::info!(
+                    latest = ?status.latest_version,
+                    "auto_install_updates enabled; downloading and installing GitHub release"
+                );
+                if let Err(err) =
+                    crate::updater::install_available_update(&app_upd, &state_upd).await
+                {
+                    tracing::warn!(error = %err, "automatic update install failed");
+                }
+            }
         }
     });
 

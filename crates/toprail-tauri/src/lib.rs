@@ -4,6 +4,7 @@
 pub mod commands;
 pub mod runtime;
 pub mod state;
+pub mod updater;
 
 use std::sync::Arc;
 
@@ -69,6 +70,9 @@ pub fn run() {
             commands::set_hud_floating_offset,
             commands::toggle_overlay_window,
             commands::show_hud_context_menu,
+            commands::get_update_status,
+            commands::check_for_updates,
+            commands::install_available_update,
             commands::quit_app,
             // Multi-Agent Fleet, Approvals, Questions & Cost
             commands::get_agent_descriptors,

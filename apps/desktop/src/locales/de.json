@@ -529,7 +529,24 @@
     "collapsed_glass_style_glass": "Glas",
     "collapsed_glass_style_solid": "Deckend",
     "compact_collapsed_pill_label": "Kompakte 2-Icon-Kapsel",
-    "compact_collapsed_pill_desc": "Blendet Text im Ruhezustand aus und dehnt sich bei Statusänderungen seitlich aus"
+    "compact_collapsed_pill_desc": "Blendet Text im Ruhezustand aus und dehnt sich bei Statusänderungen seitlich aus",
+    "section_updates": "Updates",
+    "current_version": "Aktuelle Version: v{{version}}",
+    "check_updates_btn": "Nach Updates suchen",
+    "install_update_btn": "Auf v{{version}} aktualisieren",
+    "auto_check_updates_label": "Automatisch nach Updates suchen",
+    "auto_check_updates_desc": "Prüft GitHub Releases regelmäßig auf neuere Toprail-Versionen",
+    "auto_install_updates_label": "Automatisch herunterladen & installieren",
+    "auto_install_updates_desc": "Neue Versionen automatisch laden, SHA-256 prüfen und installieren",
+    "update_status_checking": "Prüfe GitHub Releases…",
+    "update_status_up_to_date": "Auf dem neuesten Stand (v{{version}})",
+    "update_status_available": "Neue Version v{{version}} verfügbar",
+    "update_status_downloading": "Lade Update herunter… {{percent}}%",
+    "update_status_verifying": "Prüfe SHA-256-Prüfsumme…",
+    "update_status_installing": "Installiere Update und starte neu…",
+    "update_status_ready": "Installer geöffnet — Update abschließen",
+    "update_status_error": "Update fehlgeschlagen: {{error}}",
+    "view_release_notes": "GitHub-Release"
   },
   "demo": {
     "badge": "Browser-Vorschau",
@@ -548,6 +565,8 @@
     "compact_collapsed_pill": "Kompakte 2-Icon-Kapsel",
     "reset_floating_position": "Kapselposition zurücksetzen",
     "appearance": "Erscheinungsbild",
-    "capsule_and_position": "Kapsel & Position"
+    "capsule_and_position": "Kapsel & Position",
+    "check_updates": "Nach Updates suchen",
+    "update_available": "Auf v{{version}} aktualisieren"
   }
 }

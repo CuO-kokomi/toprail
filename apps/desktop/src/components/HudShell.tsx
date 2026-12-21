@@ -118,6 +118,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     settings,
     fleet,
     costSummary,
+    updateStatus,
     nowMs,
     isDemoMode,
     setExpanded,
@@ -697,6 +698,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         clearTimeout(collapseTimerRef.current);
       }
       collapseTimerRef.current = setTimeout(() => {
+        if (useHudStore.getState().locked) return;
         setExpanded(false);
       }, 120);
     }
@@ -922,10 +924,17 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     }
   }, []);
 
+  useEffect(() => {
+    if (locked) {
+      cancelPendingCollapse();
+    }
+  }, [cancelPendingCollapse, locked]);
+
   const finishNativeContextMenu = useCallback(() => {
     if (!nativeMenuOpenRef.current) return;
     nativeMenuOpenRef.current = false;
     if (
+      useHudStore.getState().locked ||
       lockedRef.current ||
       draggingIdRef.current !== null ||
       inlineModeRef.current !== 'widgets' ||
@@ -934,8 +943,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       return;
     }
     void cursorOverIsland().then((inside) => {
-      // A new menu may have opened while we were querying the cursor.
-      if (nativeMenuOpenRef.current) return;
+      // A new menu may have opened or Lock Open may have been toggled while querying the cursor.
+      if (nativeMenuOpenRef.current || useHudStore.getState().locked || lockedRef.current) return;
       if (inside) {
         // The menu swallowed the pointer events; resync hover so a later exit collapses normally.
         setHovered(true);
@@ -944,6 +953,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       setHovered(false);
       cancelPendingCollapse();
       collapseTimerRef.current = setTimeout(() => {
+        if (useHudStore.getState().locked || lockedRef.current) return;
         setExpanded(false);
       }, 140);
     });
@@ -1209,6 +1219,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     }
     cancelPendingCollapse();
     collapseTimerRef.current = setTimeout(() => {
+      if (useHudStore.getState().locked || lockedRef.current) return;
       setExpanded(false);
     }, 140);
   };
@@ -1248,6 +1259,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       peek_on_status_change: t('context_menu.peek_on_status_change'),
       lock_open: locked ? t('hud.unlock_open') : t('hud.lock_open'),
       language: t('hud.switch_language'),
+      check_updates:
+        updateStatus?.phase === 'available' && updateStatus.latest_version
+          ? t('context_menu.update_available', { version: updateStatus.latest_version })
+          : t('context_menu.check_updates'),
       quit: t('context_menu.quit'),
       locked,
       locales: SUPPORTED_LOCALES.map((code) => ({
@@ -1255,7 +1270,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         label: LOCALE_ENDONYMS[code],
       })),
     };
-  }, [locked, t]);
+  }, [locked, t, updateStatus?.latest_version, updateStatus?.phase]);
 
   const openContextMenuAt = useCallback(
     (clientX: number, clientY: number) => {

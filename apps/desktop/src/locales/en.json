@@ -529,7 +529,24 @@
     "collapsed_glass_style_glass": "Glass",
     "collapsed_glass_style_solid": "Solid",
     "compact_collapsed_pill_label": "Compact 2-Icon Capsule",
-    "compact_collapsed_pill_desc": "Hide center text while resting; smoothly stretch sideways on status changes"
+    "compact_collapsed_pill_desc": "Hide center text while resting; smoothly stretch sideways on status changes",
+    "section_updates": "Updates",
+    "current_version": "Current version: v{{version}}",
+    "check_updates_btn": "Check for Updates",
+    "install_update_btn": "Update to v{{version}}",
+    "auto_check_updates_label": "Automatic Update Checks",
+    "auto_check_updates_desc": "Periodically check GitHub Releases for newer Toprail versions",
+    "auto_install_updates_label": "Auto-Download & Install",
+    "auto_install_updates_desc": "Automatically download, verify SHA-256, and apply new releases",
+    "update_status_checking": "Checking GitHub Releases…",
+    "update_status_up_to_date": "You are up to date (v{{version}})",
+    "update_status_available": "New version v{{version}} available",
+    "update_status_downloading": "Downloading update… {{percent}}%",
+    "update_status_verifying": "Verifying SHA-256 checksum…",
+    "update_status_installing": "Installing update and restarting…",
+    "update_status_ready": "Installer opened — finish updating to restart",
+    "update_status_error": "Update failed: {{error}}",
+    "view_release_notes": "GitHub Release"
   },
   "demo": {
     "badge": "Browser Preview",
@@ -548,6 +565,8 @@
     "compact_collapsed_pill": "Compact 2-Icon Capsule",
     "reset_floating_position": "Reset Capsule Position",
     "appearance": "Appearance",
-    "capsule_and_position": "Capsule & Position"
+    "capsule_and_position": "Capsule & Position",
+    "check_updates": "Check for Updates",
+    "update_available": "Update to v{{version}}"
   }
 }

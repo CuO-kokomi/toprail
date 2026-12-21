@@ -82,6 +82,8 @@ export function createDefaultSettings(): AppSettings {
     desktop_notifications: true,
     sound_effects: false,
     launch_at_login: true,
+    auto_check_updates: true,
+    auto_install_updates: false,
     clipboard_opt_in: false,
     global_shortcuts_opt_in: true,
     global_shortcuts_enabled: true,

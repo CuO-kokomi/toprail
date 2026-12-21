@@ -529,7 +529,24 @@
     "collapsed_glass_style_glass": "ガラス",
     "collapsed_glass_style_solid": "ソリッド黒",
     "compact_collapsed_pill_label": "コンパクト2アイコンカプセル",
-    "compact_collapsed_pill_desc": "待機時は左右の2アイコンのみ表示し、状態変化時に横へ展開します"
+    "compact_collapsed_pill_desc": "待機時は左右の2アイコンのみ表示し、状態変化時に横へ展開します",
+    "section_updates": "アップデート",
+    "current_version": "現在のバージョン: v{{version}}",
+    "check_updates_btn": "アップデートを確認",
+    "install_update_btn": "v{{version}} にアップデート",
+    "auto_check_updates_label": "自動でアップデートを確認",
+    "auto_check_updates_desc": "GitHub Releases で新しいバージョンを定期的に確認します",
+    "auto_install_updates_label": "自動ダウンロードとインストール",
+    "auto_install_updates_desc": "新バージョン検出時に自動でダウンロード・SHA-256検証・適用します",
+    "update_status_checking": "GitHub Releases を確認中…",
+    "update_status_up_to_date": "最新バージョンです (v{{version}})",
+    "update_status_available": "新バージョン v{{version}} が利用可能です",
+    "update_status_downloading": "ダウンロード中… {{percent}}%",
+    "update_status_verifying": "SHA-256 を検証中…",
+    "update_status_installing": "インストールして再起動中…",
+    "update_status_ready": "インストーラーを開きました",
+    "update_status_error": "アップデートに失敗しました: {{error}}",
+    "view_release_notes": "GitHub リリース"
   },
   "demo": {
     "badge": "ブラウザプレビュー",
@@ -548,6 +565,8 @@
     "compact_collapsed_pill": "コンパクト2アイコンカプセル",
     "reset_floating_position": "カプセル位置をリセット",
     "appearance": "外観",
-    "capsule_and_position": "カプセルと位置"
+    "capsule_and_position": "カプセルと位置",
+    "check_updates": "アップデートを確認",
+    "update_available": "v{{version}} にアップデート"
   }
 }

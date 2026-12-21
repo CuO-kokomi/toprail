@@ -529,7 +529,24 @@
     "collapsed_glass_style_glass": "玻璃透底",
     "collapsed_glass_style_solid": "纯黑",
     "compact_collapsed_pill_label": "极简双图标胶囊",
-    "compact_collapsed_pill_desc": "静息时仅保留左右双图标；状态变化时横向展开提示，几秒后自动缩回"
+    "compact_collapsed_pill_desc": "静息时仅保留左右双图标；状态变化时横向展开提示，几秒后自动缩回",
+    "section_updates": "软件更新",
+    "current_version": "当前版本：v{{version}}",
+    "check_updates_btn": "检查更新",
+    "install_update_btn": "立即更新到 v{{version}}",
+    "auto_check_updates_label": "自动检查更新",
+    "auto_check_updates_desc": "定期在后台从 GitHub Releases 检查新版本",
+    "auto_install_updates_label": "自动下载并更新",
+    "auto_install_updates_desc": "发现新版本时自动下载、校验 SHA-256 并安装重启",
+    "update_status_checking": "正在检查 GitHub 更新…",
+    "update_status_up_to_date": "已是最新版本（v{{version}}）",
+    "update_status_available": "发现新版本 v{{version}}",
+    "update_status_downloading": "正在下载更新… {{percent}}%",
+    "update_status_verifying": "正在校验 SHA-256 完整性…",
+    "update_status_installing": "正在安装更新并重启…",
+    "update_status_ready": "安装包已打开，请完成安装",
+    "update_status_error": "更新失败：{{error}}",
+    "view_release_notes": "查看发布说明"
   },
   "demo": {
     "badge": "浏览器预览",
@@ -548,6 +565,8 @@
     "compact_collapsed_pill": "极简双图标胶囊",
     "reset_floating_position": "重置胶囊位置",
     "appearance": "外观",
-    "capsule_and_position": "胶囊与位置"
+    "capsule_and_position": "胶囊与位置",
+    "check_updates": "检查更新",
+    "update_available": "更新到 v{{version}}"
   }
 }

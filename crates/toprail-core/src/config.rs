@@ -211,6 +211,12 @@ pub struct AppSettings {
     pub sound_effects: bool,
     #[serde(default = "default_true")]
     pub launch_at_login: bool,
+    /// Automatically check GitHub Releases for newer Toprail versions in the background.
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    /// Automatically download and install updates when a newer GitHub Release is detected.
+    #[serde(default)]
+    pub auto_install_updates: bool,
     pub clipboard_opt_in: bool,
     #[serde(default)]
     pub global_shortcuts_opt_in: bool,
@@ -269,6 +275,8 @@ impl Default for AppSettings {
             desktop_notifications: true,
             sound_effects: false,
             launch_at_login: true,
+            auto_check_updates: true,
+            auto_install_updates: false,
             clipboard_opt_in: false,
             global_shortcuts_opt_in: true,
             global_shortcuts_enabled: true,

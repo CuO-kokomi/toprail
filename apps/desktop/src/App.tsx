@@ -40,6 +40,7 @@ export default function App() {
     setHovered,
     setOverlayTab,
     applySettingsUpdate,
+    applyUpdateStatus,
   } = useHudStore();
 
   const [route, setRoute] = useState<{ shell: 'hud' | 'overlay'; tab?: OverlayTab }>(() =>
@@ -80,6 +81,9 @@ export default function App() {
         onSettingsUpdated: (next) => {
           void applySettingsUpdate(next);
         },
+        onUpdateStatus: (status) => {
+          applyUpdateStatus(status);
+        },
         onHudContextAction: (action) => {
           const store = useHudStore.getState();
           if (action === 'toggle_lock') {
@@ -111,6 +115,7 @@ export default function App() {
     applyMonitorUpdate,
     applyOpenOverlayTab,
     applySettingsUpdate,
+    applyUpdateStatus,
     hydrate,
     setHovered,
     setOverlayTab,

@@ -380,6 +380,8 @@ export interface AppSettings {
   desktop_notifications: boolean;
   sound_effects: boolean;
   launch_at_login: boolean;
+  auto_check_updates: boolean;
+  auto_install_updates: boolean;
   clipboard_opt_in: boolean;
   global_shortcuts_opt_in: boolean;
   global_shortcuts_enabled: boolean;
@@ -665,6 +667,34 @@ export interface ContextMenuLocaleOption {
   label: string;
 }
 
+export type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'up_to_date'
+  | 'available'
+  | 'downloading'
+  | 'verifying'
+  | 'installing'
+  | 'ready_to_restart'
+  | 'error';
+
+export interface UpdateStatus {
+  current_version: string;
+  phase: UpdatePhase;
+  latest_version: string | null;
+  release_notes: string | null;
+  release_url: string | null;
+  published_at: string | null;
+  asset_name: string | null;
+  asset_url: string | null;
+  checksum_url: string | null;
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  progress_percent: number | null;
+  last_checked_at: string | null;
+  error: string | null;
+}
+
 export interface ContextMenuLabels {
   sessions: string;
   cost: string;
@@ -689,6 +719,7 @@ export interface ContextMenuLabels {
   peek_on_status_change: string;
   lock_open: string;
   language: string;
+  check_updates: string;
   quit: string;
   locked: boolean;
   locales: ContextMenuLocaleOption[];

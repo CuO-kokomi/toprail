@@ -34,6 +34,7 @@ import type {
   SystemStatsSnapshot,
   TranslationRequest,
   TranslationResult,
+  UpdateStatus,
   WidgetId,
   WindowingCapability,
 } from '@/types/protocol';
@@ -103,6 +104,7 @@ interface HudStoreState {
   quickLaunchSlots: QuickLaunchSlot[];
   doctorReport: DoctorReport | null;
   installPreview: InstallReport | null;
+  updateStatus: UpdateStatus | null;
 
   // Actions
   hydrate: () => Promise<void>;
@@ -167,6 +169,11 @@ interface HudStoreState {
   installAgentHook: (agentId: AgentId) => Promise<void>;
   uninstallAgentHook: (agentId: AgentId) => Promise<void>;
 
+  // GitHub Releases auto-updater
+  checkForUpdates: () => Promise<void>;
+  installAvailableUpdate: () => Promise<void>;
+  applyUpdateStatus: (status: UpdateStatus) => void;
+
   // Incoming Tauri push handlers
   applyFleetUpdate: (fleet: SessionFleetState) => void;
   applyHudEvent: (event: HudEvent) => void;
@@ -226,6 +233,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   quickLaunchSlots: [],
   doctorReport: null,
   installPreview: null,
+  updateStatus: null,
 
   hydrate: async () => {
     try {
@@ -246,6 +254,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         translations,
         quickLaunchSlots,
         doctorReport,
+        updateStatus,
       ] = await Promise.all([
         tauriBridge.getAppSettings(),
         tauriBridge.getAgentDescriptors(),
@@ -263,6 +272,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         tauriBridge.getTranslationHistory(),
         tauriBridge.getQuickLaunchSlots(),
         tauriBridge.getDoctorReport(),
+        tauriBridge.getUpdateStatus(),
       ]);
 
       await loadAndSetLocale(settings.locale);
@@ -293,6 +303,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         translations,
         quickLaunchSlots,
         doctorReport,
+        updateStatus,
         selectedUsageAgent: preferredUsageAgent,
       });
     } catch {
@@ -720,6 +731,40 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     }),
 
   applyClipboardUpdate: (clipboard) => set({ clipboard }),
+
+  checkForUpdates: async () => {
+    const status = await tauriBridge.checkForUpdates();
+    set({ updateStatus: status });
+  },
+
+  installAvailableUpdate: async () => {
+    try {
+      const status = await tauriBridge.installAvailableUpdate();
+      set({ updateStatus: status });
+    } catch (err) {
+      const prev = get().updateStatus;
+      set({
+        updateStatus: {
+          current_version: prev?.current_version ?? '1.0.0',
+          phase: 'error',
+          latest_version: prev?.latest_version ?? null,
+          release_notes: prev?.release_notes ?? null,
+          release_url: prev?.release_url ?? 'https://github.com/CuO-kokomi/toprail/releases',
+          published_at: prev?.published_at ?? null,
+          asset_name: prev?.asset_name ?? null,
+          asset_url: prev?.asset_url ?? null,
+          checksum_url: prev?.checksum_url ?? null,
+          downloaded_bytes: prev?.downloaded_bytes ?? 0,
+          total_bytes: prev?.total_bytes ?? null,
+          progress_percent: prev?.progress_percent ?? null,
+          last_checked_at: prev?.last_checked_at ?? null,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      });
+    }
+  },
+
+  applyUpdateStatus: (updateStatus) => set({ updateStatus }),
 
   applyOpenOverlayTab: (payload) =>
     set((state) => ({

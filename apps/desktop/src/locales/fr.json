@@ -529,7 +529,24 @@
     "collapsed_glass_style_glass": "Verre",
     "collapsed_glass_style_solid": "Uni",
     "compact_collapsed_pill_label": "Capsule compacte à 2 icônes",
-    "compact_collapsed_pill_desc": "Masque le texte au repos et s’étire latéralement lors des changements d’état"
+    "compact_collapsed_pill_desc": "Masque le texte au repos et s’étire latéralement lors des changements d’état",
+    "section_updates": "Mises à jour",
+    "current_version": "Version actuelle : v{{version}}",
+    "check_updates_btn": "Vérifier les mises à jour",
+    "install_update_btn": "Mettre à jour vers v{{version}}",
+    "auto_check_updates_label": "Vérification automatique",
+    "auto_check_updates_desc": "Vérifie régulièrement GitHub Releases pour de nouvelles versions",
+    "auto_install_updates_label": "Téléchargement et installation auto",
+    "auto_install_updates_desc": "Télécharge, vérifie SHA-256 et installe automatiquement les mises à jour",
+    "update_status_checking": "Vérification sur GitHub Releases…",
+    "update_status_up_to_date": "Vous êtes à jour (v{{version}})",
+    "update_status_available": "Nouvelle version v{{version}} disponible",
+    "update_status_downloading": "Téléchargement… {{percent}}%",
+    "update_status_verifying": "Vérification SHA-256…",
+    "update_status_installing": "Installation et redémarrage…",
+    "update_status_ready": "Installateur ouvert — terminez la mise à jour",
+    "update_status_error": "Échec de la mise à jour : {{error}}",
+    "view_release_notes": "Release GitHub"
   },
   "demo": {
     "badge": "Aperçu navigateur",
@@ -548,6 +565,8 @@
     "compact_collapsed_pill": "Capsule compacte à 2 icônes",
     "reset_floating_position": "Réinitialiser la position",
     "appearance": "Apparence",
-    "capsule_and_position": "Capsule et position"
+    "capsule_and_position": "Capsule et position",
+    "check_updates": "Vérifier les mises à jour",
+    "update_available": "Mettre à jour vers v{{version}}"
   }
 }

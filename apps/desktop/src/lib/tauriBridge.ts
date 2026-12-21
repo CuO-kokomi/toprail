@@ -48,6 +48,7 @@ import type {
   SystemStatsSnapshot,
   TranslationRequest,
   TranslationResult,
+  UpdateStatus,
   WindowingCapability,
 } from '@/types/protocol';
 
@@ -127,6 +128,7 @@ export interface BridgeEventHandlers {
   onClipboardUpdated?: (clipboard: ClipboardState) => void;
   onSettingsUpdated?: (settings: AppSettings) => void;
   onHudContextAction?: (action: string) => void;
+  onUpdateStatus?: (status: UpdateStatus) => void;
 }
 
 export const tauriBridge = {
@@ -674,6 +676,67 @@ export const tauriBridge = {
   },
 
   // --------------------------------------------------------------------------
+  // GitHub Releases Auto-Updater
+  // --------------------------------------------------------------------------
+
+  getUpdateStatus(): Promise<UpdateStatus> {
+    return safeInvoke('get_update_status', undefined, () => ({
+      current_version: '1.0.0',
+      phase: 'idle',
+      latest_version: null,
+      release_notes: null,
+      release_url: 'https://github.com/CuO-kokomi/toprail/releases',
+      published_at: null,
+      asset_name: null,
+      asset_url: null,
+      checksum_url: null,
+      downloaded_bytes: 0,
+      total_bytes: null,
+      progress_percent: null,
+      last_checked_at: null,
+      error: null,
+    }));
+  },
+
+  checkForUpdates(): Promise<UpdateStatus> {
+    return safeInvoke('check_for_updates', undefined, () => ({
+      current_version: '1.0.0',
+      phase: 'up_to_date',
+      latest_version: '1.0.0',
+      release_notes: null,
+      release_url: 'https://github.com/CuO-kokomi/toprail/releases',
+      published_at: null,
+      asset_name: null,
+      asset_url: null,
+      checksum_url: null,
+      downloaded_bytes: 0,
+      total_bytes: null,
+      progress_percent: null,
+      last_checked_at: new Date().toISOString(),
+      error: null,
+    }));
+  },
+
+  installAvailableUpdate(): Promise<UpdateStatus> {
+    return safeInvoke('install_available_update', undefined, () => ({
+      current_version: '1.0.0',
+      phase: 'up_to_date',
+      latest_version: '1.0.0',
+      release_notes: null,
+      release_url: 'https://github.com/CuO-kokomi/toprail/releases',
+      published_at: null,
+      asset_name: null,
+      asset_url: null,
+      checksum_url: null,
+      downloaded_bytes: 0,
+      total_bytes: null,
+      progress_percent: null,
+      last_checked_at: new Date().toISOString(),
+      error: null,
+    }));
+  },
+
+  // --------------------------------------------------------------------------
   // Event Subscriptions (Tauri Push Events)
   // --------------------------------------------------------------------------
 
@@ -703,6 +766,7 @@ export const tauriBridge = {
       register<ClipboardState>('toprail://clipboard-updated', handlers.onClipboardUpdated),
       register<AppSettings>('toprail://settings-updated', handlers.onSettingsUpdated),
       register<string>('toprail://hud-context-action', handlers.onHudContextAction),
+      register<UpdateStatus>('toprail://update-status', handlers.onUpdateStatus),
     ]);
 
     return () => {
