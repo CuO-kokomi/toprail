@@ -83,8 +83,9 @@ const FALLBACK_SUBMENU_WIDTH_PX = 152;
 const STATUS_PEEK_DURATION_MS = 1800;
 const COMPACT_STRETCH_DURATION_MS = 2400;
 const ATTENTION_PEEK_POST_CLEAR_MS = 900;
-const LONG_PRESS_REPOSITION_MS = 350;
-const LONG_PRESS_CANCEL_MOVE_PX = 5;
+const FLOATING_HOVER_EXPAND_DELAY_MS = 280;
+const LONG_PRESS_REPOSITION_MS = 260;
+const REPOSITION_DRAG_ACTIVATION_PX = 4;
 
 /**
  * Exact notch-aware symmetrical title alignment replicated from NotchPanelView.swift:
@@ -136,6 +137,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   } = useHudStore();
 
   const islandRef = useRef<HTMLDivElement | null>(null);
+  const expandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekRetractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baselinePeekKeyRef = useRef<string | null>(null);
@@ -176,6 +178,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     rafId: number | null;
     pendingOffset: { x: number; y: number } | null;
     active: boolean;
+    fromExpandedHandle: boolean;
   } | null>(null);
   // The native context menu takes the pointer away from the WebView (a DOM mouseleave fires) and
   // blocks the main thread while it is open. Collapsing then would run the island's size animation
@@ -653,13 +656,36 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         clearTimeout(collapseTimerRef.current);
         collapseTimerRef.current = null;
       }
-      if (!expanded && !pendingApproval && !isRepositioningRef.current) {
-        setExpanded(true);
+      if (
+        !expanded &&
+        !pendingApproval &&
+        !isRepositioningRef.current &&
+        repositionSessionRef.current === null
+      ) {
+        if (settings.placement === 'floating_top') {
+          if (expandTimerRef.current) {
+            clearTimeout(expandTimerRef.current);
+          }
+          expandTimerRef.current = setTimeout(() => {
+            expandTimerRef.current = null;
+            if (!isRepositioningRef.current && repositionSessionRef.current === null) {
+              setExpanded(true);
+            }
+          }, FLOATING_HOVER_EXPAND_DELAY_MS);
+        } else {
+          setExpanded(true);
+        }
       }
     } else {
+      if (expandTimerRef.current) {
+        clearTimeout(expandTimerRef.current);
+        expandTimerRef.current = null;
+      }
       if (
         locked ||
         draggingId !== null ||
+        isRepositioningRef.current ||
+        repositionSessionRef.current !== null ||
         menuOpen ||
         nativeMenuOpenRef.current ||
         inlineMode !== 'widgets' ||
@@ -685,6 +711,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     menuOpen,
     pendingApproval,
     setExpanded,
+    settings.placement,
   ]);
 
   // Global keyboard shortcuts inside the island: Y / N / A for approvals, Esc to dismiss inline view.
@@ -854,12 +881,24 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     };
   }, [reorderWidgets, toggleWidget]);
 
+  const cancelPendingExpand = useCallback(() => {
+    if (expandTimerRef.current) {
+      clearTimeout(expandTimerRef.current);
+      expandTimerRef.current = null;
+    }
+  }, []);
+
   const cancelPendingCollapse = useCallback(() => {
     if (collapseTimerRef.current) {
       clearTimeout(collapseTimerRef.current);
       collapseTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => () => {
+    cancelPendingExpand();
+    cancelPendingCollapse();
+  }, [cancelPendingCollapse, cancelPendingExpand]);
 
   // True while the OS cursor is inside the island's on-screen rect. Used after the native menu
   // closes: the menu swallowed the pointer events, so the DOM cannot tell us whether the cursor
@@ -964,13 +1003,12 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     }
   }, [inTauri, updateSettings]);
 
-  const handleFloatingPillPointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || expanded || settings.placement !== 'floating_top') return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-no-reposition="true"]')) return;
-
+  const startRepositionSession = useCallback(
+    (e: ReactPointerEvent<HTMLElement>, immediate: boolean) => {
+      cancelPendingExpand();
+      cancelPendingCollapse();
       cancelRepositionSession(false);
+
       const baseX = settings.floating_offset_x ?? 0;
       const baseY = settings.floating_offset_y ?? 0;
       const session = {
@@ -986,31 +1024,63 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         timer: null as ReturnType<typeof setTimeout> | null,
         rafId: null as number | null,
         pendingOffset: null as { x: number; y: number } | null,
-        active: false,
+        active: immediate,
+        fromExpandedHandle: immediate,
       };
-      session.timer = setTimeout(() => {
-        if (repositionSessionRef.current !== session) return;
-        session.timer = null;
-        session.active = true;
+      if (immediate) {
         suppressNextClickRef.current = true;
         isRepositioningRef.current = true;
         setIsRepositioning(true);
         setMenuOpen(false);
         setLangSubmenuOpen(false);
-      }, LONG_PRESS_REPOSITION_MS);
+      } else {
+        session.timer = setTimeout(() => {
+          if (repositionSessionRef.current !== session) return;
+          session.timer = null;
+          session.active = true;
+          suppressNextClickRef.current = true;
+          isRepositioningRef.current = true;
+          setIsRepositioning(true);
+          setMenuOpen(false);
+          setLangSubmenuOpen(false);
+        }, LONG_PRESS_REPOSITION_MS);
+      }
       repositionSessionRef.current = session;
     },
     [
+      cancelPendingCollapse,
+      cancelPendingExpand,
       cancelRepositionSession,
-      expanded,
       settings.floating_offset_x,
       settings.floating_offset_y,
-      settings.placement,
     ],
   );
 
+  const handleFloatingPillPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || expanded || settings.placement !== 'floating_top') return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-no-reposition="true"]')) return;
+      startRepositionSession(e, false);
+    },
+    [expanded, settings.placement, startRepositionSession],
+  );
+
+  const handleExpandedGrabPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || settings.placement !== 'floating_top') return;
+      e.stopPropagation();
+      startRepositionSession(e, true);
+    },
+    [settings.placement, startRepositionSession],
+  );
+
   useEffect(() => {
-    if (expanded || settings.placement !== 'floating_top') {
+    if (settings.placement !== 'floating_top') {
+      cancelRepositionSession(false);
+      return;
+    }
+    if (expanded && !repositionSessionRef.current?.fromExpandedHandle) {
       cancelRepositionSession(false);
     }
   }, [cancelRepositionSession, expanded, settings.placement]);
@@ -1044,10 +1114,19 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
           e.clientX - session.startClientX,
           e.clientY - session.startClientY,
         );
-        if (dist > LONG_PRESS_CANCEL_MOVE_PX) {
-          cancelRepositionSession(false);
+        if (dist < REPOSITION_DRAG_ACTIVATION_PX) {
+          return;
         }
-        return;
+        if (session.timer !== null) {
+          clearTimeout(session.timer);
+          session.timer = null;
+        }
+        session.active = true;
+        suppressNextClickRef.current = true;
+        isRepositioningRef.current = true;
+        setIsRepositioning(true);
+        setMenuOpen(false);
+        setLangSubmenuOpen(false);
       }
 
       const nextX = Math.round(session.baseOffsetX + (e.screenX - session.startScreenX));
@@ -1091,18 +1170,36 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const handleMouseEnter = () => {
     cancelPendingCollapse();
     setHovered(true);
-    // Keep collapsed approval pill steady and suppress hover-expand while long-press repositioning.
-    if (!expanded && !pendingApproval && !isRepositioningRef.current) {
-      setExpanded(true);
+    // Keep collapsed approval pill steady and suppress hover-expand while repositioning.
+    if (
+      !expanded &&
+      !pendingApproval &&
+      !isRepositioningRef.current &&
+      repositionSessionRef.current === null
+    ) {
+      if (settings.placement === 'floating_top') {
+        cancelPendingExpand();
+        expandTimerRef.current = setTimeout(() => {
+          expandTimerRef.current = null;
+          if (!isRepositioningRef.current && repositionSessionRef.current === null) {
+            setExpanded(true);
+          }
+        }, FLOATING_HOVER_EXPAND_DELAY_MS);
+      } else {
+        setExpanded(true);
+      }
     }
   };
 
   const handleMouseLeave = () => {
+    cancelPendingExpand();
     setHovered(false);
-    // Keep open when locked, dragging, quick-menu open, typing inside a widget, or in inline view.
+    // Keep open when locked, dragging, repositioning, quick-menu open, typing inside a widget, or in inline view.
     if (
       locked ||
       draggingId !== null ||
+      isRepositioningRef.current ||
+      repositionSessionRef.current !== null ||
       menuOpen ||
       nativeMenuOpenRef.current ||
       inlineMode !== 'widgets' ||
@@ -1735,6 +1832,15 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               transition={{ duration: prefersReducedMotion ? 0.08 : 0.16 }}
               className="relative flex flex-col w-full h-full"
             >
+              {!isFlush && (
+                <div
+                  data-floating-drag-handle="true"
+                  onPointerDown={handleExpandedGrabPointerDown}
+                  className="group absolute top-0 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center w-16 h-3 cursor-grab active:cursor-grabbing"
+                >
+                  <span className="w-9 h-[3px] rounded-full bg-white/25 group-hover:bg-white/60 transition-colors" />
+                </div>
+              )}
               {inlineMode === 'question' && pendingQuestion ? (
                 <QuestionView
                   request={pendingQuestion}
