@@ -35,7 +35,8 @@
     "back_to_hud": "Zurück zur Leiste",
     "language": "Sprache",
     "drag_to_reorder": "Ziehen zum Sortieren",
-    "remove_widget": "{{widget}} entfernen"
+    "remove_widget": "{{widget}} entfernen",
+    "delete": "Löschen"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · {{count}} weitere",
-    "awaiting_detail": "Wartet auf Freigabe"
+    "awaiting_detail": "Wartet auf Freigabe",
+    "high_risk_badge": "Hohes Risiko"
   },
   "question": {
     "asking": "{{agent}} fragt",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "Prompt-Cache {{remaining}}",
     "cache_tokens_tooltip": "{{tokens}} gecachte Tokens · läuft in {{remaining}} ab",
     "subagents_badge": "{{count}} Subagenten",
-    "more_sessions": "+{{count}} weitere Sitzungen"
+    "more_sessions": "+{{count}} weitere Sitzungen",
+    "pin_pill": "An Kapsel anheften",
+    "unpin_pill": "Von Kapsel lösen"
   },
   "usage_cost": {
     "mode_quota": "Limit",
@@ -294,7 +298,11 @@
     "copy_item": "Erneut kopieren",
     "pin_item": "Anheften",
     "unpin_item": "Lösen",
-    "chars_count": "{{count}} Zeichen"
+    "chars_count": "{{count}} Zeichen",
+    "clear_unpinned_hint": "Nicht angeheftete Einträge löschen",
+    "open_url": "URL öffnen",
+    "reveal_path": "Im Dateimanager anzeigen",
+    "delete_item": "Eintrag löschen"
   },
   "translator": {
     "paste_and_translate": "Einfügen & Übersetzen",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "Basis-URL zurücksetzen & erneut versuchen",
     "inline_placeholder": "Eingeben & Enter…",
     "new_input": "Leeren & neu eingeben",
-    "screenshot_ocr": "Screenshot-OCR & Übersetzen"
+    "screenshot_ocr": "Screenshot-OCR & Übersetzen",
+    "auto_copy": "Auto-Kopieren",
+    "auto_copy_hint": "Übersetzungen automatisch in die Zwischenablage kopieren"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH Overlay",
       "tray_popover_fallback": "System-Tray-Popover-Fallback"
-    }
+    },
+    "test_approval": "Freigabe testen"
   },
   "settings_view": {
     "title": "Einstellungen",
@@ -546,7 +557,9 @@
     "update_status_installing": "Installiere Update und starte neu…",
     "update_status_ready": "Installer geöffnet — Update abschließen",
     "update_status_error": "Update fehlgeschlagen: {{error}}",
-    "view_release_notes": "GitHub-Release"
+    "view_release_notes": "GitHub-Release",
+    "auto_install_hooks_label": "Agent-Hooks automatisch verbinden",
+    "auto_install_hooks_desc": "Erkannte KI-Agenten beim Start sichern und automatisch verbinden"
   },
   "demo": {
     "badge": "Browser-Vorschau",

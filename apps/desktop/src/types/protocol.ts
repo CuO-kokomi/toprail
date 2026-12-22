@@ -382,6 +382,8 @@ export interface AppSettings {
   launch_at_login: boolean;
   auto_check_updates: boolean;
   auto_install_updates: boolean;
+  auto_install_hooks: boolean;
+  translator_auto_copy: boolean;
   clipboard_opt_in: boolean;
   global_shortcuts_opt_in: boolean;
   global_shortcuts_enabled: boolean;

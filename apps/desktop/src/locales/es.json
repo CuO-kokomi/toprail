@@ -35,7 +35,8 @@
     "back_to_hud": "Volver a la barra",
     "language": "Idioma",
     "drag_to_reorder": "Arrastra para reordenar",
-    "remove_widget": "Quitar {{widget}}"
+    "remove_widget": "Quitar {{widget}}",
+    "delete": "Eliminar"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · {{count}} más en cola",
-    "awaiting_detail": "Esperando aprobación"
+    "awaiting_detail": "Esperando aprobación",
+    "high_risk_badge": "Alto riesgo"
   },
   "question": {
     "asking": "{{agent}} pregunta",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "Caché TTL {{remaining}}",
     "cache_tokens_tooltip": "{{tokens}} tokens en caché · vence en {{remaining}}",
     "subagents_badge": "{{count}} subagentes",
-    "more_sessions": "+{{count}} sesiones más"
+    "more_sessions": "+{{count}} sesiones más",
+    "pin_pill": "Fijar en la cápsula",
+    "unpin_pill": "Desfijar de la cápsula"
   },
   "usage_cost": {
     "mode_quota": "Cuota",
@@ -294,7 +298,11 @@
     "copy_item": "Volver a copiar",
     "pin_item": "Fijar",
     "unpin_item": "Desfijar",
-    "chars_count": "{{count}} car."
+    "chars_count": "{{count}} car.",
+    "clear_unpinned_hint": "Borrar elementos no fijados",
+    "open_url": "Abrir URL",
+    "reveal_path": "Mostrar en el explorador",
+    "delete_item": "Eliminar entrada"
   },
   "translator": {
     "paste_and_translate": "Pegar y traducir",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "Restablecer URL y reintentar",
     "inline_placeholder": "Escribe y pulsa Enter…",
     "new_input": "Limpiar y escribir",
-    "screenshot_ocr": "Captura OCR y traducir"
+    "screenshot_ocr": "Captura OCR y traducir",
+    "auto_copy": "Autocopiar",
+    "auto_copy_hint": "Copiar automáticamente la traducción al portapapeles"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH Overlay",
       "tray_popover_fallback": "Modo bandeja del sistema"
-    }
+    },
+    "test_approval": "Probar aprobación"
   },
   "settings_view": {
     "title": "Preferencias",
@@ -546,7 +557,9 @@
     "update_status_installing": "Instalando y reiniciando…",
     "update_status_ready": "Instalador abierto — completa la actualización",
     "update_status_error": "Error al actualizar: {{error}}",
-    "view_release_notes": "Lanzamiento en GitHub"
+    "view_release_notes": "Lanzamiento en GitHub",
+    "auto_install_hooks_label": "Conectar hooks al iniciar",
+    "auto_install_hooks_desc": "Respalda y conecta automáticamente los agentes IA detectados"
   },
   "demo": {
     "badge": "Vista previa web",

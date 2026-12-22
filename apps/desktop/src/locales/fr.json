@@ -35,7 +35,8 @@
     "back_to_hud": "Retour à la barre",
     "language": "Langue",
     "drag_to_reorder": "Glisser pour réorganiser",
-    "remove_widget": "Retirer {{widget}}"
+    "remove_widget": "Retirer {{widget}}",
+    "delete": "Supprimer"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · +{{count}} en file",
-    "awaiting_detail": "En attente de validation"
+    "awaiting_detail": "En attente de validation",
+    "high_risk_badge": "Risque élevé"
   },
   "question": {
     "asking": "{{agent}} demande",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "Cache TTL {{remaining}}",
     "cache_tokens_tooltip": "{{tokens}} tokens en cache · expire dans {{remaining}}",
     "subagents_badge": "{{count}} sous-agents",
-    "more_sessions": "+{{count}} autres sessions"
+    "more_sessions": "+{{count}} autres sessions",
+    "pin_pill": "Épingler à la capsule",
+    "unpin_pill": "Détacher de la capsule"
   },
   "usage_cost": {
     "mode_quota": "Quota",
@@ -294,7 +298,11 @@
     "copy_item": "Recopier",
     "pin_item": "Épingler",
     "unpin_item": "Détacher",
-    "chars_count": "{{count}} car."
+    "chars_count": "{{count}} car.",
+    "clear_unpinned_hint": "Effacer les éléments non épinglés",
+    "open_url": "Ouvrir l’URL",
+    "reveal_path": "Afficher dans le gestionnaire de fichiers",
+    "delete_item": "Supprimer l’élément"
   },
   "translator": {
     "paste_and_translate": "Coller et traduire",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "Réinitialiser l'URL et réessayer",
     "inline_placeholder": "Saisir puis Entrée…",
     "new_input": "Effacer et saisir",
-    "screenshot_ocr": "Capture OCR et traduire"
+    "screenshot_ocr": "Capture OCR et traduire",
+    "auto_copy": "Copie auto",
+    "auto_copy_hint": "Copier automatiquement la traduction dans le presse-papiers"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH Overlay",
       "tray_popover_fallback": "Mode repli barre système"
-    }
+    },
+    "test_approval": "Tester l’approbation"
   },
   "settings_view": {
     "title": "Préférences",
@@ -546,7 +557,9 @@
     "update_status_installing": "Installation et redémarrage…",
     "update_status_ready": "Installateur ouvert — terminez la mise à jour",
     "update_status_error": "Échec de la mise à jour : {{error}}",
-    "view_release_notes": "Release GitHub"
+    "view_release_notes": "Release GitHub",
+    "auto_install_hooks_label": "Connecter les hooks au démarrage",
+    "auto_install_hooks_desc": "Sauvegarde et connecte automatiquement les agents IA détectés"
   },
   "demo": {
     "badge": "Aperçu navigateur",

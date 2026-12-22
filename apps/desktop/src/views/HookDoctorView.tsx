@@ -39,6 +39,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
     clearInstallPreview,
     installAgentHook,
     uninstallAgentHook,
+    simulateTestApproval,
   } = useHudStore();
 
   const agentName = (id: AgentId) => {
@@ -56,6 +57,14 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => void simulateTestApproval()}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-[12px] font-semibold text-amber-200 transition-colors"
+          >
+            <ShieldCheck className="w-3 h-3" />
+            <span>{t('doctor_view.test_approval')}</span>
+          </button>
           <button
             type="button"
             onClick={() => void refreshDoctor()}

@@ -128,10 +128,21 @@ jobs:
         shell: bash
         run: echo "${GITHUB_WORKSPACE}/apps/desktop/node_modules/.bin" >> "$GITHUB_PATH"
 
+      - name: Build and stage bundled toprail-hook sidecar
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --package toprail-hook-cli --target "${{ matrix.target }}"
+          mkdir -p crates/toprail-tauri/binaries
+          EXT=""
+          if [[ "${{ matrix.target }}" == *"windows"* ]]; then EXT=".exe"; fi
+          cp "target/${{ matrix.target }}/release/toprail-hook${EXT}" \
+             "crates/toprail-tauri/binaries/toprail-hook-${{ matrix.target }}${EXT}"
+
       - name: Build Tauri v2 installers (${{ matrix.bundles }})
         working-directory: crates/toprail-tauri
         shell: bash
-        run: tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
+        run: tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" --config '{"bundle":{"externalBin":["binaries/toprail-hook"]}}'
 
       - name: Collect release assets (Unix)
         if: runner.os != 'Windows'

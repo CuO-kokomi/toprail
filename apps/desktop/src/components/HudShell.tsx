@@ -42,12 +42,14 @@ import {
   resolveCollapsedBottleneckQuota,
   resolveRightEarKind,
   RightEarStatusIndicator,
+  getSessionStateColor,
   StatusOrb,
 } from '@/components/StatusVisuals';
 import type { TitleAlignment } from '@/components/WidgetCard';
 import { WidgetManagerDrawer } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
 import { formatElapsedCompact } from '@/lib/format';
+import { isHighRiskApproval } from '@/lib/approvalSafety';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { ActiveRect, ContextMenuLabels, OverlayTab, WidgetId } from '@/types/protocol';
@@ -117,6 +119,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     monitorMetrics,
     settings,
     fleet,
+    pinnedSessionId,
     costSummary,
     updateStatus,
     nowMs,
@@ -145,6 +148,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const prevPendingAttentionRef = useRef<boolean>(false);
   const lastReportedRectRef = useRef<ActiveRect | null>(null);
   const prevNativeHoveredRef = useRef<boolean>(false);
+  const lastAutoResizeAtRef = useRef<number>(0);
+  const lastPointerMoveAtRef = useRef<number>(0);
+  const prevPillStretchActiveRef = useRef<boolean>(false);
   const resyncHandlesRef = useRef<{
     raf: number | null;
     t150: ReturnType<typeof setTimeout> | null;
@@ -241,14 +247,42 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     return () => window.removeEventListener('pointerdown', onDocPointerDown);
   }, [menuOpen]);
 
-  // Determine dominant active session neutrally.
+  // Determine dominant active session with priority preemption:
+  // 1. Pending approval's session (highest priority)
+  // 2. User-pinned session (if still present in fleet)
+  // 3. Backend dominant_session_id -> error -> running -> thinking -> waiting -> first session
   const dominantSession = useMemo(() => {
+    if (pendingApproval) {
+      const approvalSession = fleet.sessions.find((s) => s.id === pendingApproval.session_id);
+      if (approvalSession) return approvalSession;
+    }
+    if (pinnedSessionId) {
+      const pinned = fleet.sessions.find((s) => s.id === pinnedSessionId);
+      if (pinned) return pinned;
+    }
     if (fleet.dominant_session_id) {
       const found = fleet.sessions.find((s) => s.id === fleet.dominant_session_id);
       if (found) return found;
     }
     return fleet.sessions[0] ?? null;
-  }, [fleet.dominant_session_id, fleet.sessions]);
+  }, [fleet.dominant_session_id, fleet.sessions, pendingApproval, pinnedSessionId]);
+
+  const highRiskPendingApproval = useMemo(
+    () => isHighRiskApproval(pendingApproval),
+    [pendingApproval],
+  );
+
+  // Subtle Apple-style bottom-rim micro-dots when >= 2 active sessions exist.
+  const multiAgentDots = useMemo(() => {
+    if (fleet.sessions.length < 2) return [];
+    const active = fleet.sessions.filter((s) => s.state.kind !== 'idle');
+    const source = active.length >= 2 ? active : fleet.sessions;
+    return source.slice(0, 3).map((s) => ({
+      id: s.id,
+      isDominant: dominantSession?.id === s.id,
+      color: getSessionStateColor(s.state),
+    }));
+  }, [dominantSession?.id, fleet.sessions]);
 
   const isCompacting = isSessionCompacting(dominantSession);
   const hasPendingAttention =
@@ -646,6 +680,25 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     monitorMetrics?.notch_height_logical,
   ]);
 
+  // Track user pointer movement and pill auto-resize timestamps so an expanding
+  // status stretch or downward peek colliding with a stationary cursor never
+  // falsely triggers hover-expand.
+  useEffect(() => {
+    const onMove = () => {
+      lastPointerMoveAtRef.current = Date.now();
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onMove);
+  }, []);
+
+  useEffect(() => {
+    const stretchActive = isCompactStretched || showPeekLine;
+    if (stretchActive && !prevPillStretchActiveRef.current) {
+      lastAutoResizeAtRef.current = Date.now();
+    }
+    prevPillStretchActiveRef.current = stretchActive;
+  }, [isCompactStretched, showPeekLine]);
+
   // Drive expand/collapse cleanly from native OS hit-test hover transitions in Tauri.
   useEffect(() => {
     if (!inTauri) return;
@@ -657,9 +710,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         clearTimeout(collapseTimerRef.current);
         collapseTimerRef.current = null;
       }
+      const now = Date.now();
+      const hitByAutoResize =
+        now - lastAutoResizeAtRef.current < 550 && now - lastPointerMoveAtRef.current > 250;
       if (
         !expanded &&
         !pendingApproval &&
+        !hitByAutoResize &&
         !isRepositioningRef.current &&
         repositionSessionRef.current === null
       ) {
@@ -748,16 +805,14 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       }
 
       if (isTyping || !pendingApproval) return;
-      const key = ev.key.toLowerCase();
-      if (key === 'y') {
+      // Modifier-guarded approval shortcuts only (Cmd/Ctrl+Enter allow, Cmd/Ctrl+Backspace deny)
+      // so stray single-letter typing can never accidentally approve a command.
+      if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') {
         ev.preventDefault();
         void resolveApproval(pendingApproval.request_id, { decision: 'allow' });
-      } else if (key === 'n') {
+      } else if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Backspace') {
         ev.preventDefault();
         void resolveApproval(pendingApproval.request_id, { decision: 'deny', reason: null });
-      } else if (key === 'a' && pendingApproval.supports_always_allow) {
-        ev.preventDefault();
-        void resolveApproval(pendingApproval.request_id, { decision: 'always_allow' });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1180,10 +1235,14 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const handleMouseEnter = () => {
     cancelPendingCollapse();
     setHovered(true);
-    // Keep collapsed approval pill steady and suppress hover-expand while repositioning.
+    const now = Date.now();
+    const hitByAutoResize =
+      now - lastAutoResizeAtRef.current < 550 && now - lastPointerMoveAtRef.current > 250;
+    // Keep collapsed approval pill steady and suppress hover-expand while repositioning or auto-stretching.
     if (
       !expanded &&
       !pendingApproval &&
+      !hitByAutoResize &&
       !isRepositioningRef.current &&
       repositionSessionRef.current === null
     ) {
@@ -1543,7 +1602,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               {/* Primary slim collapsed notch pill row */}
               <div
                 style={{ height: collapsedBaseHeight }}
-                className={`flex items-center justify-between shrink-0 ${
+                className={`relative flex items-center justify-between shrink-0 ${
                   isNotchedFlush ? 'px-0 gap-0' : 'px-2.5 gap-2'
                 }`}
               >
@@ -1794,6 +1853,27 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     </div>
                   </button>
                 )}
+
+                {/* Apple-grade micro pill-dot indicator along bottom rim when >= 2 agents are active */}
+                {!pendingApproval && !isNotchedFlush && multiAgentDots.length >= 2 && (
+                  <div
+                    data-multi-agent-dots="true"
+                    className="pointer-events-none absolute bottom-[2.5px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-[3.5px]"
+                  >
+                    {multiAgentDots.map((dot) => (
+                      <span
+                        key={dot.id}
+                        className={`rounded-full transition-all duration-300 ${
+                          dot.isDominant ? 'w-[8px] h-[3px]' : 'w-[3px] h-[3px] opacity-80'
+                        }`}
+                        style={{
+                          backgroundColor: dot.color,
+                          boxShadow: dot.isDominant ? `0 0 6px ${dot.color}` : `0 0 3px ${dot.color}`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Optional 24px spring peek row below collapsed pill */}
@@ -1808,7 +1888,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     transition={{ duration: prefersReducedMotion ? 0.08 : 0.16 }}
                     className="flex items-center justify-center gap-1.5 h-[24px] px-3 border-t border-white/[0.07] shrink-0"
                   >
-                    {pendingApproval && pendingApproval.supports_always_allow ? (
+                    {pendingApproval && pendingApproval.supports_always_allow && !highRiskPendingApproval ? (
                       <button
                         type="button"
                         onClick={(e) => {

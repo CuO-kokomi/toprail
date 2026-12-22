@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ArrowUpRight, LayoutGrid, ShieldAlert } from 'lucide-react';
+import { ArrowUpRight, LayoutGrid, Pin, ShieldAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { isHighRiskApproval } from '@/lib/approvalSafety';
 import {
   AgentBadge,
   AgentBrandIcon,
@@ -26,6 +27,8 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
   const {
     fleet,
     nowMs,
+    pinnedSessionId,
+    setPinnedSessionId,
     selectedAgentFilter,
     setSelectedAgentFilter,
     resolveApproval,
@@ -34,6 +37,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const pendingApproval: ApprovalRequest | undefined = fleet.pending_approvals[0];
+  const highRiskApproval = isHighRiskApproval(pendingApproval);
 
   const filteredSessions = selectedAgentFilter
     ? fleet.sessions.filter((s) => s.agent_id === selectedAgentFilter)
@@ -138,13 +142,24 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
           <div className="flex items-start gap-2 min-w-0">
             <AgentBadge agentId={pendingApproval.agent_id} size={22} />
             <div className="min-w-0 flex-1">
-              <div className="text-[12.5px] font-bold text-amber-300 truncate">
-                {fleet.pending_approvals.length > 1
-                  ? t('approval.queued_suffix', {
-                      tool: pendingApproval.tool_name,
-                      count: fleet.pending_approvals.length - 1,
-                    })
-                  : pendingApproval.tool_name}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className={`text-[12.5px] font-bold truncate ${
+                    highRiskApproval ? 'text-rose-300' : 'text-amber-300'
+                  }`}
+                >
+                  {fleet.pending_approvals.length > 1
+                    ? t('approval.queued_suffix', {
+                        tool: pendingApproval.tool_name,
+                        count: fleet.pending_approvals.length - 1,
+                      })
+                    : pendingApproval.tool_name}
+                </span>
+                {highRiskApproval && (
+                  <span className="px-1.5 py-[1px] rounded-full bg-rose-500/25 border border-rose-400/40 text-[9.5px] font-bold text-rose-200 shrink-0">
+                    {t('approval.high_risk_badge')}
+                  </span>
+                )}
               </div>
               <p className="text-[11px] font-mono text-white/75 line-clamp-2 break-all leading-tight mt-0.5">
                 {pendingApproval.summary ?? t('approval.awaiting_detail')}
@@ -161,9 +176,6 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                 className="flex items-center justify-center gap-1 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11.5px] font-bold transition-colors"
               >
                 <span>{t('approval.allow')}</span>
-                <kbd className="text-[9.5px] px-1 rounded bg-black/15 font-mono">
-                  {t('approval.shortcut_allow')}
-                </kbd>
               </button>
               <button
                 type="button"
@@ -177,13 +189,10 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                 className="flex items-center justify-center gap-1 py-1 rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 text-[11.5px] font-bold transition-colors"
               >
                 <span>{t('approval.deny')}</span>
-                <kbd className="text-[9.5px] px-1 rounded bg-black/15 font-mono">
-                  {t('approval.shortcut_deny')}
-                </kbd>
               </button>
             </div>
 
-            {pendingApproval.supports_always_allow && (
+            {pendingApproval.supports_always_allow && !highRiskApproval && (
               <button
                 type="button"
                 onClick={() =>
@@ -195,9 +204,6 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                 className="flex items-center justify-center gap-1 py-1 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[11px] font-bold transition-colors"
               >
                 <span>{t('approval.always_allow')}</span>
-                <kbd className="text-[9.5px] px-1 rounded bg-black/15 font-mono">
-                  {t('approval.shortcut_always')}
-                </kbd>
               </button>
             )}
           </div>
@@ -209,34 +215,58 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
               <div className="flex flex-col gap-0.5 flex-1 min-h-0">
                 {filteredSessions.slice(0, 3).map((session) => {
                   const isHovered = hoveredId === session.id;
+                  const isPinned = pinnedSessionId === session.id;
                   const stateColor = getSessionStateColor(session.state);
                   const rowRight = compactRowStatus(session, isHovered);
                   const tooltip = sessionTooltip(session);
                   return (
-                    <button
+                    <div
                       key={session.id}
-                      type="button"
-                      title={tooltip}
-                      onClick={() => void focusSession(session.id)}
                       onMouseEnter={() => setHoveredId(session.id)}
                       onMouseLeave={() => setHoveredId(null)}
-                      className="flex items-center gap-1 px-0.5 py-[3px] rounded-lg hover:bg-white/10 transition-colors text-start w-full min-w-0"
+                      className="group flex items-center gap-0.5 rounded-lg hover:bg-white/10 transition-colors w-full min-w-0"
                     >
-                      <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: stateColor }}
-                      />
-                      <AgentBrandIcon agentId={session.agent_id} size={11} />
-                      <span className="text-[11.5px] font-semibold text-white/92 truncate flex-1 min-w-[44px]">
-                        {session.project_name ?? session.id.slice(0, 8)}
-                      </span>
-                      <span
-                        className="text-[10.5px] font-semibold tabular-nums whitespace-nowrap shrink-0"
-                        style={{ color: isHovered ? '#ffffff' : stateColor }}
+                      <button
+                        type="button"
+                        title={tooltip}
+                        onClick={() => void focusSession(session.id)}
+                        className="flex items-center gap-1 px-0.5 py-[3px] text-start flex-1 min-w-0"
                       >
-                        {rowRight}
-                      </span>
-                    </button>
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: stateColor }}
+                        />
+                        <AgentBrandIcon agentId={session.agent_id} size={11} />
+                        <span className="text-[11.5px] font-semibold text-white/92 truncate flex-1 min-w-[40px]">
+                          {session.project_name ?? session.id.slice(0, 8)}
+                        </span>
+                        <span
+                          className="text-[10.5px] font-semibold tabular-nums whitespace-nowrap shrink-0"
+                          style={{ color: isHovered ? '#ffffff' : stateColor }}
+                        >
+                          {rowRight}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        data-no-drag="true"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPinnedSessionId(isPinned ? null : session.id);
+                        }}
+                        title={isPinned ? t('agent_status.unpin_pill') : t('agent_status.pin_pill')}
+                        aria-label={
+                          isPinned ? t('agent_status.unpin_pill') : t('agent_status.pin_pill')
+                        }
+                        className={`p-0.5 rounded transition-opacity shrink-0 ${
+                          isPinned
+                            ? 'text-sky-300 opacity-100'
+                            : 'text-white/40 hover:text-white/90 opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
+                        <Pin className={`w-2.5 h-2.5 ${isPinned ? 'fill-current' : ''}`} />
+                      </button>
+                    </div>
                   );
                 })}
                 {focusedSession?.prompt_cache && (

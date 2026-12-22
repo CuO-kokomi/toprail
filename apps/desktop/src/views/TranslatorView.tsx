@@ -59,6 +59,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     translatorDraft,
     translatorFocusSeq,
     translate,
+    deleteTranslationEntry,
     setTranslatorDraft,
     clearTranslationError,
     updateSettings,
@@ -264,6 +265,11 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         if (res.target_lang && res.target_lang !== targetLang) {
           setTargetLang(res.target_lang);
         }
+        if (settings.translator_auto_copy && res.translated_text.trim()) {
+          void tauriBridge.copyText(res.translated_text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1400);
+        }
       }
     },
     [
@@ -273,6 +279,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       prefs.models,
       prefs.openAiPreset,
       resolveEffectiveTarget,
+      settings.translator_auto_copy,
       sourceLang,
       sourceText,
       targetLang,
@@ -1024,6 +1031,21 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                onClick={() =>
+                  void updateSettings({ translator_auto_copy: !settings.translator_auto_copy })
+                }
+                title={t('translator.auto_copy_hint')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] font-semibold transition-colors whitespace-nowrap ${
+                  settings.translator_auto_copy
+                    ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-400/35'
+                    : 'bg-white/8 text-white/60 hover:text-white/90 hover:bg-white/14'
+                }`}
+              >
+                <Check className="w-2.5 h-2.5" />
+                <span>{t('translator.auto_copy')}</span>
+              </button>
+              <button
+                type="button"
                 disabled={!outputText}
                 onClick={handleSpeak}
                 aria-label={t('translator.speak')}
@@ -1053,20 +1075,32 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             {t('translator.recent_history')}:
           </span>
           {translations.slice(0, 6).map((item) => (
-            <button
+            <div
               key={item.id}
-              type="button"
-              onClick={() => {
-                setSourceText(item.source_text);
-                setOutputText(item.translated_text);
-                setDetectedLang(item.detected_source_lang);
-                setTargetLang(item.target_lang);
-                clearTranslationError();
-              }}
-              className="px-2 py-0.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-[12px] text-white/75 truncate max-w-[180px] shrink-0"
+              className="group inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-[12px] text-white/75 shrink-0 max-w-[200px]"
             >
-              {item.source_text}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSourceText(item.source_text);
+                  setOutputText(item.translated_text);
+                  setDetectedLang(item.detected_source_lang);
+                  setTargetLang(item.target_lang);
+                  clearTranslationError();
+                }}
+                className="truncate text-start"
+              >
+                {item.source_text}
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteTranslationEntry(item.id)}
+                aria-label={t('common.delete')}
+                className="p-0.5 rounded-full text-white/35 hover:text-rose-300 opacity-60 group-hover:opacity-100 transition-opacity shrink-0"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </div>
           ))}
         </div>
       )}

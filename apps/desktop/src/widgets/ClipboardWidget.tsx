@@ -1,17 +1,45 @@
 import { useState } from 'react';
 import {
   Check,
+  Code2,
+  ExternalLink,
+  FolderOpen,
+  Link2,
   Pin,
   Play,
   Search,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { WidgetCard } from '@/components/WidgetCard';
 import { tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { WidgetChromeProps } from '@/widgets/AgentStatusWidget';
+
+type ClipboardContentKind = 'url' | 'path' | 'code' | 'text';
+
+function classifyClipboardText(raw: string): ClipboardContentKind {
+  const trimmed = raw.trim();
+  if (/^https?:\/\/\S+$/i.test(trimmed)) return 'url';
+  if (
+    !/\s/.test(trimmed) &&
+    !trimmed.includes('://') &&
+    (/^(\/|~\/|[a-zA-Z]:[\\/])/.test(trimmed) && trimmed.length >= 3)
+  ) {
+    return 'path';
+  }
+  if (
+    trimmed.includes('\n') ||
+    /(\b(const|let|var|function|import|export|class|def|fn|pub|struct|SELECT|FROM)\b|=>|\{\s*\n|<\/[a-z]+>)/i.test(
+      trimmed,
+    )
+  ) {
+    return 'code';
+  }
+  return 'text';
+}
 
 export function ClipboardWidget(chrome: WidgetChromeProps) {
   const { t } = useTranslation();
@@ -22,17 +50,23 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
     setClipboardPaused,
     clearClipboard,
     toggleClipboardPin,
+    deleteClipboardEntry,
+    revealLocalPath,
+    openUrl,
   } = useHudStore();
 
   const [query, setQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [hoveredPreview, setHoveredPreview] = useState<string | null>(null);
 
   const enabled = settings.clipboard_opt_in && (clipboard?.enabled ?? settings.clipboard_opt_in);
   const paused = clipboard?.paused ?? false;
-  const items = (clipboard?.items ?? []).filter((item) => {
-    const q = query.trim().toLowerCase();
-    return !q || item.text.toLowerCase().includes(q);
-  });
+  const items = [...(clipboard?.items ?? [])]
+    .filter((item) => {
+      const q = query.trim().toLowerCase();
+      return !q || item.text.toLowerCase().includes(q);
+    })
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
   const handleCopy = async (id: string, text: string) => {
     await tauriBridge.copyText(text);
@@ -75,7 +109,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
               data-no-drag="true"
               onClick={() => void clearClipboard()}
               aria-label={t('clipboard.clear_all')}
-              title={t('clipboard.clear_all')}
+              title={t('clipboard.clear_unpinned_hint')}
               className="p-0.5 rounded text-white/55 hover:text-rose-400 transition-colors"
             >
               <Trash2 className="w-3 h-3" />
@@ -108,7 +142,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
           </button>
         </div>
       ) : (
-        <div className="flex flex-col gap-1 h-full min-h-0">
+        <div className="relative flex flex-col gap-1 h-full min-h-0">
           <div className="flex items-center gap-1 shrink-0">
             <div className="relative flex-1 min-w-0">
               <Search className="w-2.5 h-2.5 text-white/40 absolute start-2 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -140,39 +174,114 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
             </div>
           ) : (
             <div className="flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto toprail-scroll pe-0.5">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-1 rounded-lg toprail-tile px-2 py-1 text-start"
-                >
-                  <button
-                    type="button"
-                    data-no-drag="true"
-                    onClick={() => void handleCopy(item.id, item.text)}
-                    title={t('clipboard.copy_item')}
-                    className="flex-1 min-w-0 text-start"
+              {items.map((item) => {
+                const kind = classifyClipboardText(item.text);
+                const isCopied = copiedId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    onMouseEnter={() => {
+                      if (item.text.length > 26 || item.text.includes('\n')) {
+                        setHoveredPreview(item.text);
+                      }
+                    }}
+                    onMouseLeave={() => setHoveredPreview(null)}
+                    className={`group flex items-center gap-1 rounded-lg toprail-tile px-1.5 py-1 text-start transition-colors ${
+                      isCopied ? 'ring-1 ring-emerald-400/60 bg-emerald-400/12' : ''
+                    }`}
                   >
-                    <p className="text-[11px] font-mono text-white/85 truncate leading-tight">
-                      {item.preview}
-                    </p>
-                  </button>
-                  {copiedId === item.id ? (
-                    <Check className="w-3 h-3 text-emerald-400 shrink-0" />
-                  ) : (
+                    {kind === 'url' && <Link2 className="w-2.5 h-2.5 text-sky-300/80 shrink-0" />}
+                    {kind === 'path' && (
+                      <FolderOpen className="w-2.5 h-2.5 text-amber-300/80 shrink-0" />
+                    )}
+                    {kind === 'code' && (
+                      <Code2 className="w-2.5 h-2.5 text-violet-300/80 shrink-0" />
+                    )}
                     <button
                       type="button"
                       data-no-drag="true"
-                      onClick={() => void toggleClipboardPin(item.id)}
-                      aria-label={item.pinned ? t('clipboard.unpin_item') : t('clipboard.pin_item')}
-                      className={`p-0.5 rounded shrink-0 transition-colors ${
-                        item.pinned ? 'text-amber-300' : 'text-white/35 hover:text-white/75'
-                      }`}
+                      onClick={() => void handleCopy(item.id, item.text)}
+                      title={item.text}
+                      className="flex-1 min-w-0 text-start"
                     >
-                      <Pin className="w-2.5 h-2.5" />
+                      <p className="text-[11px] font-mono text-white/85 truncate leading-tight">
+                        {item.preview}
+                      </p>
                     </button>
-                  )}
-                </div>
-              ))}
+
+                    {isCopied ? (
+                      <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                    ) : (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {kind === 'url' && (
+                          <button
+                            type="button"
+                            data-no-drag="true"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void openUrl(item.text.trim());
+                            }}
+                            title={t('clipboard.open_url')}
+                            aria-label={t('clipboard.open_url')}
+                            className="p-0.5 rounded text-sky-300/75 hover:text-sky-200 opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                        {kind === 'path' && (
+                          <button
+                            type="button"
+                            data-no-drag="true"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void revealLocalPath(item.text.trim());
+                            }}
+                            title={t('clipboard.reveal_path')}
+                            aria-label={t('clipboard.reveal_path')}
+                            className="p-0.5 rounded text-amber-300/75 hover:text-amber-200 opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <FolderOpen className="w-2.5 h-2.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-no-drag="true"
+                          onClick={() => void toggleClipboardPin(item.id)}
+                          aria-label={
+                            item.pinned ? t('clipboard.unpin_item') : t('clipboard.pin_item')
+                          }
+                          className={`p-0.5 rounded transition-colors ${
+                            item.pinned ? 'text-amber-300' : 'text-white/35 hover:text-white/75'
+                          }`}
+                        >
+                          <Pin className="w-2.5 h-2.5" />
+                        </button>
+                        <button
+                          type="button"
+                          data-no-drag="true"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void deleteClipboardEntry(item.id);
+                          }}
+                          title={t('clipboard.delete_item')}
+                          aria-label={t('clipboard.delete_item')}
+                          className="p-0.5 rounded text-white/35 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {hoveredPreview && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 rounded-lg bg-slate-950/92 border border-white/15 px-2 py-1.5 shadow-lg backdrop-blur-md">
+              <p className="text-[10px] font-mono text-white/90 line-clamp-3 break-all leading-snug whitespace-pre-wrap">
+                {hoveredPreview}
+              </p>
             </div>
           )}
         </div>

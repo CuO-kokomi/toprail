@@ -35,7 +35,8 @@
     "back_to_hud": "Voltar à barra",
     "language": "Idioma",
     "drag_to_reorder": "Arraste para reordenar",
-    "remove_widget": "Remover {{widget}}"
+    "remove_widget": "Remover {{widget}}",
+    "delete": "Excluir"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · +{{count}} na fila",
-    "awaiting_detail": "Aguardando aprovação"
+    "awaiting_detail": "Aguardando aprovação",
+    "high_risk_badge": "Alto risco"
   },
   "question": {
     "asking": "{{agent}} pergunta",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "Cache TTL {{remaining}}",
     "cache_tokens_tooltip": "{{tokens}} tokens em cache · expira em {{remaining}}",
     "subagents_badge": "{{count}} subagentes",
-    "more_sessions": "+{{count}} sessões"
+    "more_sessions": "+{{count}} sessões",
+    "pin_pill": "Fixar na cápsula",
+    "unpin_pill": "Desafixar da cápsula"
   },
   "usage_cost": {
     "mode_quota": "Cota",
@@ -294,7 +298,11 @@
     "copy_item": "Copiar novamente",
     "pin_item": "Fixar",
     "unpin_item": "Desafixar",
-    "chars_count": "{{count}} car."
+    "chars_count": "{{count}} car.",
+    "clear_unpinned_hint": "Limpar itens não fixados",
+    "open_url": "Abrir URL",
+    "reveal_path": "Mostrar no explorador",
+    "delete_item": "Excluir item"
   },
   "translator": {
     "paste_and_translate": "Colar e traduzir",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "Restaurar URL e tentar novamente",
     "inline_placeholder": "Digite e pressione Enter…",
     "new_input": "Limpar e digitar",
-    "screenshot_ocr": "Captura OCR e traduzir"
+    "screenshot_ocr": "Captura OCR e traduzir",
+    "auto_copy": "Cópia auto",
+    "auto_copy_hint": "Copiar automaticamente a tradução para a área de transferência"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH Overlay",
       "tray_popover_fallback": "Modo bandeja do sistema"
-    }
+    },
+    "test_approval": "Testar aprovação"
   },
   "settings_view": {
     "title": "Preferências",
@@ -546,7 +557,9 @@
     "update_status_installing": "Instalando e reiniciando…",
     "update_status_ready": "Instalador aberto — conclua a atualização",
     "update_status_error": "Falha na atualização: {{error}}",
-    "view_release_notes": "Release no GitHub"
+    "view_release_notes": "Release no GitHub",
+    "auto_install_hooks_label": "Conectar hooks ao iniciar",
+    "auto_install_hooks_desc": "Faz backup e conecta automaticamente agentes de IA detectados"
   },
   "demo": {
     "badge": "Prévia no navegador",

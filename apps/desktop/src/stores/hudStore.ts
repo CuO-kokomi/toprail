@@ -84,6 +84,7 @@ interface HudStoreState {
   // Multi-agent core state (strictly agent-neutral defaults)
   agents: AgentDescriptor[];
   fleet: SessionFleetState;
+  pinnedSessionId: string | null;
   selectedAgentFilter: AgentId | null;
   selectedUsageAgent: AgentId;
   costSummary: CostSummary | null;
@@ -132,6 +133,7 @@ interface HudStoreState {
   resetDefaultWidgets: () => Promise<void>;
 
   // Agent & approval actions
+  setPinnedSessionId: (sessionId: string | null) => void;
   setSelectedAgentFilter: (agentId: AgentId | null) => void;
   setSelectedUsageAgent: (agentId: AgentId) => void;
   resolveApproval: (requestId: string, decision: ApprovalDecision) => Promise<void>;
@@ -155,7 +157,11 @@ interface HudStoreState {
   setClipboardPaused: (paused: boolean) => Promise<void>;
   clearClipboard: () => Promise<void>;
   toggleClipboardPin: (id: string) => Promise<void>;
+  deleteClipboardEntry: (id: string) => Promise<void>;
+  revealLocalPath: (path: string) => Promise<void>;
+  simulateTestApproval: () => Promise<void>;
   translate: (req: TranslationRequest) => Promise<TranslationResult | null>;
+  deleteTranslationEntry: (id: string) => void;
   setTranslatorDraft: (draft: { text: string; autoRun: boolean } | null) => void;
   requestTranslatorFocus: () => void;
   clearTranslationError: () => void;
@@ -214,6 +220,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
 
   agents: [],
   fleet: emptyFleet,
+  pinnedSessionId: null,
   selectedAgentFilter: null,
   selectedUsageAgent: 'codex',
   costSummary: null,
@@ -431,7 +438,19 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
 
   updateSettings: async (patch) => {
     const seq = ++settingsMutationSeq;
-    const next: AppSettings = { ...get().settings, ...patch };
+    const prev = get().settings;
+    const placementSmartPatch: Partial<AppSettings> =
+      patch.placement && patch.placement !== prev.placement
+        ? {
+            compact_collapsed_pill:
+              patch.compact_collapsed_pill ?? patch.placement === 'floating_top',
+            peek_on_status_change:
+              patch.peek_on_status_change ?? patch.placement === 'flush_top',
+            peek_notifications:
+              patch.peek_notifications ?? patch.placement === 'flush_top',
+          }
+        : {};
+    const next: AppSettings = { ...prev, ...placementSmartPatch, ...patch };
     set({ settings: next });
     if (patch.locale) {
       await loadAndSetLocale(patch.locale);
@@ -492,6 +511,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     await get().updateSettings({ active_widgets: createDefaultWidgets() });
   },
 
+  setPinnedSessionId: (pinnedSessionId) => set({ pinnedSessionId }),
   setSelectedAgentFilter: (selectedAgentFilter) => set({ selectedAgentFilter }),
   setSelectedUsageAgent: (selectedUsageAgent) => set({ selectedUsageAgent }),
 
@@ -625,6 +645,29 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   toggleClipboardPin: async (id) => {
     const clipboard = await tauriBridge.toggleClipboardPin(id);
     set({ clipboard });
+  },
+
+  deleteClipboardEntry: async (id) => {
+    const clipboard = await tauriBridge.deleteClipboardEntry(id);
+    set({ clipboard });
+  },
+
+  revealLocalPath: async (path) => {
+    await tauriBridge.revealLocalPath(path);
+  },
+
+  simulateTestApproval: async () => {
+    if (!tauriBridge.isTauri()) {
+      get().simulateApproval();
+      return;
+    }
+    await tauriBridge.simulateTestApproval();
+  },
+
+  deleteTranslationEntry: (id) => {
+    set((state) => ({
+      translations: state.translations.filter((item) => item.id !== id),
+    }));
   },
 
   translate: async (req) => {

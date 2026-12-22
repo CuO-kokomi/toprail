@@ -35,7 +35,8 @@
     "back_to_hud": "Back to rail",
     "language": "Language",
     "drag_to_reorder": "Drag to reorder",
-    "remove_widget": "Remove {{widget}}"
+    "remove_widget": "Remove {{widget}}",
+    "delete": "Delete"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · {{count}} more queued",
-    "awaiting_detail": "Waiting for approval"
+    "awaiting_detail": "Waiting for approval",
+    "high_risk_badge": "High Risk"
   },
   "question": {
     "asking": "{{agent}} is asking",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "Prompt cache {{remaining}}",
     "cache_tokens_tooltip": "{{tokens}} cached tokens · expires in {{remaining}}",
     "subagents_badge": "{{count}} subagents",
-    "more_sessions": "+{{count}} more sessions"
+    "more_sessions": "+{{count}} more sessions",
+    "pin_pill": "Pin to collapsed capsule",
+    "unpin_pill": "Unpin from capsule"
   },
   "usage_cost": {
     "mode_quota": "Quota",
@@ -294,7 +298,11 @@
     "copy_item": "Copy back to clipboard",
     "pin_item": "Pin item",
     "unpin_item": "Unpin item",
-    "chars_count": "{{count}} chars"
+    "chars_count": "{{count}} chars",
+    "clear_unpinned_hint": "Clear unpinned items (keeps pinned)",
+    "open_url": "Open URL",
+    "reveal_path": "Reveal in File Manager",
+    "delete_item": "Delete entry"
   },
   "translator": {
     "paste_and_translate": "Paste & Translate",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "Reset Base URL & Retry",
     "inline_placeholder": "Type & press Enter…",
     "new_input": "Clear & type new text",
-    "screenshot_ocr": "Screenshot OCR & Translate"
+    "screenshot_ocr": "Screenshot OCR & Translate",
+    "auto_copy": "Auto-Copy",
+    "auto_copy_hint": "Automatically copy translated text to clipboard"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH Overlay",
       "tray_popover_fallback": "System Tray Popover Fallback"
-    }
+    },
+    "test_approval": "Test Approval"
   },
   "settings_view": {
     "title": "Preferences",
@@ -546,7 +557,9 @@
     "update_status_installing": "Installing update and restarting…",
     "update_status_ready": "Installer opened — finish updating to restart",
     "update_status_error": "Update failed: {{error}}",
-    "view_release_notes": "GitHub Release"
+    "view_release_notes": "GitHub Release",
+    "auto_install_hooks_label": "Auto-Connect Agent Hooks",
+    "auto_install_hooks_desc": "Automatically back up and connect detected AI agents on startup"
   },
   "demo": {
     "badge": "Browser Preview",

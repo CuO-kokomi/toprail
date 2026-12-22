@@ -931,6 +931,91 @@ pub fn toggle_clipboard_pin(
 }
 
 #[tauri::command]
+pub fn delete_clipboard_entry(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<ClipboardState, String> {
+    let mut clip = state
+        .clipboard
+        .lock()
+        .map_err(|_| "clipboard_lock_poisoned".to_string())?;
+    let _ = clip.remove(&id);
+    Ok(clip.state().clone())
+}
+
+#[tauri::command]
+pub fn reveal_local_path(path: String) -> Result<(), String> {
+    let trimmed = path.trim().trim_matches(|c| c == '"' || c == '\'');
+    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
+        dirs::home_dir()
+            .map(|h| h.join(rest))
+            .unwrap_or_else(|| std::path::PathBuf::from(trimmed))
+    } else {
+        std::path::PathBuf::from(trimmed)
+    };
+    if !expanded.exists() {
+        return Err("path_not_found".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(&expanded)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(format!("/select,{}", expanded.display()))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let target = expanded.parent().unwrap_or(&expanded);
+        std::process::Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn simulate_test_approval(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), String> {
+    let Some(broker) = state.pending_broker() else {
+        return Err("loopback_server_not_ready".to_string());
+    };
+    let req_id = format!("test-approval-{}", chrono::Utc::now().timestamp_millis());
+    let approval = toprail_core::ApprovalRequest {
+        request_id: req_id,
+        session_id: Some("toprail-test-session".to_string()),
+        agent_id: AgentId::ClaudeCode,
+        tool_name: "Bash".to_string(),
+        tool_category: toprail_core::ToolCategory::Shell,
+        summary: Some("git status && echo \"Toprail approval test\"".to_string()),
+        raw_args: serde_json::json!({ "command": "git status && echo \"Toprail approval test\"" }),
+        supports_always_allow: true,
+        always_allow_rule: Some(serde_json::Value::String("Bash(git status*)".to_string())),
+        created_at: Utc::now(),
+    };
+    let (rx, guard) = broker.enqueue_approval_guarded(approval);
+    emit_fleet_snapshot(&app, &state);
+    let app_cleanup = app.clone();
+    let state_cleanup = Arc::clone(&state);
+    tauri::async_runtime::spawn(async move {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(60), rx).await;
+        drop(guard);
+        emit_fleet_snapshot(&app_cleanup, &state_cleanup);
+    });
+    Ok(())
+}
+
+#[tauri::command]
 pub fn read_clipboard_text() -> Result<String, String> {
     clipboard_guard::read_clipboard_text()
         .map(|opt| opt.unwrap_or_default())

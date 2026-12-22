@@ -35,7 +35,8 @@
     "back_to_hud": "レールに戻る",
     "language": "言語",
     "drag_to_reorder": "ドラッグで並替",
-    "remove_widget": "{{widget}} を非表示"
+    "remove_widget": "{{widget}} を非表示",
+    "delete": "削除"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · 他 {{count}} 件待機",
-    "awaiting_detail": "承認待ち"
+    "awaiting_detail": "承認待ち",
+    "high_risk_badge": "高リスク"
   },
   "question": {
     "asking": "{{agent}} からの質問",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "キャッシュ TTL {{remaining}}",
     "cache_tokens_tooltip": "{{tokens}} トークンキャッシュ済 · 残り {{remaining}}",
     "subagents_badge": "{{count}} サブエージェント",
-    "more_sessions": "他 {{count}} セッション"
+    "more_sessions": "他 {{count}} セッション",
+    "pin_pill": "カプセルに固定",
+    "unpin_pill": "固定を解除"
   },
   "usage_cost": {
     "mode_quota": "クォータ",
@@ -294,7 +298,11 @@
     "copy_item": "クリップボードに再コピー",
     "pin_item": "ピン留め",
     "unpin_item": "ピン解除",
-    "chars_count": "{{count}} 文字"
+    "chars_count": "{{count}} 文字",
+    "clear_unpinned_hint": "ピン留め以外の履歴をクリア",
+    "open_url": "URLを開く",
+    "reveal_path": "ファイルマネージャで表示",
+    "delete_item": "項目を削除"
   },
   "translator": {
     "paste_and_translate": "貼付して翻訳",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "URL をリセットして再試行",
     "inline_placeholder": "入力して Enter で翻訳…",
     "new_input": "クリアして新規入力",
-    "screenshot_ocr": "スクリーンショット OCR 翻訳"
+    "screenshot_ocr": "スクリーンショット OCR 翻訳",
+    "auto_copy": "自動コピー",
+    "auto_copy_hint": "翻訳完了後に結果を自動でクリップボードへコピー"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH オーバーレイ",
       "tray_popover_fallback": "システムトレイ代替モード"
-    }
+    },
+    "test_approval": "承認テスト"
   },
   "settings_view": {
     "title": "環境設定",
@@ -546,7 +557,9 @@
     "update_status_installing": "インストールして再起動中…",
     "update_status_ready": "インストーラーを開きました",
     "update_status_error": "アップデートに失敗しました: {{error}}",
-    "view_release_notes": "GitHub リリース"
+    "view_release_notes": "GitHub リリース",
+    "auto_install_hooks_label": "起動時にフックを自動接続",
+    "auto_install_hooks_desc": "検出されたAIエージェントを自動バックアップしてフック接続します"
   },
   "demo": {
     "badge": "ブラウザプレビュー",

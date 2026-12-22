@@ -514,6 +514,22 @@ export const tauriBridge = {
     });
   },
 
+  deleteClipboardEntry(id: string): Promise<ClipboardState> {
+    return safeInvoke('delete_clipboard_entry', { id }, () => {
+      const state = getDemoState();
+      state.clipboard.items = state.clipboard.items.filter((item) => item.id !== id);
+      return structuredClone(state.clipboard);
+    });
+  },
+
+  revealLocalPath(path: string): Promise<void> {
+    return safeInvoke('reveal_local_path', { path }, () => undefined);
+  },
+
+  simulateTestApproval(): Promise<void> {
+    return safeInvoke('simulate_test_approval', undefined, () => undefined);
+  },
+
   writeClipboardText(text: string): Promise<boolean> {
     if (isTauriRuntime()) {
       return invoke<boolean>('write_clipboard_text', { text }).catch(() => {

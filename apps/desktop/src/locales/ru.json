@@ -35,7 +35,8 @@
     "back_to_hud": "Назад к панели",
     "language": "Язык",
     "drag_to_reorder": "Перетащите для сортировки",
-    "remove_widget": "Убрать {{widget}}"
+    "remove_widget": "Убрать {{widget}}",
+    "delete": "Удалить"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · ещё {{count}} в очереди",
-    "awaiting_detail": "Ожидает подтверждения"
+    "awaiting_detail": "Ожидает подтверждения",
+    "high_risk_badge": "Опасно"
   },
   "question": {
     "asking": "{{agent}} спрашивает",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "Кэш TTL {{remaining}}",
     "cache_tokens_tooltip": "В кэше {{tokens}} токенов · истекает через {{remaining}}",
     "subagents_badge": "субагентов: {{count}}",
-    "more_sessions": "ещё {{count}} сессий"
+    "more_sessions": "ещё {{count}} сессий",
+    "pin_pill": "Закрепить в капсуле",
+    "unpin_pill": "Открепить от капсулы"
   },
   "usage_cost": {
     "mode_quota": "Квота",
@@ -294,7 +298,11 @@
     "copy_item": "Скопировать снова",
     "pin_item": "Закрепить",
     "unpin_item": "Открепить",
-    "chars_count": "{{count}} симв."
+    "chars_count": "{{count}} симв.",
+    "clear_unpinned_hint": "Очистить незакреплённые записи",
+    "open_url": "Открыть ссылку",
+    "reveal_path": "Показать в файловом менеджере",
+    "delete_item": "Удалить запись"
   },
   "translator": {
     "paste_and_translate": "Вставить и перевести",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "Сбросить URL и повторить",
     "inline_placeholder": "Введите текст и Enter…",
     "new_input": "Очистить и ввести заново",
-    "screenshot_ocr": "Скриншот OCR и перевод"
+    "screenshot_ocr": "Скриншот OCR и перевод",
+    "auto_copy": "Автокопирование",
+    "auto_copy_hint": "Автоматически копировать перевод в буфер обмена"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH оверлей",
       "tray_popover_fallback": "Резервный режим в трее"
-    }
+    },
+    "test_approval": "Тест подтверждения"
   },
   "settings_view": {
     "title": "Настройки",
@@ -546,7 +557,9 @@
     "update_status_installing": "Установка и перезапуск…",
     "update_status_ready": "Установщик открыт — завершите обновление",
     "update_status_error": "Ошибка обновления: {{error}}",
-    "view_release_notes": "Релиз на GitHub"
+    "view_release_notes": "Релиз на GitHub",
+    "auto_install_hooks_label": "Автоподключение Hook при запуске",
+    "auto_install_hooks_desc": "Автоматически сохранять резервные копии и подключать найденных агентов"
   },
   "demo": {
     "badge": "Превью в браузере",

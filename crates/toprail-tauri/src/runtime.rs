@@ -147,7 +147,13 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
             };
             if let Some(state) = app.try_state::<Arc<AppState>>() {
                 let updated = state.settings.lock().ok().map(|mut s| {
-                    s.placement = placement;
+                    if s.placement != placement {
+                        s.placement = placement;
+                        let is_floating = placement == PlacementMode::FloatingTop;
+                        s.compact_collapsed_pill = is_floating;
+                        s.peek_on_status_change = !is_floating;
+                        s.peek_notifications = !is_floating;
+                    }
                     s.clone()
                 });
                 if let Some(settings) = updated {
@@ -979,6 +985,50 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
                     crate::updater::install_available_update(&app_upd, &state_upd).await
                 {
                     tracing::warn!(error = %err, "automatic update install failed");
+                }
+            }
+        }
+    });
+
+    // 4e. First-run auto-hook installer: silently backs up & wires hooks for installed agents.
+    let state_hooks = Arc::clone(&state);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let auto_install = state_hooks
+            .settings
+            .lock()
+            .map(|s| s.auto_install_hooks)
+            .unwrap_or(true);
+        if !auto_install {
+            return;
+        }
+        let hook_bin = crate::state::resolve_hook_binary_path();
+        if !hook_bin.is_file() {
+            tracing::debug!(path = %hook_bin.display(), "toprail-hook binary not found; skipping auto-hook setup");
+            return;
+        }
+        let ctx = state_hooks.hook_install_context(false);
+        for desc in state_hooks.adapters.descriptors() {
+            if !desc.capabilities.bidirectional_approval
+                || !desc.installed
+                || desc.integration_installed
+            {
+                continue;
+            }
+            match state_hooks.adapters.install_for(&desc.id, &ctx).await {
+                Ok(report) => {
+                    tracing::info!(
+                        agent = %desc.id,
+                        status = ?report.status,
+                        "auto-installed Toprail hooks for detected agent"
+                    );
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        agent = %desc.id,
+                        error = %err,
+                        "failed to auto-install Toprail hooks"
+                    );
                 }
             }
         }

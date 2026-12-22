@@ -5062,6 +5062,7 @@ name = "toprail-tauri"
 version = "1.1.0"
 dependencies = [
  "chrono",
+ "dirs 6.0.0",
  "glib",
  "gtk",
  "reqwest 0.12.28",

@@ -373,6 +373,13 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               checked={settings.launch_at_login}
               onChange={(val) => void updateSettings({ launch_at_login: val })}
             />
+            <ToggleRow
+              label={t('settings_view.auto_install_hooks_label')}
+              description={t('settings_view.auto_install_hooks_desc')}
+              checked={settings.auto_install_hooks}
+              testId="auto_install_hooks"
+              onChange={(val) => void updateSettings({ auto_install_hooks: val })}
+            />
           </div>
         </section>
 

@@ -35,7 +35,8 @@
     "back_to_hud": "返回頂部列",
     "language": "語言",
     "drag_to_reorder": "拖曳排序",
-    "remove_widget": "移除 {{widget}}"
+    "remove_widget": "移除 {{widget}}",
+    "delete": "刪除"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · 另有 {{count}} 項佇列中",
-    "awaiting_detail": "等待核准"
+    "awaiting_detail": "等待核准",
+    "high_risk_badge": "高風險"
   },
   "question": {
     "asking": "{{agent}} 正在提問",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "快取 TTL {{remaining}}",
     "cache_tokens_tooltip": "已快取 {{tokens}} tokens · {{remaining}} 後過期",
     "subagents_badge": "{{count}} 個子代理",
-    "more_sessions": "另有 {{count}} 個工作階段"
+    "more_sessions": "另有 {{count}} 個工作階段",
+    "pin_pill": "固定於膠囊主顯示",
+    "unpin_pill": "取消膠囊固定"
   },
   "usage_cost": {
     "mode_quota": "配額",
@@ -294,7 +298,11 @@
     "copy_item": "重新複製到剪貼簿",
     "pin_item": "釘選項目",
     "unpin_item": "取消釘選",
-    "chars_count": "{{count}} 字元"
+    "chars_count": "{{count}} 字元",
+    "clear_unpinned_hint": "清空未釘選項目（保留已釘選）",
+    "open_url": "開啟連結",
+    "reveal_path": "在檔案管理器中顯示",
+    "delete_item": "刪除此項目"
   },
   "translator": {
     "paste_and_translate": "貼上並翻譯",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "重設介面網址並重試",
     "inline_placeholder": "輸入文字，Enter 翻譯…",
     "new_input": "清除並輸入新文字",
-    "screenshot_ocr": "截圖辨識並翻譯"
+    "screenshot_ocr": "截圖辨識並翻譯",
+    "auto_copy": "自動複製",
+    "auto_copy_hint": "翻譯完成後自動將譯文複製至剪貼簿"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH 浮動視窗",
       "tray_popover_fallback": "系統匣彈出降級模式"
-    }
+    },
+    "test_approval": "測試審批彈窗"
   },
   "settings_view": {
     "title": "偏好設定",
@@ -546,7 +557,9 @@
     "update_status_installing": "正在安裝更新並重新啟動…",
     "update_status_ready": "安裝檔已開啟，請完成安裝",
     "update_status_error": "更新失敗：{{error}}",
-    "view_release_notes": "查看發行說明"
+    "view_release_notes": "查看發行說明",
+    "auto_install_hooks_label": "啟動時自動接入 Agent Hook",
+    "auto_install_hooks_desc": "偵測到已安裝的 Claude / Codex / Gemini 時自動備份並接入審批 Hook"
   },
   "demo": {
     "badge": "瀏覽器預覽",

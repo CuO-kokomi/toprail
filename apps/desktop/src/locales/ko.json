@@ -35,7 +35,8 @@
     "back_to_hud": "레일로 돌아가기",
     "language": "언어",
     "drag_to_reorder": "드래그로 순서 변경",
-    "remove_widget": "{{widget}} 제거"
+    "remove_widget": "{{widget}} 제거",
+    "delete": "삭제"
   },
   "agents": {
     "claude_code": "Claude Code",
@@ -122,7 +123,8 @@
     "shortcut_deny": "N",
     "shortcut_always": "A",
     "queued_suffix": "{{tool}} · {{count}}건 대기 중",
-    "awaiting_detail": "승인 대기 중"
+    "awaiting_detail": "승인 대기 중",
+    "high_risk_badge": "고위험"
   },
   "question": {
     "asking": "{{agent}}의 질문",
@@ -172,7 +174,9 @@
     "cache_ttl_label": "캐시 TTL {{remaining}}",
     "cache_tokens_tooltip": "캐시된 토큰 {{tokens}} · {{remaining}} 후 만료",
     "subagents_badge": "서브에이전트 {{count}}",
-    "more_sessions": "+{{count}}개 세션 더보기"
+    "more_sessions": "+{{count}}개 세션 더보기",
+    "pin_pill": "캡슐에 고정",
+    "unpin_pill": "고정 해제"
   },
   "usage_cost": {
     "mode_quota": "할당량",
@@ -294,7 +298,11 @@
     "copy_item": "클립보드에 다시 복사",
     "pin_item": "항목 고정",
     "unpin_item": "고정 해제",
-    "chars_count": "{{count}}자"
+    "chars_count": "{{count}}자",
+    "clear_unpinned_hint": "고정되지 않은 항목 지우기",
+    "open_url": "URL 열기",
+    "reveal_path": "파일 탐색기에서 보기",
+    "delete_item": "항목 삭제"
   },
   "translator": {
     "paste_and_translate": "붙여넣기 번역",
@@ -364,7 +372,9 @@
     "reset_base_url_retry": "기본 URL 재설정 및 재시도",
     "inline_placeholder": "입력 후 Enter로 번역…",
     "new_input": "지우고 새로 입력",
-    "screenshot_ocr": "스크린샷 OCR 번역"
+    "screenshot_ocr": "스크린샷 OCR 번역",
+    "auto_copy": "자동 복사",
+    "auto_copy_hint": "번역 완료 시 결과를 클립보드에 자동 복사"
   },
   "quick_launch": {
     "roles": {
@@ -476,7 +486,8 @@
       "linux_wayland_layer_shell": "Linux Wayland Layer-Shell",
       "linux_x11_overlay": "Linux X11 EWMH 오버레이",
       "tray_popover_fallback": "시스템 트레이 팝오버 대체 모드"
-    }
+    },
+    "test_approval": "승인 테스트"
   },
   "settings_view": {
     "title": "환경설정",
@@ -546,7 +557,9 @@
     "update_status_installing": "업데이트 설치 및 재시작 중…",
     "update_status_ready": "설치 프로그램이 열렸습니다",
     "update_status_error": "업데이트 실패: {{error}}",
-    "view_release_notes": "GitHub 릴리스"
+    "view_release_notes": "GitHub 릴리스",
+    "auto_install_hooks_label": "시작 시 에이전트 Hook 자동 연결",
+    "auto_install_hooks_desc": "감지된 AI 에이전트를 자동 백업하고 승인 Hook을 연결합니다"
   },
   "demo": {
     "badge": "브라우저 미리보기",
