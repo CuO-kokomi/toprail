@@ -86,6 +86,7 @@ const STATUS_PEEK_DURATION_MS = 1800;
 const COMPACT_STRETCH_DURATION_MS = 2400;
 const ATTENTION_PEEK_POST_CLEAR_MS = 900;
 const FLOATING_HOVER_EXPAND_DELAY_MS = 100;
+const COMPACT_PRE_EXPAND_STAGE_MS = 140;
 const LONG_PRESS_REPOSITION_MS = 260;
 const REPOSITION_DRAG_ACTIVATION_PX = 4;
 
@@ -142,6 +143,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const islandRef = useRef<HTMLDivElement | null>(null);
   const expandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const compactPreExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekRetractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baselinePeekKeyRef = useRef<string | null>(null);
@@ -160,6 +162,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [draggingId, setDraggingId] = useState<WidgetId | null>(null);
   const [removeReady, setRemoveReady] = useState(false);
   const [statusPeeking, setStatusPeeking] = useState(false);
+  const [compactPreExpanding, setCompactPreExpanding] = useState(false);
   const [hudInputFocused, setHudInputFocused] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
@@ -451,10 +454,12 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       : 0;
   const isNotchedFlush = isFlush && notchWidthLogical > 0;
   const isCompactCapsule = Boolean(settings.compact_collapsed_pill) && !isNotchedFlush;
-  const isCompactStretched =
+  const isCompactStatusStretched =
     !expanded &&
     isCompactCapsule &&
     (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
+  const isCompactStretched =
+    isCompactStatusStretched || (!expanded && isCompactCapsule && compactPreExpanding);
   // Avoid double-axis downward peek while compact horizontal stretch is active —
   // horizontal sideways expansion IS the peek in compact capsule mode!
   const showPeekLine =
@@ -692,12 +697,48 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, []);
 
   useEffect(() => {
-    const stretchActive = isCompactStretched || showPeekLine;
+    const stretchActive = isCompactStatusStretched || showPeekLine;
     if (stretchActive && !prevPillStretchActiveRef.current) {
       lastAutoResizeAtRef.current = Date.now();
     }
     prevPillStretchActiveRef.current = stretchActive;
-  }, [isCompactStretched, showPeekLine]);
+  }, [isCompactStatusStretched, showPeekLine]);
+
+  // Clear stage-1 pre-expand state once expanded or if compact mode turns off.
+  useEffect(() => {
+    if (expanded || !isCompactCapsule) {
+      if (compactPreExpandTimerRef.current) {
+        clearTimeout(compactPreExpandTimerRef.current);
+        compactPreExpandTimerRef.current = null;
+      }
+      setCompactPreExpanding(false);
+    }
+  }, [expanded, isCompactCapsule]);
+
+  // Silky 2-step expansion for compact 2-icon capsule:
+  // Stage 1: stretch horizontally (78px -> 260px) to standard pill width
+  // Stage 2: expand into full widget strip (~140ms later)
+  const triggerExpand = useCallback(() => {
+    if (isRepositioningRef.current || repositionSessionRef.current !== null) return;
+    if (!expanded && isCompactCapsule && !isCompactStatusStretched && !prefersReducedMotion) {
+      setCompactPreExpanding(true);
+      if (compactPreExpandTimerRef.current) {
+        clearTimeout(compactPreExpandTimerRef.current);
+      }
+      compactPreExpandTimerRef.current = setTimeout(() => {
+        compactPreExpandTimerRef.current = null;
+        if (isRepositioningRef.current || repositionSessionRef.current !== null) {
+          setCompactPreExpanding(false);
+          return;
+        }
+        setCompactPreExpanding(false);
+        setExpanded(true);
+      }, COMPACT_PRE_EXPAND_STAGE_MS);
+      return;
+    }
+    setCompactPreExpanding(false);
+    setExpanded(true);
+  }, [expanded, isCompactCapsule, isCompactStatusStretched, prefersReducedMotion, setExpanded]);
 
   // Drive expand/collapse cleanly from native OS hit-test hover transitions in Tauri.
   useEffect(() => {
@@ -727,17 +768,22 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
           expandTimerRef.current = setTimeout(() => {
             expandTimerRef.current = null;
             if (!isRepositioningRef.current && repositionSessionRef.current === null) {
-              setExpanded(true);
+              triggerExpand();
             }
           }, FLOATING_HOVER_EXPAND_DELAY_MS);
         } else {
-          setExpanded(true);
+          triggerExpand();
         }
       }
     } else {
       if (expandTimerRef.current) {
         clearTimeout(expandTimerRef.current);
         expandTimerRef.current = null;
+      }
+      if (compactPreExpandTimerRef.current) {
+        clearTimeout(compactPreExpandTimerRef.current);
+        compactPreExpandTimerRef.current = null;
+        setCompactPreExpanding(false);
       }
       if (
         locked ||
@@ -771,6 +817,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     pendingApproval,
     setExpanded,
     settings.placement,
+    triggerExpand,
   ]);
 
   // Global keyboard shortcuts inside the island: Y / N / A for approvals, Esc to dismiss inline view.
@@ -942,6 +989,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     if (expandTimerRef.current) {
       clearTimeout(expandTimerRef.current);
       expandTimerRef.current = null;
+    }
+    if (compactPreExpandTimerRef.current) {
+      clearTimeout(compactPreExpandTimerRef.current);
+      compactPreExpandTimerRef.current = null;
+      setCompactPreExpanding(false);
     }
   }, []);
 
@@ -1251,11 +1303,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         expandTimerRef.current = setTimeout(() => {
           expandTimerRef.current = null;
           if (!isRepositioningRef.current && repositionSessionRef.current === null) {
-            setExpanded(true);
+            triggerExpand();
           }
         }, FLOATING_HOVER_EXPAND_DELAY_MS);
       } else {
-        setExpanded(true);
+        triggerExpand();
       }
     }
   };
@@ -1713,7 +1765,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setExpanded(true)}
+                    onClick={() => triggerExpand()}
                     aria-label={t('hud.expand_hint')}
                     className={`flex items-center justify-between w-full h-full text-center ${
                       isNotchedFlush ? 'gap-0' : 'gap-2'
