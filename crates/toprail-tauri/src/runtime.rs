@@ -1009,10 +1009,7 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
         }
         let ctx = state_hooks.hook_install_context(false);
         for desc in state_hooks.adapters.descriptors() {
-            if !desc.capabilities.bidirectional_approval
-                || !desc.installed
-                || desc.integration_installed
-            {
+            if !desc.installed || desc.integration_installed {
                 continue;
             }
             match state_hooks.adapters.install_for(&desc.id, &ctx).await {

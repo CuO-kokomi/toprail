@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -41,6 +42,10 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
     uninstallAgentHook,
     simulateTestApproval,
   } = useHudStore();
+
+  useEffect(() => {
+    void refreshDoctor();
+  }, [refreshDoctor]);
 
   const agentName = (id: AgentId) => {
     const key = `agents.${id}`;
