@@ -86,7 +86,8 @@ const STATUS_PEEK_DURATION_MS = 1800;
 const COMPACT_STRETCH_DURATION_MS = 2400;
 const ATTENTION_PEEK_POST_CLEAR_MS = 900;
 const FLOATING_HOVER_EXPAND_DELAY_MS = 100;
-const COMPACT_PRE_EXPAND_STAGE_MS = 140;
+const COMPACT_PRE_EXPAND_STAGE_MS = 250;
+const COMPACT_POST_COLLAPSE_STAGE_MS = 250;
 const LONG_PRESS_REPOSITION_MS = 260;
 const REPOSITION_DRAG_ACTIVATION_PX = 4;
 
@@ -144,6 +145,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const islandRef = useRef<HTMLDivElement | null>(null);
   const expandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const compactPreExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const compactPostCollapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevExpandedRef = useRef<boolean>(expanded);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekRetractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baselinePeekKeyRef = useRef<string | null>(null);
@@ -163,6 +166,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [removeReady, setRemoveReady] = useState(false);
   const [statusPeeking, setStatusPeeking] = useState(false);
   const [compactPreExpanding, setCompactPreExpanding] = useState(false);
+  const [compactPostCollapsing, setCompactPostCollapsing] = useState(false);
   const [hudInputFocused, setHudInputFocused] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
@@ -459,7 +463,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     isCompactCapsule &&
     (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
   const isCompactStretched =
-    isCompactStatusStretched || (!expanded && isCompactCapsule && compactPreExpanding);
+    isCompactStatusStretched ||
+    (!expanded && isCompactCapsule && (compactPreExpanding || compactPostCollapsing));
   // Avoid double-axis downward peek while compact horizontal stretch is active —
   // horizontal sideways expansion IS the peek in compact capsule mode!
   const showPeekLine =
@@ -704,23 +709,54 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     prevPillStretchActiveRef.current = stretchActive;
   }, [isCompactStatusStretched, showPeekLine]);
 
-  // Clear stage-1 pre-expand state once expanded or if compact mode turns off.
+  // Clear stage-1 pre-expand state once expanded or if compact mode turns off,
+  // and run symmetric 2-stage collapse (expanded -> 260px pill -> 250ms -> 78px compact capsule).
   useEffect(() => {
+    const wasExpanded = prevExpandedRef.current;
+    prevExpandedRef.current = expanded;
+
     if (expanded || !isCompactCapsule) {
       if (compactPreExpandTimerRef.current) {
         clearTimeout(compactPreExpandTimerRef.current);
         compactPreExpandTimerRef.current = null;
       }
+      if (compactPostCollapseTimerRef.current) {
+        clearTimeout(compactPostCollapseTimerRef.current);
+        compactPostCollapseTimerRef.current = null;
+      }
       setCompactPreExpanding(false);
+      setCompactPostCollapsing(false);
+      return;
     }
-  }, [expanded, isCompactCapsule]);
+
+    if (wasExpanded && !expanded && !prefersReducedMotion) {
+      setCompactPostCollapsing(true);
+      if (compactPostCollapseTimerRef.current) {
+        clearTimeout(compactPostCollapseTimerRef.current);
+      }
+      compactPostCollapseTimerRef.current = setTimeout(() => {
+        compactPostCollapseTimerRef.current = null;
+        setCompactPostCollapsing(false);
+      }, COMPACT_POST_COLLAPSE_STAGE_MS);
+    }
+  }, [expanded, isCompactCapsule, prefersReducedMotion]);
 
   // Silky 2-step expansion for compact 2-icon capsule:
   // Stage 1: stretch horizontally (78px -> 260px) to standard pill width
-  // Stage 2: expand into full widget strip (~140ms later)
+  // Stage 2: expand into full widget strip (~250ms later)
   const triggerExpand = useCallback(() => {
     if (isRepositioningRef.current || repositionSessionRef.current !== null) return;
-    if (!expanded && isCompactCapsule && !isCompactStatusStretched && !prefersReducedMotion) {
+    if (compactPostCollapseTimerRef.current) {
+      clearTimeout(compactPostCollapseTimerRef.current);
+      compactPostCollapseTimerRef.current = null;
+    }
+    if (
+      !expanded &&
+      isCompactCapsule &&
+      !isCompactStatusStretched &&
+      !compactPostCollapsing &&
+      !prefersReducedMotion
+    ) {
       setCompactPreExpanding(true);
       if (compactPreExpandTimerRef.current) {
         clearTimeout(compactPreExpandTimerRef.current);
@@ -737,8 +773,16 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       return;
     }
     setCompactPreExpanding(false);
+    setCompactPostCollapsing(false);
     setExpanded(true);
-  }, [expanded, isCompactCapsule, isCompactStatusStretched, prefersReducedMotion, setExpanded]);
+  }, [
+    compactPostCollapsing,
+    expanded,
+    isCompactCapsule,
+    isCompactStatusStretched,
+    prefersReducedMotion,
+    setExpanded,
+  ]);
 
   // Drive expand/collapse cleanly from native OS hit-test hover transitions in Tauri.
   useEffect(() => {
@@ -1001,6 +1045,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     if (collapseTimerRef.current) {
       clearTimeout(collapseTimerRef.current);
       collapseTimerRef.current = null;
+    }
+    if (compactPostCollapseTimerRef.current) {
+      clearTimeout(compactPostCollapseTimerRef.current);
+      compactPostCollapseTimerRef.current = null;
     }
   }, []);
 
