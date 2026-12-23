@@ -2274,10 +2274,10 @@ pub fn shell_execute_open(
         )
     };
     if (ret as isize) <= 32 {
-        return Err(PlatformError::WindowApi(format!(
+        return Err(PlatformError::Io(std::io::Error::other(format!(
             "ShellExecuteW failed with code {} for target '{target}'",
             ret as isize
-        )));
+        ))));
     }
     Ok(())
 }
