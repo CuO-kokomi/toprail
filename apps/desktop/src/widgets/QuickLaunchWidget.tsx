@@ -15,8 +15,9 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { WidgetCard } from '@/components/WidgetCard';
+import { tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { BuiltinAppRole, QuickLaunchSlot } from '@/types/protocol';
+import type { QuickLaunchSlot } from '@/types/protocol';
 import type { WidgetChromeProps } from '@/widgets/AgentStatusWidget';
 
 const ACCENT_CLASSES: Record<string, string> = {
@@ -56,8 +57,8 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
   const { quickLaunchSlots, saveQuickLaunchSlots, launchQuickSlot } = useHudStore();
 
   const [editing, setEditing] = useState(false);
-  const [draftLabel, setDraftLabel] = useState('');
   const [draftUrl, setDraftUrl] = useState('');
+  const [picking, setPicking] = useState(false);
 
   const slotLabel = (slot: QuickLaunchSlot): string => {
     if (slot.label && slot.label.trim().length > 0) return slot.label;
@@ -81,11 +82,44 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
     void saveQuickLaunchSlots(quickLaunchSlots.filter((s) => s.id !== id));
   };
 
+  const handlePickNative = async (kind: 'app' | 'folder') => {
+    if (picking || quickLaunchSlots.length >= 8) return;
+    setPicking(true);
+    try {
+      const picked = await tauriBridge.pickQuickLaunchTarget(kind);
+      if (!picked) return;
+      const cleaned = picked.replace(/[\\/]+$/, '');
+      const baseName =
+        cleaned
+          .split(/[\\/]/)
+          .pop()
+          ?.replace(/\.(app|exe|lnk)$/i, '') || cleaned;
+      const nextSlot: QuickLaunchSlot =
+        kind === 'folder'
+          ? {
+              id: `ql-${Date.now()}`,
+              label: baseName,
+              icon_key: 'folder',
+              accent_token: 'sky',
+              target: { kind: 'project_dir', path: cleaned, open_with: null },
+            }
+          : {
+              id: `ql-${Date.now()}`,
+              label: baseName,
+              icon_key: 'rocket',
+              accent_token: 'violet',
+              target: { kind: 'app', path_or_id: cleaned, args: [] },
+            };
+      void saveQuickLaunchSlots([...quickLaunchSlots, nextSlot]);
+    } finally {
+      setPicking(false);
+    }
+  };
+
   const handleAddSlot = () => {
     if (quickLaunchSlots.length >= 8) return;
     const rawTarget = draftUrl.trim();
-    const label = draftLabel.trim();
-    if (!rawTarget && !label) return;
+    if (!rawTarget) return;
 
     let nextSlot: QuickLaunchSlot;
     const isExplicitUrl = /^(https?|vscode|cursor|zed):\/\//i.test(rawTarget);
@@ -96,29 +130,28 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
       /^[a-zA-Z0-9-]+(\.[a-zA-Z]{2,})(\/.*)?$/.test(rawTarget) &&
       !/\.(app|exe|lnk)$/i.test(rawTarget);
     const isDirPath =
-      (/^(\/|~\/|~|[a-zA-Z]:[\\/])/.test(rawTarget) && !/\.(app|exe)$/i.test(rawTarget));
+      /^(\/|~\/|~|[a-zA-Z]:[\\/])/.test(rawTarget) && !/\.(app|exe)$/i.test(rawTarget);
 
     if (isExplicitUrl || isBareDomain) {
       const normalizedUrl = isExplicitUrl ? rawTarget : `https://${rawTarget}`;
       const derivedLabel = normalizedUrl.replace(/^https?:\/\//i, '').split('/')[0];
       nextSlot = {
         id: `ql-${Date.now()}`,
-        label: label || derivedLabel,
+        label: derivedLabel,
         icon_key: 'link',
         accent_token: 'amber',
         target: { kind: 'url', url: normalizedUrl },
       };
     } else if (isDirPath) {
-      const baseName =
-        rawTarget.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || rawTarget;
+      const baseName = rawTarget.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || rawTarget;
       nextSlot = {
         id: `ql-${Date.now()}`,
-        label: label || baseName,
+        label: baseName,
         icon_key: 'folder',
         accent_token: 'sky',
         target: { kind: 'project_dir', path: rawTarget, open_with: null },
       };
-    } else if (rawTarget) {
+    } else {
       const baseName = rawTarget
         .replace(/[\\/]+$/, '')
         .split(/[\\/]/)
@@ -126,35 +159,14 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
         ?.replace(/\.(app|exe)$/i, '');
       nextSlot = {
         id: `ql-${Date.now()}`,
-        label: label || baseName || rawTarget,
+        label: baseName || rawTarget,
         icon_key: 'rocket',
         accent_token: 'violet',
         target: { kind: 'app', path_or_id: rawTarget, args: [] },
       };
-    } else {
-      const roles: BuiltinAppRole[] = [
-        'editor',
-        'terminal',
-        'browser',
-        'file_manager',
-        'system_monitor',
-      ];
-      const unusedRole =
-        roles.find(
-          (r) =>
-            !quickLaunchSlots.some((s) => s.target.kind === 'builtin_role' && s.target.role === r),
-        ) ?? 'editor';
-      nextSlot = {
-        id: `ql-${Date.now()}`,
-        label: label || null,
-        icon_key: unusedRole === 'editor' ? 'editor' : 'terminal',
-        accent_token: 'teal',
-        target: { kind: 'builtin_role', role: unusedRole },
-      };
     }
 
     void saveQuickLaunchSlots([...quickLaunchSlots, nextSlot]);
-    setDraftLabel('');
     setDraftUrl('');
   };
 
@@ -209,6 +221,28 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
 
           {quickLaunchSlots.length < 8 && (
             <div className="flex flex-col gap-1 shrink-0 pt-0.5 border-t border-white/10">
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  data-no-drag="true"
+                  disabled={picking}
+                  onClick={() => void handlePickNative('app')}
+                  className="inline-flex items-center justify-center gap-1 py-0.5 px-1.5 rounded-lg bg-violet-400/20 hover:bg-violet-400/30 text-violet-200 text-[10.5px] font-semibold transition-colors disabled:opacity-45"
+                >
+                  <Rocket className="w-2.5 h-2.5 shrink-0" />
+                  <span className="truncate">{t('quick_launch.pick_app')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-no-drag="true"
+                  disabled={picking}
+                  onClick={() => void handlePickNative('folder')}
+                  className="inline-flex items-center justify-center gap-1 py-0.5 px-1.5 rounded-lg bg-sky-400/20 hover:bg-sky-400/30 text-sky-200 text-[10.5px] font-semibold transition-colors disabled:opacity-45"
+                >
+                  <Folder className="w-2.5 h-2.5 shrink-0" />
+                  <span className="truncate">{t('quick_launch.pick_folder')}</span>
+                </button>
+              </div>
               <div className="flex items-center gap-1">
                 <input
                   type="text"
@@ -227,7 +261,7 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
                 <button
                   type="button"
                   data-no-drag="true"
-                  disabled={!draftUrl.trim() && !draftLabel.trim()}
+                  disabled={!draftUrl.trim()}
                   onClick={handleAddSlot}
                   aria-label={t('quick_launch.add_slot')}
                   className="w-5 h-5 rounded-lg bg-emerald-400/90 hover:bg-emerald-300 disabled:opacity-35 text-slate-950 flex items-center justify-center shrink-0 transition-colors"
@@ -235,20 +269,6 @@ export function QuickLaunchWidget(chrome: WidgetChromeProps) {
                   <Plus className="w-3 h-3 stroke-[2.8]" />
                 </button>
               </div>
-              <input
-                type="text"
-                data-no-drag="true"
-                value={draftLabel}
-                onChange={(e) => setDraftLabel(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddSlot();
-                  }
-                }}
-                placeholder={t('quick_launch.slot_label_placeholder')}
-                className="w-full bg-white/[0.05] border border-white/10 focus:border-white/25 rounded-lg px-1.5 py-0.5 text-[10px] text-white placeholder:text-white/40 outline-none"
-              />
             </div>
           )}
         </div>

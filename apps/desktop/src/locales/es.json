@@ -388,12 +388,14 @@
     "edit_slots": "Editar accesos",
     "add_slot": "Añadir acceso",
     "slot_label_placeholder": "Nombre (opcional)",
-    "slot_url_placeholder": "URL, app o ruta local",
+    "slot_url_placeholder": "URL + Enter",
     "slot_app_placeholder": "Comando o ruta",
     "kind_role": "Rol del SO",
     "kind_active_cwd": "CWD del agente activo",
     "kind_url": "URL",
-    "kind_app": "App"
+    "kind_app": "App",
+    "pick_app": "App",
+    "pick_folder": "Carpeta"
   },
   "overlay": {
     "title": "Paleta Toprail",

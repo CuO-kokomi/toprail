@@ -388,12 +388,14 @@
     "edit_slots": "Edit shortcuts",
     "add_slot": "Add slot",
     "slot_label_placeholder": "Label (optional)",
-    "slot_url_placeholder": "URL, App name, or ~/path",
+    "slot_url_placeholder": "Paste URL + Enter",
     "slot_app_placeholder": "App command or path",
     "kind_role": "OS Role",
     "kind_active_cwd": "Active Agent CWD",
     "kind_url": "URL",
-    "kind_app": "App"
+    "kind_app": "App",
+    "pick_app": "App",
+    "pick_folder": "Folder"
   },
   "overlay": {
     "title": "Toprail Palette",

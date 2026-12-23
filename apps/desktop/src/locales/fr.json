@@ -388,12 +388,14 @@
     "edit_slots": "Modifier les raccourcis",
     "add_slot": "Ajouter un raccourci",
     "slot_label_placeholder": "Nom (optionnel)",
-    "slot_url_placeholder": "URL, nom d’app ou chemin",
+    "slot_url_placeholder": "URL + Entrée",
     "slot_app_placeholder": "Commande ou chemin",
     "kind_role": "Rôle OS",
     "kind_active_cwd": "CWD de l'agent actif",
     "kind_url": "URL",
-    "kind_app": "Application"
+    "kind_app": "Application",
+    "pick_app": "App",
+    "pick_folder": "Dossier"
   },
   "overlay": {
     "title": "Palette Toprail",

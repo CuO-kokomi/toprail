@@ -388,12 +388,14 @@
     "edit_slots": "단축 항목 편집",
     "add_slot": "슬롯 추가",
     "slot_label_placeholder": "이름 (선택)",
-    "slot_url_placeholder": "URL, 앱 이름 또는 경로",
+    "slot_url_placeholder": "URL 입력 후 Enter",
     "slot_app_placeholder": "앱 명령어 또는 경로",
     "kind_role": "OS 역할",
     "kind_active_cwd": "활성 에이전트 CWD",
     "kind_url": "URL",
-    "kind_app": "앱"
+    "kind_app": "앱",
+    "pick_app": "앱 선택",
+    "pick_folder": "폴더"
   },
   "overlay": {
     "title": "Toprail 팔레트",

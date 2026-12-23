@@ -647,6 +647,10 @@ export const tauriBridge = {
     });
   },
 
+  pickQuickLaunchTarget(kind: 'app' | 'folder'): Promise<string | null> {
+    return safeInvoke('pick_quick_launch_target', { kind }, () => null);
+  },
+
   // --------------------------------------------------------------------------
   // Hook Installer & Doctor Diagnostics
   // --------------------------------------------------------------------------

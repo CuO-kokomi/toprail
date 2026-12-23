@@ -388,12 +388,14 @@
     "edit_slots": "ショートカット編集",
     "add_slot": "スロット追加",
     "slot_label_placeholder": "表示名（任意）",
-    "slot_url_placeholder": "URL・アプリ名・フォルダパス",
+    "slot_url_placeholder": "URLを入力してEnter",
     "slot_app_placeholder": "コマンドまたはパス",
     "kind_role": "OS ロール",
     "kind_active_cwd": "稼働 Agent CWD",
     "kind_url": "URL",
-    "kind_app": "アプリ"
+    "kind_app": "アプリ",
+    "pick_app": "アプリ",
+    "pick_folder": "フォルダ"
   },
   "overlay": {
     "title": "Toprail パレット",

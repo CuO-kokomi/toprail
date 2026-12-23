@@ -388,12 +388,14 @@
     "edit_slots": "Настроить ярлыки",
     "add_slot": "Добавить слот",
     "slot_label_placeholder": "Название (необяз.)",
-    "slot_url_placeholder": "URL, приложение или путь",
+    "slot_url_placeholder": "URL + Enter",
     "slot_app_placeholder": "Команда или путь",
     "kind_role": "Роль ОС",
     "kind_active_cwd": "CWD активного агента",
     "kind_url": "URL",
-    "kind_app": "Приложение"
+    "kind_app": "Приложение",
+    "pick_app": "Прилож.",
+    "pick_folder": "Папка"
   },
   "overlay": {
     "title": "Палитра Toprail",

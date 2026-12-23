@@ -114,6 +114,7 @@ pub fn run() {
             commands::get_quick_launch_slots,
             commands::save_quick_launch_slots,
             commands::launch_quick_slot,
+            commands::pick_quick_launch_target,
             // Hook Installer & Doctor
             commands::get_doctor_report,
             commands::preview_agent_hook,

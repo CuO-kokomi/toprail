@@ -1208,6 +1208,84 @@ pub fn launch_quick_slot(
         .map_err(|e| e.to_string())
 }
 
+/// Opens a native OS file/folder picker for Quick Launch (`kind = "app" | "folder"`).
+/// Returns `Ok(None)` if the user cancels the dialog.
+#[tauri::command]
+pub async fn pick_quick_launch_target(kind: String) -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(move || pick_target_native(&kind))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_os = "macos")]
+fn pick_target_native(kind: &str) -> Result<Option<String>, String> {
+    let script = if kind == "folder" {
+        r#"POSIX path of (choose folder)"#
+    } else {
+        r#"POSIX path of (choose file of type {"com.apple.application-bundle"} default location (POSIX file "/Applications"))"#
+    };
+    let output = std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", script])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let path = String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    if path.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(path))
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn pick_target_native(kind: &str) -> Result<Option<String>, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let ps = if kind == "folder" {
+        r#"Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }"#
+    } else {
+        r#"Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Applications (*.exe;*.lnk)|*.exe;*.lnk|All Files (*.*)|*.*'; if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.FileName) }"#
+    };
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-STA", "-Command", ps])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if path.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(path))
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn pick_target_native(kind: &str) -> Result<Option<String>, String> {
+    let mut cmd = std::process::Command::new("zenity");
+    cmd.arg("--file-selection");
+    if kind == "folder" {
+        cmd.arg("--directory");
+    }
+    let output = cmd.output().map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if path.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(path))
+    }
+}
+
 // ============================================================================
 // Hook Installer & Doctor Diagnostics
 // ============================================================================

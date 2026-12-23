@@ -388,12 +388,14 @@
     "edit_slots": "Verknüpfungen bearbeiten",
     "add_slot": "Eintrag hinzufügen",
     "slot_label_placeholder": "Name (optional)",
-    "slot_url_placeholder": "URL, App-Name oder Pfad",
+    "slot_url_placeholder": "URL + Enter",
     "slot_app_placeholder": "Befehl oder Pfad",
     "kind_role": "OS-Rolle",
     "kind_active_cwd": "Aktiver Agent-CWD",
     "kind_url": "URL",
-    "kind_app": "App"
+    "kind_app": "App",
+    "pick_app": "App",
+    "pick_folder": "Ordner"
   },
   "overlay": {
     "title": "Toprail-Palette",

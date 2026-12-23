@@ -388,12 +388,14 @@
     "edit_slots": "编辑快捷方式",
     "add_slot": "添加快捷项",
     "slot_label_placeholder": "显示名称（选填）",
-    "slot_url_placeholder": "网址 / 应用名 / 文件夹路径",
+    "slot_url_placeholder": "输入网址按回车添加",
     "slot_app_placeholder": "应用命令或路径",
     "kind_role": "系统角色",
     "kind_active_cwd": "当前 Agent 目录",
     "kind_url": "URL",
-    "kind_app": "应用"
+    "kind_app": "应用",
+    "pick_app": "选应用",
+    "pick_folder": "选目录"
   },
   "overlay": {
     "title": "Toprail 命令面板",

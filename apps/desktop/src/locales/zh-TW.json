@@ -388,12 +388,14 @@
     "edit_slots": "編輯捷徑",
     "add_slot": "新增捷徑",
     "slot_label_placeholder": "顯示名稱（選填）",
-    "slot_url_placeholder": "網址 / 應用名 / 資料夾路徑",
+    "slot_url_placeholder": "輸入網址按 Enter 新增",
     "slot_app_placeholder": "應用程式指令或路徑",
     "kind_role": "系統角色",
     "kind_active_cwd": "活躍 Agent 目錄",
     "kind_url": "URL",
-    "kind_app": "應用程式"
+    "kind_app": "應用程式",
+    "pick_app": "選應用",
+    "pick_folder": "選資料夾"
   },
   "overlay": {
     "title": "Toprail 指令面板",
