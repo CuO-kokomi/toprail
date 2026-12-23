@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  FileDiff,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -34,10 +33,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
   const {
     agents,
     doctorReport,
-    installPreview,
     refreshDoctor,
-    previewAgentHook,
-    clearInstallPreview,
     installAgentHook,
     uninstallAgentHook,
     simulateTestApproval,
@@ -91,68 +87,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
         </div>
       </div>
 
-      {/* Dry-run diff preview drawer */}
-      {installPreview ? (
-        <div className="flex flex-col flex-1 min-h-0 rounded-xl toprail-tile p-3 gap-2">
-          <div className="flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2">
-              <FileDiff className="w-4 h-4 text-[var(--toprail-accent)]" />
-              <span className="text-[14px] font-bold text-white">
-                {t('doctor_view.diff_modal_title', {
-                  agent: agentName(installPreview.agent_id),
-                })}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={clearInstallPreview}
-              aria-label={t('common.close')}
-              className="p-1 rounded-full hover:bg-white/10 text-white/70"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll flex flex-col gap-2">
-            {installPreview.changes.map((chg) => (
-              <div key={chg.file_path} className="rounded-lg bg-black/40 border border-white/10 p-2.5">
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-[12.5px] font-mono font-semibold text-sky-300 truncate">
-                    {chg.file_path}
-                  </span>
-                  {chg.backup_path && (
-                    <span className="text-[11.5px] text-emerald-300/80 shrink-0">
-                      {t('doctor_view.backup_note', { path: chg.file_path })}
-                    </span>
-                  )}
-                </div>
-                <pre className="text-[12px] font-mono text-white/85 whitespace-pre-wrap leading-relaxed">
-                  {chg.diff_preview}
-                </pre>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-end gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={clearInstallPreview}
-              className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[12.5px] font-semibold text-white/80"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => void installAgentHook(installPreview.agent_id)}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--toprail-accent)] hover:brightness-110 text-slate-950 text-[12.5px] font-bold"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>{t('doctor_view.apply_install')}</span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1 flex flex-col gap-3">
+      <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1 flex flex-col gap-3">
           {/* System Diagnostics */}
           <div className="flex flex-col gap-1.5">
             <h3 className="text-[12px] font-bold uppercase tracking-wider text-white/45">
@@ -263,15 +198,6 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void previewAgentHook(agent.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[12px] font-semibold text-white/85"
-                    >
-                      <FileDiff className="w-3 h-3" />
-                      <span>{t('doctor_view.preview_diff')}</span>
-                    </button>
-
                     {agent.integration_installed ? (
                       <button
                         type="button"
@@ -299,7 +225,6 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
             </div>
           </div>
         </div>
-      )}
-    </div>
+      </div>
   );
 }

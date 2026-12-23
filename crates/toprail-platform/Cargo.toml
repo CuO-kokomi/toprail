@@ -10,6 +10,7 @@ authors.workspace = true
 description = "Cross-platform OS abstractions for Toprail (Dynamic Island windowing, click-through, clipboard concealment guards, keyring, terminal focus, launchers)."
 
 [dependencies]
+dirs.workspace = true
 keyring.workspace = true
 serde.workspace = true
 thiserror.workspace = true

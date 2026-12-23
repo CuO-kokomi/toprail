@@ -66,6 +66,19 @@ pub fn build_open_directory_spec(
     dir: &str,
     open_with: Option<BuiltinAppRole>,
 ) -> Result<SpawnSpec, PlatformError> {
+    let trimmed = dir.trim().trim_matches(|c| c == '"' || c == '\'');
+    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
+        dirs::home_dir()
+            .map(|h| h.join(rest).to_string_lossy().into_owned())
+            .unwrap_or_else(|| trimmed.to_string())
+    } else if trimmed == "~" {
+        dirs::home_dir()
+            .map(|h| h.to_string_lossy().into_owned())
+            .unwrap_or_else(|| trimmed.to_string())
+    } else {
+        trimmed.to_string()
+    };
+    let dir = expanded.as_str();
     if !Path::new(dir).exists() {
         return Err(PlatformError::InvalidArgument {
             detail: "directory_does_not_exist".into(),
@@ -149,7 +162,7 @@ pub fn build_launch_spec(
                 });
             }
             #[cfg(target_os = "macos")]
-            if trimmed.ends_with(".app") {
+            if trimmed.ends_with(".app") || !trimmed.contains('/') {
                 let mut open_args = vec!["-a".into(), trimmed.to_string()];
                 if !args.is_empty() {
                     open_args.push("--args".into());
