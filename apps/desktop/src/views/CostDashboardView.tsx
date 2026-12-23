@@ -52,48 +52,38 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
         : '';
     switch (w.kind.kind) {
       case 'rolling_hours':
-        return `${prefix}${t('usage_cost.window_hours', { hours: w.kind.hours })}`;
+        return `${prefix}${w.kind.hours}h`;
       case 'rolling_days':
-        return `${prefix}${t('usage_cost.window_days', { days: w.kind.days })}`;
+        return `${prefix}${w.kind.days}d`;
       case 'daily':
         return `${prefix}${t('usage_cost.window_daily')}`;
       case 'monthly':
         return `${prefix}${t('usage_cost.window_monthly')}`;
       case 'model_pool':
-        return `${prefix}${
-          w.kind.pool_key.endsWith('5h')
-            ? t('usage_cost.window_hours', { hours: 5 })
-            : t('usage_cost.window_days', { days: 7 })
-        }`;
+        return `${prefix}${w.kind.pool_key.endsWith('5h') ? '5h' : '7d'}`;
       case 'custom':
       default:
         return `${prefix}${t('usage_cost.window_custom')}`;
     }
   };
 
-  const formatReset = (resetsAt: string | null): string => {
+  const formatResetShort = (resetsAt: string | null): string => {
     const parts = formatQuotaResetParts(resetsAt, nowMs);
     switch (parts.kind) {
       case 'none':
         return '';
       case 'soon':
-        return t('usage_cost.reset_soon');
+        return '<1m';
       case 'minutes':
-        return t('usage_cost.reset_in_minutes', { minutes: parts.minutes });
+        return `${parts.minutes}m`;
       case 'hours':
-        return t('usage_cost.reset_in_hours', { hours: parts.hours });
+        return `${parts.hours}h`;
       case 'hours_minutes':
-        return t('usage_cost.reset_in_hours_minutes', {
-          hours: parts.hours,
-          minutes: parts.minutes,
-        });
+        return `${parts.hours}h${parts.minutes}m`;
       case 'days':
-        return t('usage_cost.reset_in_days', { days: parts.days });
+        return `${parts.days}d`;
       case 'days_hours':
-        return t('usage_cost.reset_in_days_hours', {
-          days: parts.days,
-          hours: parts.hours,
-        });
+        return `${parts.days}d${parts.hours}h`;
     }
   };
 
@@ -254,27 +244,25 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
                       : 'hover:bg-white/[0.08]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1 min-w-0">
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <AgentBrandIcon agentId={agentId} size={13} />
-                      <span className="text-[12px] font-semibold text-white truncate">
-                        {agentName(agentId)}
-                      </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AgentBrandIcon agentId={agentId} size={13} />
+                    <span className="text-[12px] font-semibold text-white whitespace-nowrap">
+                      {agentName(agentId)}
                     </span>
-                    <span className="text-[11.5px] font-bold tabular-nums text-white/90 shrink-0">
-                      {snap?.cost_today_usd != null && snap.cost_today_usd > 0
-                        ? formatCurrencyUsd(snap.cost_today_usd, i18n.language)
-                        : snapTokens > 0
-                          ? formatCompactNumber(snapTokens, i18n.language)
-                          : '—'}
-                    </span>
+                  </div>
+                  <div className="text-[13.5px] font-bold tabular-nums text-white/95 leading-none">
+                    {snap?.cost_today_usd != null && snap.cost_today_usd > 0
+                      ? formatCurrencyUsd(snap.cost_today_usd, i18n.language)
+                      : snapTokens > 0
+                        ? formatCompactNumber(snapTokens, i18n.language)
+                        : '—'}
                   </div>
 
                   {activeWindows.length > 0 ? (
                     <div className="flex flex-col gap-1">
                       {activeWindows.map((w) => {
                         const rem = Math.max(0, Math.min(100, Math.round(100 - w.used_percent)));
-                        const resetText = formatReset(w.resets_at);
+                        const resetText = formatResetShort(w.resets_at);
                         const barColor =
                           agentId === 'antigravity' && w.id.startsWith('claude_')
                             ? getAgentAccentColor('claude_code')
@@ -285,13 +273,13 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
                                 : accent;
                         return (
                           <div key={w.id} className="flex flex-col gap-0.5">
-                            <div className="flex items-center justify-between text-[10px] gap-1">
-                              <span className="text-white/65 font-medium truncate">
+                            <div className="flex items-center justify-between text-[10px] gap-1 tabular-nums">
+                              <span className="text-white/70 font-medium whitespace-nowrap">
                                 {formatWindowLabel(w, agentId)}
-                                {resetText ? ` · ${resetText}` : ''}
+                                {resetText ? ` ${resetText}` : ''}
                               </span>
                               <span
-                                className="font-bold tabular-nums shrink-0"
+                                className="font-bold shrink-0"
                                 style={{ color: barColor }}
                               >
                                 {rem}%
@@ -308,7 +296,7 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
                       })}
                     </div>
                   ) : (
-                    <div className="text-[10.5px] text-white/45 truncate mt-auto">
+                    <div className="text-[10.5px] text-white/45 mt-auto">
                       {snap ? t(`cost_view.telemetry_sources.${snap.source}`) : t('common.no_data')}
                     </div>
                   )}
