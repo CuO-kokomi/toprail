@@ -2243,6 +2243,45 @@ pub fn focus_session_terminal_windows(pid: Option<u32>) -> Result<(), PlatformEr
 // Built-in Role Launcher (Windows)
 // ============================================================================
 
+/// Launches a file, `.lnk` shortcut, UWP alias (`wt.exe`), UAC-elevated app (`taskmgr.exe`),
+/// directory, or URL via Win32 `ShellExecuteW` with `SW_SHOWNORMAL`.
+pub fn shell_execute_open(
+    target: &str,
+    params: Option<&str>,
+    cwd: Option<&str>,
+) -> Result<(), PlatformError> {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    let verb_w = to_wide("open");
+    let target_w = to_wide(target);
+    let params_w = params.filter(|p| !p.is_empty()).map(to_wide);
+    let cwd_w = cwd.filter(|c| !c.is_empty()).map(to_wide);
+
+    // SAFETY: All wide strings are NUL-terminated and live for the duration of the call.
+    let ret = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb_w.as_ptr(),
+            target_w.as_ptr(),
+            params_w.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
+            cwd_w.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
+            SW_SHOWNORMAL,
+        )
+    };
+    if (ret as isize) <= 32 {
+        return Err(PlatformError::WindowApi(format!(
+            "ShellExecuteW failed with code {} for target '{target}'",
+            ret as isize
+        )));
+    }
+    Ok(())
+}
+
 pub fn resolve_builtin_role(role: BuiltinAppRole) -> Option<SpawnSpec> {
     let (program, args) = match role {
         BuiltinAppRole::Terminal => {
@@ -2255,15 +2294,19 @@ pub fn resolve_builtin_role(role: BuiltinAppRole) -> Option<SpawnSpec> {
             }
         }
         BuiltinAppRole::FileManager => ("explorer.exe", Vec::new()),
-        BuiltinAppRole::Browser => (
-            "rundll32.exe",
-            vec![
-                "url.dll,FileProtocolHandler".into(),
-                "https://toprail.dev".into(),
-            ],
-        ),
+        BuiltinAppRole::Browser => ("https://github.com", Vec::new()),
         BuiltinAppRole::SystemMonitor => ("taskmgr.exe", Vec::new()),
-        BuiltinAppRole::Editor => ("code.cmd", Vec::new()),
+        BuiltinAppRole::Editor => {
+            if which::which("cursor.cmd").is_ok() {
+                ("cursor.cmd", Vec::new())
+            } else if which::which("code.cmd").is_ok() {
+                ("code.cmd", Vec::new())
+            } else if which::which("zed.exe").is_ok() {
+                ("zed.exe", Vec::new())
+            } else {
+                ("notepad.exe", Vec::new())
+            }
+        }
     };
     Some(SpawnSpec {
         program: program.into(),

@@ -187,10 +187,7 @@ pub fn build_launch_spec(
             #[cfg(target_os = "macos")]
             let (program, args) = ("/usr/bin/open".into(), vec![url.trim().to_string()]);
             #[cfg(target_os = "windows")]
-            let (program, args) = (
-                "rundll32.exe".into(),
-                vec!["url.dll,FileProtocolHandler".into(), url.trim().to_string()],
-            );
+            let (program, args) = (url.trim().to_string(), Vec::new());
             #[cfg(target_os = "linux")]
             let (program, args) = ("xdg-open".into(), vec![url.trim().to_string()]);
             #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -215,12 +212,42 @@ pub fn build_launch_spec(
     }
 }
 
-/// Launches a validated [`QuickLaunchTarget`] directly via `Command::new` (no shell).
+/// Launches a validated [`QuickLaunchTarget`] cleanly via OS-native launchers.
 pub fn launch_target(
     target: &QuickLaunchTarget,
     active_agent_cwd: Option<&str>,
 ) -> Result<(), PlatformError> {
     let spec = build_launch_spec(target, active_agent_cwd)?;
+
+    // On Windows, prefer ShellExecuteW so `.lnk` shortcuts, UAC-elevated utilities
+    // (`taskmgr.exe`), UWP aliases (`wt.exe`), folders, and URLs all launch reliably
+    // without os error 193 / 740 / 1920 or flashing console windows.
+    #[cfg(windows)]
+    if spec.env.is_empty() {
+        let params = if spec.args.is_empty() {
+            None
+        } else {
+            Some(
+                spec.args
+                    .iter()
+                    .map(|a| {
+                        if a.contains(' ') || a.contains('\t') {
+                            format!("\"{}\"", a.replace('"', "\\\""))
+                        } else {
+                            a.clone()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )
+        };
+        return crate::windows::shell_execute_open(
+            &spec.program,
+            params.as_deref(),
+            spec.cwd.as_deref(),
+        );
+    }
+
     let mut cmd = Command::new(&spec.program);
     cmd.args(&spec.args);
     if let Some(ref cwd) = spec.cwd {
@@ -228,19 +255,6 @@ pub fn launch_target(
     }
     for (k, v) in &spec.env {
         cmd.env(k, v);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let lower = spec.program.to_ascii_lowercase();
-        let is_interactive_console = lower.ends_with("powershell.exe")
-            || lower.ends_with("pwsh.exe")
-            || lower == "powershell"
-            || lower == "pwsh";
-        if !is_interactive_console {
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
     }
     cmd.spawn().map_err(PlatformError::Io)?;
     Ok(())

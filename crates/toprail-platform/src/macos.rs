@@ -2133,7 +2133,7 @@ pub fn resolve_builtin_role(role: BuiltinAppRole) -> Option<SpawnSpec> {
     let (program, args) = match role {
         BuiltinAppRole::Terminal => ("/usr/bin/open", vec!["-a".into(), "Terminal".into()]),
         BuiltinAppRole::FileManager => ("/usr/bin/open", vec!["-a".into(), "Finder".into()]),
-        BuiltinAppRole::Browser => ("/usr/bin/open", vec!["https://toprail.dev".into()]),
+        BuiltinAppRole::Browser => ("/usr/bin/open", vec!["https://github.com".into()]),
         BuiltinAppRole::SystemMonitor => (
             "/usr/bin/open",
             vec!["-a".into(), "Activity Monitor".into()],
