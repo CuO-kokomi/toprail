@@ -123,7 +123,7 @@ export function TranslatorWidget(chrome: WidgetChromeProps) {
               void handleAction();
             }
           }}
-          placeholder={t('translator.input_placeholder')}
+          placeholder={t('translator.inline_placeholder')}
           title={shortcutLabel}
           className="flex-1 min-h-0 w-full resize-none rounded-xl bg-white/[0.07] border border-white/12 focus:border-indigo-300/45 px-2 py-1.5 text-[11.5px] leading-snug text-white placeholder:text-white/40 outline-none toprail-scroll"
         />
@@ -135,7 +135,7 @@ export function TranslatorWidget(chrome: WidgetChromeProps) {
           disabled={opening}
           onClick={() => void handleAction()}
           aria-label={
-            hasDraft ? t('translator.translate_now') : t('translator.paste_and_translate')
+            hasDraft ? t('translator.translate_action') : t('translator.paste_and_translate')
           }
           className="shrink-0 h-8 w-full rounded-xl flex items-center justify-center gap-1.5 px-2 bg-gradient-to-b from-indigo-400/30 to-indigo-500/18 hover:from-indigo-400/42 hover:to-indigo-500/28 active:scale-[0.98] disabled:opacity-65 border border-indigo-300/30 hover:border-indigo-300/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] text-[12px] font-bold text-white transition-all cursor-pointer"
         >
@@ -147,7 +147,7 @@ export function TranslatorWidget(chrome: WidgetChromeProps) {
             <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
           )}
           <span className="truncate">
-            {hasDraft ? t('translator.translate_now') : t('translator.paste_and_translate')}
+            {hasDraft ? t('translator.translate_action') : t('translator.paste_and_translate')}
           </span>
         </button>
       </div>
