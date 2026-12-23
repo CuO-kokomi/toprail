@@ -442,7 +442,12 @@
       "local_sqlite": "SQLite local",
       "official_cli": "CLI officiel",
       "api_key_opt_in": "API opt-in"
-    }
+    },
+    "sort_by_cost": "Coût",
+    "sort_by_tokens": "Jetons",
+    "cache_hit_rate": "Cache {{percent}}%",
+    "filter_all": "Tous les agents",
+    "empty_breakdown": "Aucune donnée"
   },
   "doctor_view": {
     "title": "Configuration Hooks & Diagnostic",

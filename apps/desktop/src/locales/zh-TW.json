@@ -442,7 +442,12 @@
       "local_sqlite": "本機 SQLite",
       "official_cli": "官方 CLI",
       "api_key_opt_in": "選用 API"
-    }
+    },
+    "sort_by_cost": "按費用",
+    "sort_by_tokens": "按 Token",
+    "cache_hit_rate": "快取命中 {{percent}}%",
+    "filter_all": "全部 Agent",
+    "empty_breakdown": "暫無統計資料"
   },
   "doctor_view": {
     "title": "Hook 安裝與診斷",

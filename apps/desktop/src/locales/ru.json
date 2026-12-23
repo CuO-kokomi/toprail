@@ -442,7 +442,12 @@
       "local_sqlite": "Локальный SQLite",
       "official_cli": "Офиц. CLI",
       "api_key_opt_in": "Опц. API"
-    }
+    },
+    "sort_by_cost": "По цене",
+    "sort_by_tokens": "По токенам",
+    "cache_hit_rate": "Кэш {{percent}}%",
+    "filter_all": "Все агенты",
+    "empty_breakdown": "Нет данных"
   },
   "doctor_view": {
     "title": "Настройка Hooks и диагностика",

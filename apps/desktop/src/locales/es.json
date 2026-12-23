@@ -442,7 +442,12 @@
       "local_sqlite": "SQLite local",
       "official_cli": "CLI oficial",
       "api_key_opt_in": "API opcional"
-    }
+    },
+    "sort_by_cost": "Costo",
+    "sort_by_tokens": "Tokens",
+    "cache_hit_rate": "Caché {{percent}}%",
+    "filter_all": "Todos",
+    "empty_breakdown": "Sin datos aún"
   },
   "doctor_view": {
     "title": "Configuración de Hooks y diagnóstico",

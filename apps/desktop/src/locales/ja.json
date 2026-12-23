@@ -442,7 +442,12 @@
       "local_sqlite": "ローカル SQLite",
       "official_cli": "公式 CLI",
       "api_key_opt_in": "任意 API"
-    }
+    },
+    "sort_by_cost": "費用順",
+    "sort_by_tokens": "トークン順",
+    "cache_hit_rate": "キャッシュ率 {{percent}}%",
+    "filter_all": "すべて",
+    "empty_breakdown": "データなし"
   },
   "doctor_view": {
     "title": "Hook セットアップ・診断",

@@ -442,7 +442,12 @@
       "local_sqlite": "Local SQLite",
       "official_cli": "Official CLI",
       "api_key_opt_in": "Opt-in API"
-    }
+    },
+    "sort_by_cost": "By Cost",
+    "sort_by_tokens": "By Tokens",
+    "cache_hit_rate": "Cache hit {{percent}}%",
+    "filter_all": "All Agents",
+    "empty_breakdown": "No usage data yet"
   },
   "doctor_view": {
     "title": "Hook Setup & Diagnostics",

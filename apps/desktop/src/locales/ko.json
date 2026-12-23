@@ -442,7 +442,12 @@
       "local_sqlite": "로컬 SQLite",
       "official_cli": "공식 CLI",
       "api_key_opt_in": "선택 API"
-    }
+    },
+    "sort_by_cost": "비용순",
+    "sort_by_tokens": "토큰순",
+    "cache_hit_rate": "캐시 적중 {{percent}}%",
+    "filter_all": "전체 에이전트",
+    "empty_breakdown": "통계 데이터 없음"
   },
   "doctor_view": {
     "title": "Hook 설정 및 진단",

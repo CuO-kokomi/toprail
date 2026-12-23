@@ -442,7 +442,12 @@
       "local_sqlite": "本地 SQLite",
       "official_cli": "官方 CLI",
       "api_key_opt_in": "可选 API"
-    }
+    },
+    "sort_by_cost": "按费用",
+    "sort_by_tokens": "按 Token",
+    "cache_hit_rate": "缓存命中 {{percent}}%",
+    "filter_all": "全部 Agent",
+    "empty_breakdown": "暂无统计数据"
   },
   "doctor_view": {
     "title": "Hook 安装与健康诊断",
