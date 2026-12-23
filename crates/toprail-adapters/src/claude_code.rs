@@ -10,8 +10,9 @@ use chrono::{
 };
 use serde_json::{json, Map, Value};
 use toprail_core::{
-    config_dir, ActiveTool, AgentAdapter, AgentCapabilities, AgentDescriptor, AgentErrorCode,
-    AgentId, AgentSession, AgentUsageSnapshot, ApprovalRequest, ContextUsage, CoreError, CostBasis,
+    config_dir, load_saved_statusline_entry, remove_saved_statusline_entry, store_saved_statusline,
+    ActiveTool, AgentAdapter, AgentCapabilities, AgentDescriptor, AgentErrorCode, AgentId,
+    AgentSession, AgentUsageSnapshot, ApprovalRequest, ContextUsage, CoreError, CostBasis,
     HookInstallContext, InstallReport, InstallStatus, NormalizedAgentEvent, PricingTable,
     PromptCacheWindow, QuestionItem, QuestionOption, QuestionRequest, QuotaWindow, QuotaWindowKind,
     RawHookEvent, ResumeOptions, SessionHistoryEntry, SessionState, SpawnSpec, SubagentInfo,
@@ -136,12 +137,6 @@ impl ClaudeCodeAdapter {
         self.toprail_config_dir
             .join("statusline_cache")
             .join("claude_code.json")
-    }
-
-    fn statusline_backup_path(&self) -> PathBuf {
-        self.toprail_config_dir
-            .join("backups")
-            .join("claude_code-statusline-original.json")
     }
 
     fn is_integration_installed(&self) -> bool {
@@ -1676,12 +1671,8 @@ impl AgentAdapter for ClaudeCodeAdapter {
                 .unwrap_or("");
             if !is_toprail_command(existing_cmd) {
                 if !ctx.dry_run {
-                    let backup_path = self.statusline_backup_path();
-                    if let Some(parent) = backup_path.parent() {
-                        std::fs::create_dir_all(parent)?;
-                    }
-                    let orig = root_obj.get("statusLine").cloned().unwrap_or(Value::Null);
-                    std::fs::write(&backup_path, serde_json::to_string_pretty(&orig)?)?;
+                    let original = root_obj.get("statusLine").cloned();
+                    store_saved_statusline(&self.toprail_config_dir, "claude_code", original)?;
                 }
                 let mut sl_obj = root_obj
                     .get("statusLine")
@@ -1758,24 +1749,18 @@ impl AgentAdapter for ClaudeCodeAdapter {
             .and_then(Value::as_str)
             .is_some_and(is_toprail_command);
         if is_bridged {
-            let backup_path = self.statusline_backup_path();
-            if backup_path.is_file() {
-                if let Ok(raw_orig) = std::fs::read_to_string(&backup_path) {
-                    if let Ok(orig_val) = serde_json::from_str::<Value>(&raw_orig) {
-                        if orig_val.is_null() {
-                            root_obj.remove("statusLine");
-                        } else {
-                            root_obj.insert("statusLine".to_string(), orig_val);
-                        }
-                    } else {
-                        root_obj.remove("statusLine");
-                    }
-                }
-                if !ctx.dry_run {
-                    let _ = std::fs::remove_file(&backup_path);
-                }
+            let saved = if ctx.dry_run {
+                load_saved_statusline_entry(&self.toprail_config_dir, "claude_code")
             } else {
-                root_obj.remove("statusLine");
+                remove_saved_statusline_entry(&self.toprail_config_dir, "claude_code")
+            };
+            match saved.and_then(|entry| entry.restored_config()) {
+                Some(restored) => {
+                    root_obj.insert("statusLine".to_string(), restored);
+                }
+                None => {
+                    root_obj.remove("statusLine");
+                }
             }
         }
 
@@ -2331,6 +2316,13 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("toprail-hook statusline"));
+        // Original statusLine must be stored in the shared map read by `toprail-hook statusline`.
+        let saved_map: Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join("cfg/original_statusline.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved_map["claude_code"]["command"], "claude-hud --compact");
+        assert_eq!(saved_map["claude_code"]["raw_config"]["padding"], 1);
 
         // Clean uninstall restores original statusLine and keeps other-tool-hook
         let uninstalled = adapter.uninstall_integration(&real_ctx).await.unwrap();
@@ -2343,6 +2335,12 @@ mod tests {
             after_uninstall["statusLine"]["command"].as_str(),
             Some("claude-hud --compact")
         );
+        assert_eq!(after_uninstall["statusLine"]["padding"], 1);
+        let saved_map: Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join("cfg/original_statusline.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(saved_map.get("claude_code").is_none());
         assert_eq!(
             after_uninstall["hooks"]["PreToolUse"]
                 .as_array()

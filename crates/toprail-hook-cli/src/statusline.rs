@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -6,8 +5,8 @@ use std::process::{Command, Stdio};
 use std::str::FromStr;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use toprail_core::statusline_backup::load_saved_statusline_entry;
 use toprail_core::AgentId;
 
 use crate::hook::{encode_path_segment, read_bounded, MAX_STDIN_BYTES};
@@ -16,17 +15,6 @@ use crate::runtime::{load_runtime_info, resolve_config_dir, resolve_runtime_path
 
 const STATUSLINE_CONNECT_TIMEOUT: Duration = Duration::from_millis(150);
 const STATUSLINE_IO_TIMEOUT: Duration = Duration::from_millis(250);
-pub const ORIGINAL_STATUSLINE_FILENAME: &str = "original_statusline.json";
-
-/// Stored backup of a user's original statusline command (e.g., `claude-hud`) so
-/// `toprail statusline` can forward telemetry AND pipe exact original stdin bytes through.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct SavedStatuslineEntry {
-    pub command: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub raw_config: Option<Value>,
-}
 
 #[derive(Debug, Clone)]
 pub struct StatuslineOptions {
@@ -94,10 +82,13 @@ pub fn run_statusline<R: Read, W: Write>(opts: &StatuslineOptions, stdin: R, mut
     }
 
     // 3. Pipe exact original stdin bytes through to the backed-up original statusLine command.
-    let original_cmd = opts
-        .passthrough_cmd
-        .clone()
-        .or_else(|| load_saved_statusline_cmd(&opts.config_dir, &agent_id));
+    //    Reads the shared `original_statusline.json` map written by both the app adapters and
+    //    `toprail-hook install`, falling back to legacy per-agent `backups/*` files.
+    let original_cmd = opts.passthrough_cmd.clone().or_else(|| {
+        load_saved_statusline_entry(&opts.config_dir, agent_id.as_str())
+            .map(|entry| entry.command)
+            .filter(|cmd| !cmd.trim().is_empty())
+    });
 
     if let Some(cmd) = original_cmd {
         let trimmed = cmd.trim();
@@ -107,42 +98,6 @@ pub fn run_statusline<R: Read, W: Write>(opts: &StatuslineOptions, stdin: R, mut
     }
 
     0
-}
-
-pub fn load_saved_statusline_map(config_dir: &Path) -> HashMap<String, SavedStatuslineEntry> {
-    let path = config_dir.join(ORIGINAL_STATUSLINE_FILENAME);
-    let Ok(bytes) = fs::read(path) else {
-        return HashMap::new();
-    };
-    serde_json::from_slice(&bytes).unwrap_or_default()
-}
-
-pub fn save_statusline_map(
-    config_dir: &Path,
-    map: &HashMap<String, SavedStatuslineEntry>,
-) -> std::io::Result<()> {
-    fs::create_dir_all(config_dir)?;
-    let path = config_dir.join(ORIGINAL_STATUSLINE_FILENAME);
-    let tmp = config_dir.join(format!(
-        ".{ORIGINAL_STATUSLINE_FILENAME}.{}.tmp",
-        std::process::id()
-    ));
-    let data = serde_json::to_vec_pretty(map)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    fs::write(&tmp, &data)?;
-    #[cfg(windows)]
-    {
-        if path.exists() {
-            let _ = fs::remove_file(&path);
-        }
-    }
-    fs::rename(&tmp, &path)?;
-    Ok(())
-}
-
-fn load_saved_statusline_cmd(config_dir: &Path, agent_id: &AgentId) -> Option<String> {
-    let map = load_saved_statusline_map(config_dir);
-    map.get(agent_id.as_str()).map(|e| e.command.clone())
 }
 
 fn write_local_cache(config_dir: &Path, agent_id: &AgentId, bytes: &[u8]) {

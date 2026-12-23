@@ -13,6 +13,7 @@ pub mod history;
 pub mod pricing;
 pub mod secret_scrubber;
 pub mod state_machine;
+pub mod statusline_backup;
 pub mod usage;
 pub mod widgets;
 
@@ -37,6 +38,11 @@ pub use history::{ResumeOptions, SessionHistoryEntry, SpawnSpec};
 pub use pricing::{ModelPrice, PricingTable};
 pub use secret_scrubber::{ScrubDecision, SecretRuleKind, SecretScrubber};
 pub use state_machine::{FleetAggregator, HudEvent, SessionFleetState};
+pub use statusline_backup::{
+    legacy_statusline_backup_path, load_saved_statusline_entry, load_saved_statusline_map,
+    original_statusline_path, remove_saved_statusline_entry, save_saved_statusline_map,
+    store_saved_statusline, SavedStatuslineEntry, ORIGINAL_STATUSLINE_FILENAME,
+};
 pub use usage::{
     AgentUsageSnapshot, CostBasis, CostSummary, ModelBreakdown, ProjectBreakdown, QuotaWindow,
     QuotaWindowKind, TelemetrySource, TokenTotals,

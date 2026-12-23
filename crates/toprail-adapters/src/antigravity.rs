@@ -8,11 +8,11 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{json, Map, Value};
 use toprail_core::{
-    config_dir, ActiveTool, AgentAdapter, AgentCapabilities, AgentDescriptor, AgentId,
-    AgentSession, AgentUsageSnapshot, ContextUsage, CoreError, CostBasis, HookInstallContext,
-    InstallReport, InstallStatus, NormalizedAgentEvent, PricingTable, QuotaWindow, QuotaWindowKind,
-    RawHookEvent, ResumeOptions, SessionHistoryEntry, SessionState, SpawnSpec, TelemetrySource,
-    TokenTotals,
+    config_dir, load_saved_statusline_entry, remove_saved_statusline_entry, store_saved_statusline,
+    ActiveTool, AgentAdapter, AgentCapabilities, AgentDescriptor, AgentId, AgentSession,
+    AgentUsageSnapshot, ContextUsage, CoreError, CostBasis, HookInstallContext, InstallReport,
+    InstallStatus, NormalizedAgentEvent, PricingTable, QuotaWindow, QuotaWindowKind, RawHookEvent,
+    ResumeOptions, SessionHistoryEntry, SessionState, SpawnSpec, TelemetrySource, TokenTotals,
 };
 
 use crate::common::{
@@ -137,12 +137,6 @@ impl AntigravityAdapter {
         self.toprail_config_dir
             .join("statusline_cache")
             .join("antigravity_cli_usage.json")
-    }
-
-    fn statusline_backup_path(&self) -> PathBuf {
-        self.toprail_config_dir
-            .join("backups")
-            .join("antigravity-statusline-original.json")
     }
 
     /// Resolves the official `agy` binary path without touching credentials or Keychain.
@@ -1566,12 +1560,8 @@ impl AgentAdapter for AntigravityAdapter {
                 .unwrap_or("");
             if !is_toprail_command(existing_cmd) {
                 if !ctx.dry_run {
-                    let backup_path = self.statusline_backup_path();
-                    if let Some(parent) = backup_path.parent() {
-                        std::fs::create_dir_all(parent)?;
-                    }
-                    let orig = cli_obj.get("statusLine").cloned().unwrap_or(Value::Null);
-                    std::fs::write(&backup_path, serde_json::to_string_pretty(&orig)?)?;
+                    let original = cli_obj.get("statusLine").cloned();
+                    store_saved_statusline(&self.toprail_config_dir, "antigravity", original)?;
                 }
                 let mut sl_obj = cli_obj
                     .get("statusLine")
@@ -1636,24 +1626,18 @@ impl AgentAdapter for AntigravityAdapter {
                     .and_then(Value::as_str)
                     .is_some_and(is_toprail_command);
                 if is_bridged {
-                    let backup_path = self.statusline_backup_path();
-                    if backup_path.is_file() {
-                        if let Ok(raw_orig) = std::fs::read_to_string(&backup_path) {
-                            if let Ok(orig_val) = serde_json::from_str::<Value>(&raw_orig) {
-                                if orig_val.is_null() {
-                                    cli_obj.remove("statusLine");
-                                } else {
-                                    cli_obj.insert("statusLine".to_string(), orig_val);
-                                }
-                            } else {
-                                cli_obj.remove("statusLine");
-                            }
-                        }
-                        if !ctx.dry_run {
-                            let _ = std::fs::remove_file(&backup_path);
-                        }
+                    let saved = if ctx.dry_run {
+                        load_saved_statusline_entry(&self.toprail_config_dir, "antigravity")
                     } else {
-                        cli_obj.remove("statusLine");
+                        remove_saved_statusline_entry(&self.toprail_config_dir, "antigravity")
+                    };
+                    match saved.and_then(|entry| entry.restored_config()) {
+                        Some(restored) => {
+                            cli_obj.insert("statusLine".to_string(), restored);
+                        }
+                        None => {
+                            cli_obj.remove("statusLine");
+                        }
                     }
                 }
             }
@@ -2055,6 +2039,11 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("toprail-hook statusline --agent antigravity"));
+        let saved_map: Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join("cfg/original_statusline.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved_map["antigravity"]["command"], "my-agy-statusline");
 
         // Clean uninstall removes ONLY "toprail" and restores original agy statusLine.
         let un = adapter.uninstall_integration(&ctx).await.unwrap();
@@ -2074,6 +2063,11 @@ mod tests {
             cli_un["statusLine"]["command"].as_str(),
             Some("my-agy-statusline")
         );
+        let saved_map: Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join("cfg/original_statusline.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(saved_map.get("antigravity").is_none());
 
         let _ = std::fs::remove_dir_all(&root);
     }

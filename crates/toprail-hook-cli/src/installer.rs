@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde_json::{json, Map, Value};
+use toprail_core::statusline_backup::{
+    load_saved_statusline_entry, remove_saved_statusline_entry, store_saved_statusline,
+};
 use toprail_core::{AgentId, InstallChange, InstallReport, InstallStatus};
 
 use crate::doctor::agent_paths;
 use crate::runtime::{resolve_config_dir, resolve_home_dir};
-use crate::statusline::{load_saved_statusline_map, save_statusline_map, SavedStatuslineEntry};
 
 #[derive(Debug, Clone)]
 pub struct InstallOptions {
@@ -189,20 +191,17 @@ fn install_claude_code(settings_path: &Path, opts: &InstallOptions) -> InstallRe
         "{} statusline --agent claude_code",
         quote_binary(&opts.hook_binary_path)
     );
-    let mut saved_original_statusline: Option<SavedStatuslineEntry> = None;
-
-    if let Some(existing) = root.get("statusLine") {
+    let saved_original_statusline = root.get("statusLine").and_then(|existing| {
         let existing_cmd = existing
             .get("command")
             .and_then(Value::as_str)
             .unwrap_or("");
-        if !is_toprail_command(existing_cmd) && !existing_cmd.trim().is_empty() {
-            saved_original_statusline = Some(SavedStatuslineEntry {
-                command: existing_cmd.to_string(),
-                raw_config: Some(existing.clone()),
-            });
+        if is_toprail_command(existing_cmd) || existing_cmd.trim().is_empty() {
+            None
+        } else {
+            Some(existing.clone())
         }
-    }
+    });
 
     root.insert(
         "statusLine".to_string(),
@@ -238,10 +237,8 @@ fn install_claude_code(settings_path: &Path, opts: &InstallOptions) -> InstallRe
         };
     }
 
-    if let Some(entry) = saved_original_statusline {
-        let mut map = load_saved_statusline_map(&opts.config_dir);
-        map.entry("claude_code".to_string()).or_insert(entry);
-        let _ = save_statusline_map(&opts.config_dir, &map);
+    if let Some(original_statusline) = saved_original_statusline {
+        let _ = store_saved_statusline(&opts.config_dir, "claude_code", Some(original_statusline));
     }
 
     let backup = write_json_with_backup(settings_path, &Value::Object(root));
@@ -278,20 +275,18 @@ fn uninstall_claude_code(settings_path: &Path, opts: &InstallOptions) -> Install
         .is_some_and(is_toprail_command);
 
     if current_is_toprail {
-        let mut map = load_saved_statusline_map(&opts.config_dir);
-        if let Some(saved) = map.remove("claude_code") {
-            let restored = saved.raw_config.unwrap_or_else(|| {
-                json!({
-                    "type": "command",
-                    "command": saved.command
-                })
-            });
-            root.insert("statusLine".to_string(), restored);
-            if !opts.dry_run {
-                let _ = save_statusline_map(&opts.config_dir, &map);
-            }
+        let saved = if opts.dry_run {
+            load_saved_statusline_entry(&opts.config_dir, "claude_code")
         } else {
-            root.remove("statusLine");
+            remove_saved_statusline_entry(&opts.config_dir, "claude_code")
+        };
+        match saved.and_then(|entry| entry.restored_config()) {
+            Some(restored) => {
+                root.insert("statusLine".to_string(), restored);
+            }
+            None => {
+                root.remove("statusLine");
+            }
         }
     }
 

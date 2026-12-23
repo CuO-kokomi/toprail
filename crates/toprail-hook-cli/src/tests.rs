@@ -455,6 +455,39 @@ fn statusline_forwards_to_server_caches_locally_and_passes_through_byte_for_byte
     let _ = fs::remove_dir_all(&tmp);
 }
 
+#[cfg(not(windows))]
+#[test]
+fn statusline_passthrough_falls_back_to_legacy_backup_file() {
+    let tmp = make_temp_dir("statusline-legacy");
+    let config_dir = tmp.join("config");
+    let legacy_dir = config_dir.join("backups");
+    fs::create_dir_all(&legacy_dir).unwrap();
+    fs::write(
+        legacy_dir.join("claude_code-statusline-original.json"),
+        serde_json::to_string_pretty(&json!({
+            "type": "command",
+            "command": "cat"
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let original_stdin = b"{\"model\":\"claude-sonnet-4-6\"}\n";
+    let opts = StatuslineOptions {
+        agent: "claude-code".to_string(),
+        runtime_path: tmp.join("nonexistent-runtime.json"),
+        config_dir: config_dir.clone(),
+        passthrough_cmd: None,
+        connect_timeout: Duration::from_millis(100),
+        io_timeout: Duration::from_millis(200),
+    };
+    let mut out = Vec::new();
+    let code = run_statusline(&opts, original_stdin.as_slice(), &mut out);
+    assert_eq!(code, 0);
+    assert_eq!(out.as_slice(), original_stdin.as_slice());
+    let _ = fs::remove_dir_all(&tmp);
+}
+
 #[test]
 fn doctor_json_reports_health_permissions_agents_and_sqlite_db() {
     let tmp = make_temp_dir("doctor");
