@@ -295,7 +295,11 @@ impl MacOsWindowController {
 
     fn screen_to_metrics(screen: &NSScreen, index: usize) -> MonitorMetrics {
         let frame = screen.frame();
+        let visible_frame = screen.visibleFrame();
         let insets = screen.safeAreaInsets();
+        let menu_bar_inset = ((frame.origin.y + frame.size.height)
+            - (visible_frame.origin.y + visible_frame.size.height))
+            .max(0.0);
         let has_hardware_notch = insets.top > 0.0;
         let (notch_width_logical, notch_height_logical) = if has_hardware_notch {
             let aux_left = screen.auxiliaryTopLeftArea();
@@ -324,7 +328,7 @@ impl MacOsWindowController {
             height_logical: frame.size.height,
             scale_factor: screen.backingScaleFactor(),
             has_hardware_notch,
-            top_safe_inset: insets.top,
+            top_safe_inset: insets.top.max(menu_bar_inset),
             notch_width_logical,
             notch_height_logical,
         }

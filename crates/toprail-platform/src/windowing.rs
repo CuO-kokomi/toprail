@@ -109,7 +109,19 @@ impl HudEnvelope {
     /// Zero top gap in `FlushTop` mode so the HUD sits truly flush at `screen.frame.maxY`
     /// (both collapsed and expanded) with all 4 corners cleanly inward-rounded.
     pub const FLUSH_TOP_GAP: f64 = 0.0;
-    pub const FLOATING_TOP_GAP: f64 = 8.0;
+    /// Default floating top gap when no OS top menu bar / safe inset is present (e.g. Windows/Linux).
+    pub const FLOATING_TOP_GAP: f64 = 4.0;
+
+    /// Default vertical distance from the physical top of `monitor` to the top of the floating
+    /// capsule: aligns the capsule's top edge flush with regular maximized app windows (directly
+    /// below the macOS menu bar / OS top bar when present, or `FLOATING_TOP_GAP` otherwise).
+    pub fn default_floating_top_gap(monitor: &MonitorMetrics) -> f64 {
+        if monitor.top_safe_inset > 0.0 {
+            monitor.top_safe_inset
+        } else {
+            Self::FLOATING_TOP_GAP
+        }
+    }
 
     pub fn total_width(&self) -> f64 {
         self.width + self.overshoot_margin_x * 2.0
@@ -133,9 +145,10 @@ impl HudEnvelope {
             return (0.0, 0.0);
         }
         // Keep the ~260pt collapsed capsule + 8pt margin inside the active monitor.
+        let base_gap = Self::default_floating_top_gap(monitor);
         let max_dx = (monitor.width_logical / 2.0 - 138.0).max(0.0);
-        let min_dy = -Self::FLOATING_TOP_GAP;
-        let max_dy = (monitor.height_logical - Self::FLOATING_TOP_GAP - 44.0).max(0.0);
+        let min_dy = -base_gap;
+        let max_dy = (monitor.height_logical - base_gap - 44.0).max(0.0);
         (dx.clamp(-max_dx, max_dx), dy.clamp(min_dy, max_dy))
     }
 
@@ -165,7 +178,7 @@ impl HudEnvelope {
         let x = monitor.origin_x + (monitor.width_logical - win_w) / 2.0 + dx;
         let top_gap = match placement {
             PlacementMode::FlushTop => Self::FLUSH_TOP_GAP,
-            PlacementMode::FloatingTop => Self::FLOATING_TOP_GAP,
+            PlacementMode::FloatingTop => Self::default_floating_top_gap(monitor),
         };
         let y = monitor.origin_y + top_gap + dy;
         (x.round(), y.round())
@@ -212,7 +225,9 @@ impl HudEnvelope {
                 monitor.origin_y + monitor.height_logical - Self::FLUSH_TOP_GAP
             }
             PlacementMode::FloatingTop => {
-                monitor.origin_y + monitor.height_logical - Self::FLOATING_TOP_GAP - dy
+                monitor.origin_y + monitor.height_logical
+                    - Self::default_floating_top_gap(monitor)
+                    - dy
             }
         };
         let y = top_y - win_h;
@@ -531,6 +546,12 @@ mod tests {
         );
         assert_eq!(
             env.compute_top_origin_position(&mon, PlacementMode::FloatingTop),
+            (0.0, mon.top_safe_inset)
+        );
+        let mut flat_mon = mon;
+        flat_mon.top_safe_inset = 0.0;
+        assert_eq!(
+            env.compute_top_origin_position(&flat_mon, PlacementMode::FloatingTop),
             (0.0, HudEnvelope::FLOATING_TOP_GAP)
         );
     }
@@ -541,14 +562,14 @@ mod tests {
         let mon = sample_monitor();
         // total_height = 380 + 16 = 396;
         // FlushTop sits truly flush at screen.maxY (0pt gap) => y = 982 - 0 - 396 = 586
-        // FloatingTop sits 8pt below screen.maxY => y = 982 - 8 - 396 = 578
+        // FloatingTop aligns flush with regular app window top (top_safe_inset = 38pt) => y = 982 - 38 - 396 = 548
         assert_eq!(
             env.compute_macos_origin(&mon, PlacementMode::FlushTop),
             (0.0, 586.0)
         );
         assert_eq!(
             env.compute_macos_origin(&mon, PlacementMode::FloatingTop),
-            (0.0, 578.0)
+            (0.0, 548.0)
         );
     }
 
@@ -670,7 +691,7 @@ mod tests {
         };
         assert_eq!(
             env.compute_macos_frame(&narrow, PlacementMode::FloatingTop),
-            (-1024.0, -404.0, 1024.0, 396.0)
+            (-1024.0, -400.0, 1024.0, 396.0)
         );
     }
 
@@ -782,17 +803,18 @@ mod tests {
             PlacementMode::FloatingTop,
             Some((120.0, 50.0)),
         );
+        let base_gap = HudEnvelope::default_floating_top_gap(&mon);
         assert_eq!(top_x, 120.0);
-        assert_eq!(top_y, HudEnvelope::FLOATING_TOP_GAP + 50.0);
+        assert_eq!(top_y, base_gap + 50.0);
 
         // Extreme offsets are strictly clamped inside the monitor's visible area.
         let (clamped_dx, clamped_dy) =
             HudEnvelope::clamp_floating_offset(&mon, Some((9999.0, 9999.0)));
         assert_eq!(clamped_dx, 1512.0 / 2.0 - 138.0);
-        assert_eq!(clamped_dy, 982.0 - HudEnvelope::FLOATING_TOP_GAP - 44.0);
+        assert_eq!(clamped_dy, 982.0 - base_gap - 44.0);
 
         let (neg_dx, neg_dy) = HudEnvelope::clamp_floating_offset(&mon, Some((-9999.0, -9999.0)));
         assert_eq!(neg_dx, -(1512.0 / 2.0 - 138.0));
-        assert_eq!(neg_dy, -HudEnvelope::FLOATING_TOP_GAP);
+        assert_eq!(neg_dy, -base_gap);
     }
 }

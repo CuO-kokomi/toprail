@@ -568,6 +568,7 @@ impl WindowsWindowController {
 
         if ok {
             let r = info.rcMonitor;
+            let top_work_inset = (f64::from(info.rcWork.top - r.top) / scale).max(0.0);
             MonitorMetrics {
                 id: format!("win32-monitor-{}", hmon as usize),
                 origin_x: f64::from(r.left) / scale,
@@ -576,7 +577,7 @@ impl WindowsWindowController {
                 height_logical: f64::from(r.bottom - r.top) / scale,
                 scale_factor: scale,
                 has_hardware_notch: false,
-                top_safe_inset: 0.0,
+                top_safe_inset: top_work_inset,
                 notch_width_logical: 0.0,
                 notch_height_logical: 0.0,
             }
@@ -2383,10 +2384,10 @@ mod tests {
             compute_envelope_hud_bounds(&env, PlacementMode::FlushTop, None, &monitor),
             (175, 0, 2210, 495)
         );
-        // Floating top offset = 8 logical -> 10 physical
+        // Floating top offset = 4 logical -> 5 physical
         assert_eq!(
             compute_envelope_hud_bounds(&env, PlacementMode::FloatingTop, None, &monitor),
-            (175, 10, 2210, 495)
+            (175, 5, 2210, 495)
         );
         // Floating custom offset (+80, +40) logical -> (+100, +50) physical
         assert_eq!(
@@ -2396,7 +2397,7 @@ mod tests {
                 Some((80.0, 40.0)),
                 &monitor
             ),
-            (275, 60, 2210, 495)
+            (275, 55, 2210, 495)
         );
 
         let narrow = MonitorMetrics {
