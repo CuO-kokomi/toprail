@@ -9,6 +9,162 @@ pub const PROTOCOL_VERSION: u32 = 1;
 /// Canonical directory name under the OS standard config directory.
 pub const APP_CONFIG_DIR_NAME: &str = "toprail";
 
+/// The 10 UI locales supported across Toprail's desktop frontend and system tray.
+pub const SUPPORTED_LOCALES: [&str; 10] = [
+    "en", "zh-CN", "zh-TW", "ja", "ko", "de", "fr", "es", "pt-BR", "ru",
+];
+
+/// Normalizes an arbitrary OS/BCP-47/POSIX locale identifier (e.g. `zh_CN.UTF-8`,
+/// `zh-Hant-TW`, `zh-HK`, `ja_JP`, `pt_BR`, `fr-FR`) to one of [`SUPPORTED_LOCALES`],
+/// falling back cleanly to `"en"`.
+pub fn normalize_locale_tag(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "en".to_string();
+    }
+    let without_encoding = trimmed.split('.').next().unwrap_or(trimmed);
+    let without_modifier = without_encoding
+        .split('@')
+        .next()
+        .unwrap_or(without_encoding)
+        .trim();
+    if without_modifier.is_empty() {
+        return "en".to_string();
+    }
+
+    let lower = without_modifier.replace('_', "-").to_ascii_lowercase();
+    if lower == "c" || lower == "posix" {
+        return "en".to_string();
+    }
+
+    let mut parts = lower.split('-').filter(|s| !s.is_empty());
+    let Some(lang) = parts.next() else {
+        return "en".to_string();
+    };
+    let rest: Vec<&str> = parts.collect();
+
+    match lang {
+        "zh" => {
+            if rest
+                .iter()
+                .any(|sub| matches!(*sub, "hant" | "tw" | "hk" | "mo"))
+            {
+                "zh-TW".to_string()
+            } else {
+                "zh-CN".to_string()
+            }
+        }
+        "ja" => "ja".to_string(),
+        "ko" => "ko".to_string(),
+        "de" => "de".to_string(),
+        "fr" => "fr".to_string(),
+        "es" => "es".to_string(),
+        "pt" => "pt-BR".to_string(),
+        "ru" => "ru".to_string(),
+        "en" => "en".to_string(),
+        _ => "en".to_string(),
+    }
+}
+
+fn is_posix_generic_locale(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let base = trimmed
+        .split('.')
+        .next()
+        .unwrap_or(trimmed)
+        .split('@')
+        .next()
+        .unwrap_or(trimmed)
+        .trim();
+    base.is_empty() || base.eq_ignore_ascii_case("c") || base.eq_ignore_ascii_case("posix")
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_apple_languages_output(output: &str) -> Option<String> {
+    for line in output.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed == "(" || trimmed == ")" {
+            continue;
+        }
+        let cleaned = trimmed
+            .trim_end_matches(',')
+            .trim()
+            .trim_matches('"')
+            .trim();
+        if !cleaned.is_empty() {
+            return Some(cleaned.to_string());
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn detect_macos_locale() -> Option<String> {
+    let output = std::process::Command::new("/usr/bin/defaults")
+        .args(["read", "-g", "AppleLanguages"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    parse_apple_languages_output(&stdout)
+}
+
+#[cfg(target_os = "windows")]
+fn detect_windows_locale() -> Option<String> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultLocaleName(lp_locale_name: *mut u16, cch_locale_name: i32) -> i32;
+    }
+
+    // LOCALE_NAME_MAX_LENGTH is 85 UTF-16 code units including the trailing NUL.
+    let mut buf = [0u16; 85];
+    // SAFETY: `buf` is a valid writable buffer of `buf.len()` `u16` elements.
+    let len = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+    if len > 1 && (len as usize) <= buf.len() {
+        let tag = String::from_utf16_lossy(&buf[..(len as usize - 1)]);
+        if !tag.trim().is_empty() {
+            return Some(tag);
+        }
+    }
+    None
+}
+
+/// Detects the current OS user locale and maps it to one of [`SUPPORTED_LOCALES`].
+///
+/// Checks `LC_ALL`, `LC_MESSAGES`, and `LANG` first (skipping unset / `C` / `POSIX`),
+/// then falls back to native OS APIs (`AppleLanguages` on macOS, `GetUserDefaultLocaleName`
+/// on Windows), and finally defaults to `"en"`.
+pub fn detect_system_locale() -> String {
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = std::env::var(key) {
+            if !is_posix_generic_locale(&val) {
+                return normalize_locale_tag(&val);
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(tag) = detect_macos_locale() {
+            return normalize_locale_tag(&tag);
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(tag) = detect_windows_locale() {
+            return normalize_locale_tag(&tag);
+        }
+    }
+
+    "en".to_string()
+}
+
 /// Returns `~/.config/toprail` (Linux/macOS XDG-aligned fallback) or OS standard config dir.
 pub fn config_dir() -> PathBuf {
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
@@ -179,6 +335,14 @@ pub enum CollapsedGlassStyle {
     Glass,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RightEarIconStyle {
+    #[default]
+    Minimal,
+    Solid,
+}
+
 /// User-persisted application preferences.
 ///
 /// Privacy-sensitive clipboard history (`clipboard_opt_in`) defaults strictly to `false`.
@@ -204,6 +368,10 @@ pub struct AppSettings {
     /// Background style for the collapsed pill (`auto` = Glass on Windows / Solid on macOS).
     #[serde(default)]
     pub collapsed_glass_style: CollapsedGlassStyle,
+    /// Visual style for the collapsed pill's right-ear status icon (`minimal` = clean symbols with
+    /// solid emerald completed check; `solid` = solid colored circle badges with bold white glyphs).
+    #[serde(default)]
+    pub right_ear_icon_style: RightEarIconStyle,
     /// Compact 2-icon collapsed capsule that stretches horizontally on status changes.
     /// Defaults to `false` for `flush_top` and `true` when switching to `floating_top`.
     #[serde(default)]
@@ -282,6 +450,7 @@ impl Default for AppSettings {
             collapsed_quota_ring_mode: CollapsedQuotaRingMode::FiveHour,
             flush_collapsed_top_rounded: false,
             collapsed_glass_style: CollapsedGlassStyle::Auto,
+            right_ear_icon_style: RightEarIconStyle::Minimal,
             compact_collapsed_pill: false,
             floating_offset_x: None,
             floating_offset_y: None,
@@ -309,6 +478,25 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// Loads persisted `settings.json` from `cfg_dir` when it already exists on disk.
+    /// On first-ever launch (when `settings.json` does not exist yet), initializes
+    /// [`AppSettings::default`] with [`detect_system_locale()`].
+    pub fn load_or_init(cfg_dir: &std::path::Path) -> Self {
+        let path = cfg_dir.join("settings.json");
+        if path.exists() {
+            if let Ok(raw) = std::fs::read_to_string(&path) {
+                if let Ok(settings) = serde_json::from_str::<Self>(&raw) {
+                    return settings;
+                }
+            }
+            return Self::default();
+        }
+        Self {
+            locale: detect_system_locale(),
+            ..Self::default()
+        }
+    }
+
     /// Upgrades legacy `settings.json` configs whose `translator_preset` was `"openai"` (old default)
     /// when the user has not saved an OpenAI API key, routing them seamlessly to `"instant_free"`.
     pub fn upgrade_legacy_translator_preset(&mut self, has_openai_key: bool) -> bool {
@@ -533,6 +721,46 @@ mod tests {
     }
 
     #[test]
+    fn right_ear_icon_style_serde_roundtrip_and_default() {
+        assert_eq!(RightEarIconStyle::default(), RightEarIconStyle::Minimal);
+        assert_eq!(
+            AppSettings::default().right_ear_icon_style,
+            RightEarIconStyle::Minimal
+        );
+
+        let cases = [
+            (RightEarIconStyle::Minimal, "\"minimal\""),
+            (RightEarIconStyle::Solid, "\"solid\""),
+        ];
+
+        for (variant, expected_json) in cases {
+            let encoded = serde_json::to_string(&variant).expect("encode RightEarIconStyle");
+            assert_eq!(encoded, expected_json);
+            let decoded: RightEarIconStyle =
+                serde_json::from_str(&encoded).expect("decode RightEarIconStyle");
+            assert_eq!(decoded, variant);
+        }
+
+        // Legacy settings.json without `right_ear_icon_style` defaults to `Minimal`.
+        let mut legacy_value = serde_json::to_value(AppSettings::default()).expect("serialize");
+        legacy_value
+            .as_object_mut()
+            .expect("settings object")
+            .remove("right_ear_icon_style");
+        let decoded: AppSettings =
+            serde_json::from_value(legacy_value).expect("deserialize legacy AppSettings");
+        assert_eq!(decoded.right_ear_icon_style, RightEarIconStyle::Minimal);
+
+        let customized = AppSettings {
+            right_ear_icon_style: RightEarIconStyle::Solid,
+            ..AppSettings::default()
+        };
+        let encoded = serde_json::to_string(&customized).expect("encode customized");
+        let roundtrip: AppSettings = serde_json::from_str(&encoded).expect("decode customized");
+        assert_eq!(roundtrip.right_ear_icon_style, RightEarIconStyle::Solid);
+    }
+
+    #[test]
     fn glass_theme_serde_roundtrip_and_default() {
         assert_eq!(GlassTheme::default(), GlassTheme::Obsidian);
         assert_eq!(AppSettings::default().glass_theme, GlassTheme::Obsidian);
@@ -551,5 +779,93 @@ mod tests {
             let decoded: GlassTheme = serde_json::from_str(&encoded).expect("decode GlassTheme");
             assert_eq!(decoded, variant);
         }
+    }
+
+    #[test]
+    fn normalize_locale_tag_maps_all_supported_and_fallback_tags() {
+        let cases = [
+            ("zh_CN.UTF-8", "zh-CN"),
+            ("zh-Hans-CN", "zh-CN"),
+            ("zh-Hans-US", "zh-CN"),
+            ("zh-SG", "zh-CN"),
+            ("zh", "zh-CN"),
+            ("zh-Hant-TW", "zh-TW"),
+            ("zh_TW.UTF-8", "zh-TW"),
+            ("zh-HK", "zh-TW"),
+            ("zh_MO", "zh-TW"),
+            ("zh-Hant", "zh-TW"),
+            ("ja_JP", "ja"),
+            ("ja-JP.UTF-8", "ja"),
+            ("ko_KR.UTF-8", "ko"),
+            ("de_DE@euro", "de"),
+            ("fr-FR", "fr"),
+            ("es_MX", "es"),
+            ("pt_BR", "pt-BR"),
+            ("pt-PT", "pt-BR"),
+            ("ru_RU.UTF-8", "ru"),
+            ("en_US.UTF-8", "en"),
+            ("C", "en"),
+            ("POSIX", "en"),
+            ("unknown", "en"),
+            ("", "en"),
+        ];
+
+        for (raw, expected) in cases {
+            assert_eq!(
+                normalize_locale_tag(raw),
+                expected,
+                "failed normalizing locale tag '{raw}'"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_apple_languages_extracts_first_preferred_locale() {
+        let plist = "(\n    \"zh-Hans-CN\",\n    \"en-US\"\n)\n";
+        assert_eq!(
+            parse_apple_languages_output(plist).as_deref(),
+            Some("zh-Hans-CN")
+        );
+
+        let unquoted = "(\n    ja-JP,\n    en-US\n)\n";
+        assert_eq!(
+            parse_apple_languages_output(unquoted).as_deref(),
+            Some("ja-JP")
+        );
+
+        assert_eq!(parse_apple_languages_output("(\n)\n"), None);
+    }
+
+    #[test]
+    fn load_or_init_preserves_existing_file_and_detects_on_first_launch() {
+        assert_eq!(AppSettings::default().locale, "en");
+
+        let temp_dir =
+            std::env::temp_dir().join(format!("toprail-locale-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&temp_dir).expect("create temp dir");
+
+        // First launch (no settings.json): locale is auto-detected from OS into SUPPORTED_LOCALES.
+        let first_launch = AppSettings::load_or_init(&temp_dir);
+        assert!(
+            SUPPORTED_LOCALES.contains(&first_launch.locale.as_str()),
+            "detected locale '{}' not in SUPPORTED_LOCALES",
+            first_launch.locale
+        );
+
+        // Existing settings.json: saved locale is preserved verbatim.
+        let saved = AppSettings {
+            locale: "fr".to_string(),
+            ..AppSettings::default()
+        };
+        std::fs::write(
+            temp_dir.join("settings.json"),
+            serde_json::to_string_pretty(&saved).expect("encode saved settings"),
+        )
+        .expect("write settings.json");
+
+        let reloaded = AppSettings::load_or_init(&temp_dir);
+        assert_eq!(reloaded.locale, "fr");
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }

@@ -40,11 +40,13 @@
   },
   "agents": {
     "claude_code": "Claude Code",
-    "codex": "Codex CLI",
+    "codex": "Codex",
     "opencode": "OpenCode",
     "gemini_cli": "Gemini CLI",
     "antigravity": "Antigravity",
+    "workbuddy": "WorkBuddy",
     "cursor": "Cursor",
+    "kiro": "Kiro",
     "copilot_cli": "Copilot CLI",
     "cline": "Cline",
     "roo_code": "Roo Code",
@@ -187,6 +189,10 @@
     "window_days": "{{days}}天",
     "window_daily": "每日",
     "window_monthly": "每月",
+    "window_extra": "额外额度",
+    "window_bonus": "赠送额度",
+    "window_trial": "试用额度",
+    "window_on_demand": "按量",
     "window_pool": "{{pool}}",
     "window_custom": "周期",
     "remaining_tooltip": "{{label}}：剩余 {{remaining}}%（已用 {{used}}%）",
@@ -226,7 +232,7 @@
     "resume_aria": "在终端恢复 {{title}}",
     "all_sessions": "全部 {{count}} 条会话",
     "empty": "暂无已索引会话",
-    "empty_hint": "5 个 Agent 的本地记录会自动同步至此"
+    "empty_hint": "受支持 Agent 的本地记录会自动同步至此"
   },
   "git_status": {
     "not_a_repo": "非 Git 仓库",
@@ -374,7 +380,17 @@
     "new_input": "清空并输入新文本",
     "screenshot_ocr": "截图识别并翻译",
     "auto_copy": "自动复制",
-    "auto_copy_hint": "翻译完成后自动将译文复制到剪贴板"
+    "auto_copy_hint": "翻译完成后自动将译文复制到剪贴板",
+    "group_free": "免费即用",
+    "group_local": "本地模型",
+    "group_cloud": "云端 API",
+    "provider_free_instant": "免费即用（免配置）",
+    "provider_local_claude": "本地 Agent · Claude",
+    "provider_local_codex": "本地 Agent · Codex",
+    "provider_custom_openai": "自定义 OpenAI 兼容",
+    "provider_custom_short": "自定义",
+    "local_agent_note": "直接通过本机已安装的 {{agent}} 运行，无需 API 密钥。",
+    "legacy_preset_badge": "已保存"
   },
   "quick_launch": {
     "roles": {
@@ -405,7 +421,9 @@
       "cost": "配额与费用",
       "translator": "翻译",
       "doctor": "Hook 诊断",
-      "settings": "设置"
+      "settings": "设置",
+      "guide": "使用说明",
+      "about": "关于"
     },
     "shortcut_hint": "按 Esc 关闭"
   },
@@ -447,7 +465,10 @@
     "sort_by_tokens": "按 Token",
     "cache_hit_rate": "缓存命中 {{percent}}%",
     "filter_all": "全部 Agent",
-    "empty_breakdown": "暂无统计数据"
+    "empty_breakdown": "暂无统计数据",
+    "show_inactive_agents": "显示未活跃 Agent (+{{count}})",
+    "hide_inactive_agents": "收起未活跃 Agent",
+    "range_active_hint": "当前显示 {{range}} 明细"
   },
   "doctor_view": {
     "title": "Hook 安装与健康诊断",
@@ -494,7 +515,9 @@
       "linux_x11_overlay": "Linux X11 EWMH 悬浮窗",
       "tray_popover_fallback": "系统托盘弹出降级模式"
     },
-    "test_approval": "测试审批弹窗"
+    "test_approval": "测试审批弹窗",
+    "installed_section": "已安装 / 已检测",
+    "other_agents_section": "其他支持的 Agent"
   },
   "settings_view": {
     "title": "偏好设置",
@@ -568,7 +591,11 @@
     "update_status_error": "更新失败：{{error}}",
     "view_release_notes": "查看发布说明",
     "auto_install_hooks_label": "启动时自动接入 Agent Hook",
-    "auto_install_hooks_desc": "检测到已安装的 Claude / Codex / Gemini 时自动备份并接入审批 Hook"
+    "auto_install_hooks_desc": "检测到已安装的 Claude / Codex / Gemini 时自动备份并接入审批 Hook",
+    "right_ear_style_label": "右耳状态图标风格",
+    "right_ear_style_desc": "选择右耳额度环内状态图标的呈现样式",
+    "right_ear_style_minimal": "极简符号",
+    "right_ear_style_solid": "实心徽章"
   },
   "demo": {
     "badge": "浏览器预览",
@@ -590,8 +617,87 @@
     "capsule_and_position": "胶囊与位置",
     "check_updates": "检查更新",
     "update_available": "更新到 v{{version}}",
+    "guide": "使用说明与图例",
     "about": "关于 Toprail",
     "github_homepage": "GitHub 主页",
     "release_notes": "版本发布与更新日志"
+  },
+  "about_view": {
+    "title": "关于 Toprail",
+    "subtitle": "跨平台 AI 编程 Agent 顶部指挥栏",
+    "version_label": "当前版本",
+    "check_updates": "检查更新",
+    "checking": "正在检查更新…",
+    "up_to_date": "已是最新版本",
+    "update_available": "发现新版本 v{{version}}",
+    "install_now": "下载并安装",
+    "installing": "正在安装更新…",
+    "check_failed": "检查更新失败：{{error}}",
+    "github_repo": "GitHub 仓库",
+    "release_notes": "更新日志",
+    "license_label": "开源协议",
+    "license_value": "MIT 许可证",
+    "open_guide": "使用说明与图例",
+    "open_guide_desc": "双额度环、状态图标图例、手势与快捷键速查"
+  },
+  "guide_view": {
+    "title": "Toprail 使用说明与视觉图例",
+    "subtitle": "收起态双额度环、右耳状态图标、手势操作与快捷键一图速查",
+    "section_capsule": "收起态胶囊与双额度环",
+    "capsule_desc": "左右双耳对称呈现实时订阅额度环，中间区域保持紧凑利落。",
+    "left_ring_title": "左耳环 · 主周期（5h / 月度）",
+    "left_ring_desc": "环绕当前活跃 Agent 图标，显示剩余 5 小时或主周期配额。",
+    "right_ring_title": "右耳环 · 次周期（7d / 附加）",
+    "right_ring_desc": "环绕实时状态图标，显示 7 天周额度或次周期配额（仅单周期时自动隐藏）。",
+    "multi_dots_title": "底部多 Agent 圆点指示",
+    "multi_dots_desc": "同时运行 2 个及以上 Agent 时显示；更宽的发光短条标示当前主会话。",
+    "multi_dots_dominant_label": "较宽发光短条 = 胶囊当前展示的主会话",
+    "multi_dots_other_label": "小圆点 = 后台同时运行的其他会话（颜色代表各自状态）",
+    "ring_thresholds_label": "额度环健康色阶",
+    "threshold_healthy": "> 40% 充裕",
+    "threshold_caution": "15%–40% 偏低",
+    "threshold_low": "< 15% 告急",
+    "diagram_left_callout": "5h 主额度环",
+    "diagram_right_callout": "7d 周额度环",
+    "diagram_dots_callout": "多 Agent 指示点",
+    "section_icons": "右耳状态图标图例",
+    "icons_style_hint": "当前展示「{{style}}」风格 · 可随时在设置中切换",
+    "icon_desc_thinking": "紫罗兰律动三点 — 模型正在推理下一步方案",
+    "icon_desc_running_tool": "翠绿 >_ 终端提示符 — 正在执行命令、编辑或工具调用",
+    "icon_desc_compacting": "青色向内双箭头 — 正在压缩整理对话上下文",
+    "icon_desc_waiting_approval": "脉冲橙色盾牌 — 敏感命令等待你的权限审批",
+    "icon_desc_waiting_answer": "粉色问号 — Agent 发起提问，等待你的选择",
+    "icon_desc_waiting_user": "琥珀色对话气泡 — 等待你的下一条指令",
+    "icon_desc_completed": "实心翠绿对勾徽章 — 本轮任务已顺利完成",
+    "icon_desc_error": "玫红叉号 — 触发限流、认证失效或工具执行出错",
+    "icon_desc_idle": "居中弯月 — 空闲待命中，当前无活跃轮次",
+    "section_dots": "状态圆点与角标含义",
+    "dots_desc": "彩色圆点统一用于 AI 编队行首、会话列表以及胶囊底部多 Agent 指示条。",
+    "corner_dot_fleet_title": "编队图标右上角点",
+    "corner_dot_fleet_desc": "该 Agent 有活跃会话时亮起，圆点颜色对应其当前最高优先级状态。",
+    "corner_dot_quota_title": "配额图标右上角点",
+    "corner_dot_quota_desc": "表示已成功读取到该 Agent 的实时套餐额度或今日消费数据。",
+    "context_bar_title": "上下文占用颜色",
+    "context_bar_desc": "常规（<60%）、偏高（60%–85% 琥珀黄）、接近上限（>85% 绯红）。",
+    "section_gestures": "交互手势与胶囊控制",
+    "gesture_hover_title": "悬停展开与点击",
+    "gesture_hover_desc": "悬停极简胶囊即可横向展开速览状态；点击展开完整组件顶部栏。",
+    "gesture_autotuck_title": "3.2 秒自动收拢",
+    "gesture_autotuck_desc": "收起面板或状态变更提醒后，极简模式保持展开 3.2 秒再平滑缩回。",
+    "gesture_drag_title": "长按自由拖动",
+    "gesture_drag_desc": "悬浮模式下，长按胶囊或拖动顶部把手即可自由调整位置。",
+    "gesture_lock_title": "固定展开与右键菜单",
+    "gesture_lock_desc": "点击左下角锁形按钮固定顶部栏；在任意位置右键打开快捷菜单。",
+    "section_shortcuts": "快捷键与审批安全护栏",
+    "shortcuts_disabled_badge": "全局快捷键未开启",
+    "approval_allow_label": "允许当前审批命令",
+    "approval_deny_label": "拒绝当前审批命令",
+    "approval_safety_title": "高危命令防护",
+    "approval_safety_desc": "检测到破坏性命令（rm -rf、git push --force、sudo 等）时，将自动禁用「始终允许」并要求显式确认。",
+    "section_agents": "支持的 AI 编程 Agent（8 款）",
+    "agents_desc": "通过本地 Hook、日志与状态行自动感知，全程零云端抓取。",
+    "agent_connected": "已连接",
+    "agent_detected": "已检测",
+    "agent_ready": "支持接入"
   }
 }

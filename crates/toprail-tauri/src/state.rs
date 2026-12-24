@@ -61,6 +61,8 @@ pub enum OverlayTab {
     Translator,
     Doctor,
     Settings,
+    Guide,
+    About,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +94,14 @@ pub enum FocusTimerCommand {
     SetCountdownSecs { secs: u64 },
     AdjustCountdownSecs { delta: i64 },
     SkipPhase,
+}
+
+/// Tracks the most recent Toprail-initiated clipboard write so the background
+/// clipboard watcher skips self-writes instead of bumping an older history item to the top.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipboardSelfWrite {
+    pub change_count: Option<i64>,
+    pub text: String,
 }
 
 // ============================================================================
@@ -129,6 +139,7 @@ pub struct AppState {
     pub docker: Arc<DockerWidgetService>,
     pub focus_timer: Mutex<FocusTimerService>,
     pub clipboard: Mutex<ClipboardWidgetService>,
+    pub clipboard_self_write: Mutex<Option<ClipboardSelfWrite>>,
     pub translator: Arc<AsyncMutex<TranslatorService>>,
     pub quick_launch: Mutex<QuickLaunchService>,
 }
@@ -142,7 +153,7 @@ impl Default for AppState {
 impl AppState {
     pub fn new() -> Self {
         let cfg_dir = config_dir();
-        let mut settings = load_settings_from_disk(&cfg_dir).unwrap_or_default();
+        let mut settings = AppSettings::load_or_init(&cfg_dir);
         if settings.translator_preset.eq_ignore_ascii_case("openai")
             || settings.translator_preset.trim().is_empty()
         {
@@ -203,6 +214,7 @@ impl AppState {
             docker: Arc::new(DockerWidgetService::new()),
             focus_timer: Mutex::new(FocusTimerService::new()),
             clipboard: Mutex::new(clipboard),
+            clipboard_self_write: Mutex::new(None),
             translator: Arc::new(AsyncMutex::new(TranslatorService::with_local_defaults())),
             quick_launch: Mutex::new(quick_launch),
         }
@@ -239,6 +251,123 @@ impl AppState {
             dry_run,
             enable_statusline: true,
         }
+    }
+
+    /// Marks an in-flight self-write before writing to the OS clipboard so the background
+    /// watcher cannot race and ingest it before `finish_clipboard_self_write` records the count.
+    pub fn begin_clipboard_self_write(&self, text: &str) {
+        if let Ok(mut guard) = self.clipboard_self_write.lock() {
+            *guard = Some(ClipboardSelfWrite {
+                change_count: None,
+                text: text.to_string(),
+            });
+        }
+    }
+
+    /// Records the post-write OS clipboard change count and text so the next watcher tick
+    /// ignores Toprail's own copy action instead of bumping the copied item to the top.
+    pub fn finish_clipboard_self_write(&self, text: String, change_count: Option<i64>) {
+        if let Ok(mut guard) = self.clipboard_self_write.lock() {
+            *guard = Some(ClipboardSelfWrite { change_count, text });
+        }
+    }
+
+    /// Clears any pending self-write suppression (e.g. if the OS write failed).
+    pub fn clear_clipboard_self_write(&self) {
+        if let Ok(mut guard) = self.clipboard_self_write.lock() {
+            *guard = None;
+        }
+    }
+
+    /// Fast-path check before reading OS clipboard bytes: returns `true` (and consumes the
+    /// suppression marker) when `observed_count` matches our recorded self-write change count.
+    pub fn should_suppress_clipboard_count(&self, observed_count: Option<i64>) -> bool {
+        let Some(obs) = observed_count else {
+            return false;
+        };
+        if let Ok(mut guard) = self.clipboard_self_write.lock() {
+            if let Some(ref sup) = *guard {
+                if sup.change_count == Some(obs) {
+                    *guard = None;
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Full self-write suppression check after reading clipboard text.
+    ///
+    /// - When both recorded and observed change counts are present: suppresses iff equal,
+    ///   otherwise clears the superseded self-write so a newer external copy is ingested.
+    /// - When change counts are unavailable (e.g. Linux or mid-write race): suppresses iff
+    ///   the observed text matches the self-written text.
+    pub fn should_suppress_clipboard_observation(
+        &self,
+        observed_count: Option<i64>,
+        observed_text: Option<&str>,
+    ) -> bool {
+        let Ok(mut guard) = self.clipboard_self_write.lock() else {
+            return false;
+        };
+        let Some(sup) = guard.as_ref() else {
+            return false;
+        };
+
+        match (sup.change_count, observed_count) {
+            (Some(sc), Some(oc)) => {
+                *guard = None;
+                sc == oc
+            }
+            (None, None) => {
+                if let Some(text) = observed_text {
+                    if text == sup.text {
+                        // On platforms without a clipboard change counter (e.g. Linux),
+                        // keep suppressing while the identical self-written text stays on
+                        // the clipboard; clear once any different text is observed.
+                        true
+                    } else {
+                        *guard = None;
+                        false
+                    }
+                } else {
+                    false
+                }
+            }
+            _ => {
+                if let Some(text) = observed_text {
+                    let matches = text == sup.text;
+                    *guard = None;
+                    matches
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    /// Applies self-write suppression and ingests an observed clipboard payload into the
+    /// opt-in memory-only ring buffer, returning the updated state when it changed.
+    pub fn ingest_clipboard_observation(
+        &self,
+        observed_count: Option<i64>,
+        text: Option<String>,
+        meta: &toprail_widgets::ClipboardMetadata,
+    ) -> Option<toprail_core::ClipboardState> {
+        if self.should_suppress_clipboard_observation(observed_count, text.as_deref()) {
+            return None;
+        }
+        self.clipboard.lock().ok().and_then(|mut clip| {
+            let outcome = clip.observe_with_metadata(text, meta);
+            match outcome {
+                toprail_widgets::ClipboardIngestOutcome::Stored
+                | toprail_widgets::ClipboardIngestOutcome::PromotedDuplicate
+                | toprail_widgets::ClipboardIngestOutcome::SkippedSecret { .. } => {
+                    Some(clip.state().clone())
+                }
+                _ => None,
+            }
+        })
     }
 
     /// Gracefully stops the loopback server and deletes `runtime.json` on app exit.
@@ -339,6 +468,14 @@ mod tests {
 
         let tab = OverlayTab::Doctor;
         assert_eq!(serde_json::to_string(&tab).unwrap(), "\"doctor\"");
+        assert_eq!(
+            serde_json::to_string(&OverlayTab::Guide).unwrap(),
+            "\"guide\""
+        );
+        assert_eq!(
+            serde_json::to_string(&OverlayTab::About).unwrap(),
+            "\"about\""
+        );
 
         let act = DockerContainerAction::Restart;
         assert_eq!(serde_json::to_string(&act).unwrap(), "\"restart\"");
@@ -361,10 +498,83 @@ mod tests {
     }
 
     #[test]
-    fn app_state_initializes_five_equal_agents_and_privacy_defaults() {
+    fn app_state_initializes_registered_agents_and_privacy_defaults() {
         let state = AppState::new();
-        assert_eq!(state.adapters.descriptors().len(), 5);
+        assert_eq!(state.adapters.descriptors().len(), AgentId::ALL.len());
         assert!(state.fleet_snapshot().sessions.is_empty());
         assert!(!resolve_hook_binary_path().as_os_str().is_empty());
+    }
+
+    #[test]
+    fn clipboard_self_write_suppression_preserves_item_order() {
+        let state = AppState::new();
+        let meta = toprail_widgets::ClipboardMetadata::default();
+        {
+            let mut clip = state.clipboard.lock().unwrap();
+            clip.set_enabled(true);
+            clip.clear_all();
+        }
+
+        // Ingest 3 entries: newest is at index 0 -> ["third", "second", "first"].
+        assert!(state
+            .ingest_clipboard_observation(Some(1), Some("first".into()), &meta)
+            .is_some());
+        assert!(state
+            .ingest_clipboard_observation(Some(2), Some("second".into()), &meta)
+            .is_some());
+        assert!(state
+            .ingest_clipboard_observation(Some(3), Some("third".into()), &meta)
+            .is_some());
+
+        let order = || -> Vec<String> {
+            state
+                .clipboard
+                .lock()
+                .unwrap()
+                .state()
+                .items
+                .iter()
+                .map(|i| i.text.clone())
+                .collect()
+        };
+        assert_eq!(order(), vec!["third", "second", "first"]);
+
+        // Simulate clicking copy on old entry "first" (change_count advances to 4).
+        state.begin_clipboard_self_write("first");
+        state.finish_clipboard_self_write("first".into(), Some(4));
+
+        // Fast-path count suppression in watcher must skip and preserve order.
+        assert!(state.should_suppress_clipboard_count(Some(4)));
+        assert_eq!(order(), vec!["third", "second", "first"]);
+
+        // Direct observation suppression with matching change_count also preserves order.
+        state.finish_clipboard_self_write("first".into(), Some(5));
+        assert!(state
+            .ingest_clipboard_observation(Some(5), Some("first".into()), &meta)
+            .is_none());
+        assert_eq!(order(), vec!["third", "second", "first"]);
+
+        // Fallback text suppression (platforms without change_count, e.g. Linux) preserves order
+        // across repeated poll ticks while the same self-written text remains on the clipboard.
+        state.finish_clipboard_self_write("second".into(), None);
+        assert!(state
+            .ingest_clipboard_observation(None, Some("second".into()), &meta)
+            .is_none());
+        assert!(state
+            .ingest_clipboard_observation(None, Some("second".into()), &meta)
+            .is_none());
+        assert_eq!(order(), vec!["third", "second", "first"]);
+
+        // Different text clears the Linux fallback suppression and ingests normally.
+        assert!(state
+            .ingest_clipboard_observation(None, Some("fourth".into()), &meta)
+            .is_some());
+        assert_eq!(order(), vec!["fourth", "third", "second", "first"]);
+
+        // Subsequent external copy of "first" with a new change_count promotes it normally.
+        assert!(state
+            .ingest_clipboard_observation(Some(6), Some("first".into()), &meta)
+            .is_some());
+        assert_eq!(order(), vec!["first", "fourth", "third", "second"]);
     }
 }

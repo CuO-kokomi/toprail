@@ -730,4 +730,57 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
+
+    #[test]
+    fn fts5_indexes_and_filters_workbuddy_cursor_and_kiro_sessions() {
+        let mut idx = SessionIndex::open_in_memory().unwrap();
+        let now = Utc::now();
+
+        let entries = vec![
+            make_entry(
+                "wb-1",
+                AgentId::WorkBuddy,
+                "alpha",
+                "/work/alpha",
+                "WorkBuddy quota sync",
+                now,
+                "/tmp/wb-1.jsonl",
+            ),
+            make_entry(
+                "cur-1",
+                AgentId::Cursor,
+                "alpha",
+                "/work/alpha",
+                "Cursor composer refactor",
+                now - Duration::minutes(2),
+                "/tmp/cur-1.jsonl",
+            ),
+            make_entry(
+                "kiro-1",
+                AgentId::Kiro,
+                "alpha",
+                "/work/alpha",
+                "Kiro specs generation",
+                now - Duration::minutes(4),
+                "/tmp/kiro-1.jsonl",
+            ),
+        ];
+
+        assert_eq!(idx.upsert_entries(&entries).unwrap(), 3);
+        for (agent, expected_id) in [
+            (AgentId::WorkBuddy, "wb-1"),
+            (AgentId::Cursor, "cur-1"),
+            (AgentId::Kiro, "kiro-1"),
+        ] {
+            let res = idx
+                .search(&SessionSearchQuery {
+                    agent_id: Some(agent.clone()),
+                    ..Default::default()
+                })
+                .unwrap();
+            assert_eq!(res.len(), 1);
+            assert_eq!(res[0].id, expected_id);
+            assert_eq!(res[0].agent_id, agent);
+        }
+    }
 }

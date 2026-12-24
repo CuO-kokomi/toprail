@@ -12,10 +12,12 @@ import { cursorPosition, getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Activity,
   BellRing,
+  BookOpen,
   Check,
   ChevronRight,
   Globe,
   History,
+  Info,
   Languages,
   Layers,
   Lock,
@@ -40,6 +42,7 @@ import {
   isSessionCompacting,
   LeftEarAgentQuotaBadge,
   resolveCollapsedBottleneckQuota,
+  resolveCollapsedSecondaryQuota,
   resolveRightEarKind,
   RightEarStatusIndicator,
   getSessionStateColor,
@@ -53,7 +56,9 @@ import { isHighRiskApproval } from '@/lib/approvalSafety';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { ActiveRect, ContextMenuLabels, GlassTheme, OverlayTab, WidgetId } from '@/types/protocol';
+import { AboutView } from '@/views/AboutView';
 import { CostDashboardView } from '@/views/CostDashboardView';
+import { GuideView } from '@/views/GuideView';
 import { HookDoctorView } from '@/views/HookDoctorView';
 import { SessionManagerView } from '@/views/SessionManagerView';
 import { SettingsView } from '@/views/SettingsView';
@@ -83,10 +88,10 @@ const FALLBACK_MENU_WIDTH_PX = 212;
 const FALLBACK_MENU_HEIGHT_PX = 430;
 const FALLBACK_SUBMENU_WIDTH_PX = 152;
 const STATUS_PEEK_DURATION_MS = 1800;
-const COMPACT_STRETCH_DURATION_MS = 2400;
+const COMPACT_STRETCH_DURATION_MS = 3200;
 const ATTENTION_PEEK_POST_CLEAR_MS = 900;
 const FLOATING_HOVER_EXPAND_DELAY_MS = 100;
-const COMPACT_POST_COLLAPSE_STAGE_MS = 180;
+const COMPACT_POST_COLLAPSE_STAGE_MS = COMPACT_STRETCH_DURATION_MS;
 const LONG_PRESS_REPOSITION_MS = 260;
 const REPOSITION_DRAG_ACTIVATION_PX = 4;
 
@@ -122,7 +127,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     fleet,
     pinnedSessionId,
     costSummary,
-    updateStatus,
     nowMs,
     isDemoMode,
     setExpanded,
@@ -393,7 +397,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       inlineMode === 'settings' ||
       inlineMode === 'question' ||
       inlineMode === 'doctor' ||
-      inlineMode === 'cost');
+      inlineMode === 'cost' ||
+      inlineMode === 'guide' ||
+      inlineMode === 'about');
 
   // Release inline keyboard focus cleanly when the island collapses or another OS app takes focus.
   useEffect(() => {
@@ -710,7 +716,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, [isCompactStatusStretched, showPeekLine]);
 
   // Run symmetric 2-stage collapse when leaving expanded state in compact capsule mode
-  // (expanded -> 260px standard pill -> 180ms -> 78px compact capsule).
+  // (expanded -> 260px stretched pill -> COMPACT_STRETCH_DURATION_MS dwell -> 78px compact capsule).
   useEffect(() => {
     const wasExpanded = prevExpandedRef.current;
     prevExpandedRef.current = expanded;
@@ -724,7 +730,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       return;
     }
 
-    if (wasExpanded && !expanded && !prefersReducedMotion) {
+    if (wasExpanded && !expanded) {
       setCompactPostCollapsing(true);
       if (compactPostCollapseTimerRef.current) {
         clearTimeout(compactPostCollapseTimerRef.current);
@@ -734,7 +740,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         setCompactPostCollapsing(false);
       }, COMPACT_POST_COLLAPSE_STAGE_MS);
     }
-  }, [expanded, isCompactCapsule, prefersReducedMotion]);
+  }, [expanded, isCompactCapsule]);
 
   const triggerExpand = useCallback(() => {
     if (isRepositioningRef.current || repositionSessionRef.current !== null) return;
@@ -757,6 +763,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         clearTimeout(collapseTimerRef.current);
         collapseTimerRef.current = null;
       }
+      if (compactPostCollapseTimerRef.current) {
+        clearTimeout(compactPostCollapseTimerRef.current);
+        compactPostCollapseTimerRef.current = null;
+      }
+      setCompactPostCollapsing(false);
       const now = Date.now();
       const hitByAutoResize =
         now - lastAutoResizeAtRef.current < 550 && now - lastPointerMoveAtRef.current > 250;
@@ -1006,6 +1017,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       clearTimeout(compactPostCollapseTimerRef.current);
       compactPostCollapseTimerRef.current = null;
     }
+    setCompactPostCollapsing(false);
   }, []);
 
   useEffect(() => () => {
@@ -1357,8 +1369,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       translator: t('overlay.tabs.translator'),
       doctor: t('overlay.tabs.doctor'),
       settings: t('overlay.tabs.settings'),
-      appearance: t('context_menu.appearance'),
-      capsule_and_position: t('context_menu.capsule_and_position'),
       glass_theme_menu: t('settings_view.glass_label'),
       collapsed_glass_menu: t('settings_view.collapsed_glass_style_label'),
       collapsed_glass_auto: t('settings_view.collapsed_glass_style_auto'),
@@ -1375,23 +1385,16 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       compact_collapsed_pill: t('context_menu.compact_collapsed_pill'),
       reset_floating_position: t('context_menu.reset_floating_position'),
       peek_on_status_change: t('context_menu.peek_on_status_change'),
-      lock_open: locked ? t('hud.unlock_open') : t('hud.lock_open'),
       language: t('hud.switch_language'),
-      check_updates:
-        updateStatus?.phase === 'available' && updateStatus.latest_version
-          ? t('context_menu.update_available', { version: updateStatus.latest_version })
-          : t('context_menu.check_updates'),
+      guide: t('context_menu.guide'),
       about: t('context_menu.about'),
-      github_homepage: t('context_menu.github_homepage'),
-      release_notes: t('context_menu.release_notes'),
       quit: t('context_menu.quit'),
-      locked,
       locales: SUPPORTED_LOCALES.map((code) => ({
         code,
         label: LOCALE_ENDONYMS[code],
       })),
     };
-  }, [locked, t, updateStatus?.latest_version, updateStatus?.phase]);
+  }, [t]);
 
   const openContextMenuAt = useCallback(
     (clientX: number, clientY: number) => {
@@ -1469,6 +1472,25 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       })
     : dominantAgentName;
 
+  const rightEarQuota = useMemo(
+    () =>
+      resolveCollapsedSecondaryQuota(
+        dominantSession?.agent_id,
+        dominantSession?.model,
+        dominantSession ? costSummary?.by_agent[dominantSession.agent_id] : null,
+        nowMs,
+        settings.show_collapsed_quota_ring,
+        leftEarQuota?.windowId,
+      ),
+    [
+      costSummary,
+      dominantSession,
+      leftEarQuota?.windowId,
+      nowMs,
+      settings.show_collapsed_quota_ring,
+    ],
+  );
+
   const rightEarKind = useMemo(
     () =>
       resolveRightEarKind(dominantSession, {
@@ -1478,6 +1500,19 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       }),
     [completionFlash, dominantSession, pendingApproval, pendingQuestion],
   );
+
+  const rightEarStyle = settings.right_ear_icon_style ?? 'minimal';
+
+  const rightEarTooltip = useMemo(() => {
+    const stateLabel = t(`states.${rightEarKind}`);
+    if (!rightEarQuota) return stateLabel;
+    const quotaLabel = t('hud.quota_ring_tooltip', {
+      agent: dominantAgentName,
+      remaining: Math.round(rightEarQuota.remainingPercent),
+      window: rightEarQuota.windowLabel,
+    });
+    return `${stateLabel} · ${quotaLabel}`;
+  }, [dominantAgentName, rightEarKind, rightEarQuota, t]);
 
   const collapsedStatusLine = useMemo(() => {
     if (completionFlash) return t('hud.completed_toast');
@@ -1690,7 +1725,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
               <div
                 style={{ height: collapsedBaseHeight }}
                 className={`relative flex items-center justify-between shrink-0 ${
-                  isNotchedFlush ? 'px-0 gap-0' : 'px-2.5 gap-2'
+                  isNotchedFlush
+                    ? 'px-0 gap-0'
+                    : isCompactCapsule && !isCompactStretched
+                      ? 'px-2 gap-1.5'
+                      : 'px-2.5 gap-2'
                 }`}
               >
                 {pendingApproval ? (
@@ -1808,7 +1847,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                   >
                     <div
                       className={`${
-                        isNotchedFlush ? 'w-[36px] h-full' : 'w-[24px] h-[24px]'
+                        isNotchedFlush ? 'w-[36px] h-full' : 'w-[26px] h-[26px]'
                       } flex items-center justify-center shrink-0`}
                     >
                       {dominantSession ? (
@@ -1816,6 +1855,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                           agentId={dominantSession.agent_id}
                           quota={leftEarQuota}
                           tooltip={leftEarTooltip}
+                          size={26}
                         />
                       ) : completionFlash ? (
                         <StatusOrb state={{ kind: 'completed' }} compact completionCheck />
@@ -1933,10 +1973,16 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
                     <div
                       className={`${
-                        isNotchedFlush ? 'w-[36px] h-full' : 'w-[24px] h-[24px]'
+                        isNotchedFlush ? 'w-[36px] h-full' : 'w-[26px] h-[26px]'
                       } flex items-center justify-center shrink-0`}
                     >
-                      <RightEarStatusIndicator kind={rightEarKind} />
+                      <RightEarStatusIndicator
+                        kind={rightEarKind}
+                        style={rightEarStyle}
+                        quota={rightEarQuota}
+                        tooltip={rightEarTooltip}
+                        size={26}
+                      />
                     </div>
                   </button>
                 )}
@@ -2060,6 +2106,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                 <HookDoctorView compact onClose={closeInlineMode} />
               ) : inlineMode === 'settings' ? (
                 <SettingsView compact onClose={closeInlineMode} />
+              ) : inlineMode === 'guide' ? (
+                <GuideView compact onClose={closeInlineMode} />
+              ) : inlineMode === 'about' ? (
+                <AboutView compact onClose={closeInlineMode} />
               ) : (
                 /* Dynamic-Width Modular Widget Strip — locked 170×170 (1:1) cards, uniform fitScale when exceeding screen, zero scroll arrows */
                 <div className="relative flex items-start justify-center h-full w-full overflow-hidden">
@@ -2137,7 +2187,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                           onClick={(e) => {
                             e.stopPropagation();
                             if (inTauri) {
-                              void tauriBridge.showHudContextMenu(buildContextMenuLabels());
+                              openContextMenuAt(0, 0);
                               return;
                             }
                             if (menuOpen) {
@@ -2414,31 +2464,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
                   <button
                     type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={locked}
-                    onClick={() => {
-                      const nextLocked = !locked;
-                      setLocked(nextLocked);
-                      if (nextLocked && !expanded) setExpanded(true);
-                      setMenuOpen(false);
-                    }}
-                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      {locked ? (
-                        <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      ) : (
-                        <LockOpen className="w-3.5 h-3.5 text-white/60 shrink-0" />
-                      )}
-                      <span className="truncate">
-                        {locked ? t('hud.unlock_open') : t('hud.lock_open')}
-                      </span>
-                    </span>
-                    {locked && <Check className="w-3 h-3 text-amber-300 shrink-0" />}
-                  </button>
-
-                  <button
-                    type="button"
                     role="menuitem"
                     onClick={() => setLangSubmenuOpen((v) => !v)}
                     className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
@@ -2454,6 +2479,28 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                   </button>
 
                   <div className="my-1 h-px bg-white/10" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-menu-guide="true"
+                    onClick={() => handleTriggerOverlay('guide')}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                    <span className="truncate">{t('context_menu.guide')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-menu-about="true"
+                    onClick={() => handleTriggerOverlay('about')}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
+                  >
+                    <Info className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                    <span className="truncate">{t('context_menu.about')}</span>
+                  </button>
 
                   <button
                     type="button"

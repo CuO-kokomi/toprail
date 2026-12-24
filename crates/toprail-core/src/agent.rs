@@ -13,8 +13,9 @@ use crate::usage::{AgentUsageSnapshot, TokenTotals};
 
 /// Agent-neutral identifier serialized as a canonical `snake_case` string.
 ///
-/// Primary v0.1 adapters (`ClaudeCode`, `Codex`, `OpenCode`, `GeminiCli`, `Antigravity`)
-/// are equal first-class citizens alongside future built-ins and `Custom(String)`.
+/// All 8 first-class adapters (`ClaudeCode`, `Codex`, `OpenCode`, `GeminiCli`,
+/// `Antigravity`, `WorkBuddy`, `Cursor`, `Kiro`) are equal first-class citizens
+/// alongside future built-ins and `Custom(String)`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AgentId {
     ClaudeCode,
@@ -22,7 +23,9 @@ pub enum AgentId {
     OpenCode,
     GeminiCli,
     Antigravity,
+    WorkBuddy,
     Cursor,
+    Kiro,
     CopilotCli,
     Cline,
     RooCode,
@@ -31,6 +34,19 @@ pub enum AgentId {
 }
 
 impl AgentId {
+    /// All 8 first-class coding agents supported by Toprail in deterministic order.
+    pub const ALL: [AgentId; 8] = [
+        AgentId::ClaudeCode,
+        AgentId::Codex,
+        AgentId::OpenCode,
+        AgentId::GeminiCli,
+        AgentId::Antigravity,
+        AgentId::WorkBuddy,
+        AgentId::Cursor,
+        AgentId::Kiro,
+    ];
+
+    /// Legacy v0.1 subset of 5 primary agents (retained for backward compatibility).
     pub const PRIMARY_V01: [AgentId; 5] = [
         AgentId::ClaudeCode,
         AgentId::Codex,
@@ -46,11 +62,32 @@ impl AgentId {
             Self::OpenCode => "opencode",
             Self::GeminiCli => "gemini_cli",
             Self::Antigravity => "antigravity",
+            Self::WorkBuddy => "workbuddy",
             Self::Cursor => "cursor",
+            Self::Kiro => "kiro",
             Self::CopilotCli => "copilot_cli",
             Self::Cline => "cline",
             Self::RooCode => "roo_code",
             Self::Aider => "aider",
+            Self::Custom(id) => id.as_str(),
+        }
+    }
+
+    /// Canonical English brand display name for CLI/diagnostic tables and logs.
+    pub fn display_name(&self) -> &str {
+        match self {
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+            Self::OpenCode => "OpenCode",
+            Self::GeminiCli => "Gemini CLI",
+            Self::Antigravity => "Antigravity",
+            Self::WorkBuddy => "WorkBuddy",
+            Self::Cursor => "Cursor",
+            Self::Kiro => "Kiro",
+            Self::CopilotCli => "Copilot CLI",
+            Self::Cline => "Cline",
+            Self::RooCode => "Roo Code",
+            Self::Aider => "Aider",
             Self::Custom(id) => id.as_str(),
         }
     }
@@ -73,7 +110,11 @@ impl FromStr for AgentId {
             "opencode" | "open_code" => Self::OpenCode,
             "gemini" | "gemini_cli" | "geminicli" => Self::GeminiCli,
             "antigravity" | "agy" => Self::Antigravity,
-            "cursor" => Self::Cursor,
+            "workbuddy" | "work_buddy" | "workbuddy_ai" | "codebuddy" | "code_buddy" => {
+                Self::WorkBuddy
+            }
+            "cursor" | "cursor_cli" | "cursor_agent" => Self::Cursor,
+            "kiro" | "kiro_cli" | "kiro_ide" | "kirocrew" => Self::Kiro,
             "copilot" | "copilot_cli" | "github_copilot" => Self::CopilotCli,
             "cline" => Self::Cline,
             "roo" | "roo_code" | "roocode" => Self::RooCode,
@@ -439,4 +480,48 @@ pub trait AgentAdapter: Send + Sync {
         &self,
         ctx: &HookInstallContext,
     ) -> Result<InstallReport, CoreError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_eight_agents_serialize_parse_and_display_cleanly() {
+        assert_eq!(AgentId::ALL.len(), 8);
+        assert_eq!(
+            AgentId::ALL,
+            [
+                AgentId::ClaudeCode,
+                AgentId::Codex,
+                AgentId::OpenCode,
+                AgentId::GeminiCli,
+                AgentId::Antigravity,
+                AgentId::WorkBuddy,
+                AgentId::Cursor,
+                AgentId::Kiro,
+            ]
+        );
+
+        assert_eq!(AgentId::Codex.display_name(), "Codex");
+        assert_eq!(AgentId::WorkBuddy.display_name(), "WorkBuddy");
+        assert_eq!(AgentId::Cursor.display_name(), "Cursor");
+        assert_eq!(AgentId::Kiro.display_name(), "Kiro");
+
+        for agent in AgentId::ALL {
+            let serialized = serde_json::to_string(&agent).unwrap();
+            let roundtrip: AgentId = serde_json::from_str(&serialized).unwrap();
+            assert_eq!(roundtrip, agent);
+            assert_eq!(AgentId::from_str(agent.as_str()).unwrap(), agent);
+        }
+
+        // Alias normalization
+        assert_eq!(AgentId::from_str("codebuddy").unwrap(), AgentId::WorkBuddy);
+        assert_eq!(
+            AgentId::from_str("workbuddy-ai").unwrap(),
+            AgentId::WorkBuddy
+        );
+        assert_eq!(AgentId::from_str("cursor-agent").unwrap(), AgentId::Cursor);
+        assert_eq!(AgentId::from_str("kiro-cli").unwrap(), AgentId::Kiro);
+    }
 }

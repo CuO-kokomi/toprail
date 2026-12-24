@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import agentAntigravityPng from '@/assets/agents/agent-antigravity.png';
 import agentClaudePng from '@/assets/agents/agent-claude.png';
 import agentCodexPng from '@/assets/agents/agent-codex.png';
+import agentWorkbuddyPng from '@/assets/agents/agent-workbuddy.png';
 import type { AgentId } from '@/types/protocol';
 
 export const AGENT_ACCENT_HEX: Record<string, string> = {
@@ -11,11 +12,9 @@ export const AGENT_ACCENT_HEX: Record<string, string> = {
   opencode: '#34d399',
   gemini_cli: '#60a5fa',
   antigravity: '#818cf8',
-  cursor: '#a78bfa',
-  copilot_cli: '#38bdf8',
-  cline: '#f472b6',
-  roo_code: '#fb923c',
-  aider: '#4ade80',
+  workbuddy: '#10b981',
+  cursor: '#cbd5e1',
+  kiro: '#a855f7',
 };
 
 export function getAgentAccentColor(agentId: AgentId): string {
@@ -28,11 +27,9 @@ export const AGENT_SHORT_NAMES: Record<string, string> = {
   opencode: 'OpenCode',
   gemini_cli: 'Gemini',
   antigravity: 'AGY',
+  workbuddy: 'WBuddy',
   cursor: 'Cursor',
-  copilot_cli: 'Copilot',
-  cline: 'Cline',
-  roo_code: 'Roo',
-  aider: 'Aider',
+  kiro: 'Kiro',
 };
 
 export function getAgentShortName(agentId: AgentId): string {
@@ -157,6 +154,110 @@ export function AgentBrandIcon({
           style={{ width: size, height: size }}
           className={`shrink-0 object-contain select-none pointer-events-none ${opacityClass} ${className}`}
         />
+      );
+
+    case 'workbuddy':
+      return (
+        <img
+          src={agentWorkbuddyPng}
+          alt=""
+          aria-hidden="true"
+          width={size}
+          height={size}
+          draggable={false}
+          style={{ width: size, height: size }}
+          className={`shrink-0 object-contain select-none pointer-events-none ${opacityClass} ${className}`}
+        />
+      );
+
+    case 'cursor':
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          className={`shrink-0 ${opacityClass} ${className}`}
+        >
+          <defs>
+            <linearGradient
+              id={`cur-top-${uid}`}
+              x1="12"
+              y1="2"
+              x2="12"
+              y2="12"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="100%" stopColor="#CBD5E1" />
+            </linearGradient>
+            <linearGradient
+              id={`cur-left-${uid}`}
+              x1="3"
+              y1="7"
+              x2="12"
+              y2="22"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#94A3B8" />
+              <stop offset="100%" stopColor="#475569" />
+            </linearGradient>
+            <linearGradient
+              id={`cur-right-${uid}`}
+              x1="21"
+              y1="7"
+              x2="12"
+              y2="22"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#E2E8F0" />
+              <stop offset="100%" stopColor="#64748B" />
+            </linearGradient>
+          </defs>
+          {/* Iconic Cursor 3D isometric cube with luminous pointer wedge */}
+          <path d="M12 2L20.8 7V17L12 22L3.2 17V7L12 2Z" fill={`url(#cur-left-${uid})`} />
+          <path d="M12 2L20.8 7L12 12L3.2 7L12 2Z" fill={`url(#cur-top-${uid})`} />
+          <path d="M20.8 7V17L12 22V12L20.8 7Z" fill={`url(#cur-right-${uid})`} />
+          <path d="M12 12L20.8 7L12 22L12 12Z" fill="#FFFFFF" fillOpacity="0.9" />
+          <path d="M12 12L3.2 7L12 22V12Z" fill="#1E293B" fillOpacity="0.45" />
+        </svg>
+      );
+
+    case 'kiro':
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          className={`shrink-0 ${opacityClass} ${className}`}
+        >
+          <defs>
+            <linearGradient
+              id={`kiro-body-${uid}`}
+              x1="4"
+              y1="2"
+              x2="20"
+              y2="22"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#F5F3FF" />
+              <stop offset="55%" stopColor="#DDD6FE" />
+              <stop offset="100%" stopColor="#A855F7" />
+            </linearGradient>
+          </defs>
+          {/* Iconic Kiro playful ghost/spark mascot emblem */}
+          <path
+            d="M12 2.4C7.35 2.4 4.2 5.75 4.2 10.6V18.7C4.2 20.1 5.75 20.95 6.9 20.15L9.1 18.6C9.65 18.22 10.38 18.25 10.9 18.68L11.4 19.1C11.75 19.38 12.25 19.38 12.6 19.1L13.1 18.68C13.62 18.25 14.35 18.22 14.9 18.6L17.1 20.15C18.25 20.95 19.8 20.1 19.8 18.7V10.6C19.8 5.75 16.65 2.4 12 2.4Z"
+            fill={`url(#kiro-body-${uid})`}
+          />
+          <ellipse cx="9.6" cy="10.4" rx="1.35" ry="2.2" fill="#3B0764" />
+          <ellipse cx="14.4" cy="10.4" rx="1.35" ry="2.2" fill="#3B0764" />
+          <circle cx="9.2" cy="9.5" r="0.45" fill="#FFFFFF" />
+          <circle cx="14.0" cy="9.5" r="0.45" fill="#FFFFFF" />
+        </svg>
       );
 
     default:

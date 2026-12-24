@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
-  Download,
-  ExternalLink,
   Keyboard,
-  RefreshCw,
   RotateCcw,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { RightEarStatusIndicator } from '@/components/StatusVisuals';
 import { WIDGET_CATALOG } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
 import { useHudStore } from '@/stores/hudStore';
@@ -19,6 +17,7 @@ import type {
   GlassTheme,
   OverlayMode,
   PlacementMode,
+  RightEarIconStyle,
 } from '@/types/protocol';
 
 interface ViewProps {
@@ -119,10 +118,6 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
     setLocale,
     toggleWidget,
     resetDefaultWidgets,
-    updateStatus,
-    checkForUpdates,
-    installAvailableUpdate,
-    openUrl,
   } = useHudStore();
 
   const enabledSet = new Set(settings.active_widgets.filter((w) => w.enabled).map((w) => w.id));
@@ -260,6 +255,75 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                       />
                       <span className="whitespace-normal break-words">
                         {t(`settings_view.glass_${theme}`)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right-Ear Status Icon Style (Minimal Symbols vs Solid Badges) with live previews */}
+            <div className="col-span-2 rounded-xl toprail-tile px-3 py-2.5 flex flex-col gap-2">
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-white">
+                  {t('settings_view.right_ear_style_label')}
+                </div>
+                <div className="text-[12px] text-white/55 leading-snug">
+                  {t('settings_view.right_ear_style_desc')}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(['minimal', 'solid'] as RightEarIconStyle[]).map((styleOption) => {
+                  const active = (settings.right_ear_icon_style ?? 'minimal') === styleOption;
+                  return (
+                    <button
+                      key={styleOption}
+                      type="button"
+                      data-setting-right-ear-style={styleOption}
+                      aria-pressed={active}
+                      onClick={() => void updateSettings({ right_ear_icon_style: styleOption })}
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-all text-start cursor-pointer ${
+                        active
+                          ? 'bg-[var(--toprail-accent)]/16 border-[var(--toprail-accent)]/70 text-white shadow-sm'
+                          : 'bg-white/[0.06] border-white/10 text-white/75 hover:bg-white/12 hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[12.5px] font-semibold truncate">
+                          {t(`settings_view.right_ear_style_${styleOption}`)}
+                        </span>
+                        {active && (
+                          <Check className="w-3.5 h-3.5 text-[var(--toprail-accent)] shrink-0" />
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1 shrink-0" aria-hidden="true">
+                        <RightEarStatusIndicator
+                          kind="thinking"
+                          style={styleOption}
+                          quota={{
+                            remainingPercent: 74,
+                            usedPercent: 26,
+                            windowLabel: '7d',
+                            windowId: '7d',
+                          }}
+                          size={24}
+                        />
+                        <RightEarStatusIndicator
+                          kind="running_tool"
+                          style={styleOption}
+                          quota={{
+                            remainingPercent: 32,
+                            usedPercent: 68,
+                            windowLabel: '7d',
+                            windowId: '7d',
+                          }}
+                          size={24}
+                        />
+                        <RightEarStatusIndicator
+                          kind="completed"
+                          style={styleOption}
+                          size={24}
+                        />
                       </span>
                     </button>
                   );
@@ -595,136 +659,6 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                   </option>
                 ))}
               </select>
-            </div>
-          </div>
-        </section>
-
-        {/* Updates (GitHub Releases) */}
-        <section className="flex flex-col gap-2">
-          <h3 className="text-[12px] font-bold uppercase tracking-wider text-white/45">
-            {t('settings_view.section_updates')}
-          </h3>
-          <div className="rounded-xl toprail-tile px-3 py-2.5 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <span className="text-[13px] font-semibold text-white">
-                  {t('settings_view.current_version', {
-                    version: updateStatus?.current_version ?? '1.1.0',
-                  })}
-                </span>
-                <span className="text-[12px] text-white/60 truncate">
-                  {(() => {
-                    const phase = updateStatus?.phase ?? 'idle';
-                    if (phase === 'checking') return t('settings_view.update_status_checking');
-                    if (phase === 'up_to_date') {
-                      return t('settings_view.update_status_up_to_date', {
-                        version: updateStatus?.current_version ?? '1.1.0',
-                      });
-                    }
-                    if (phase === 'available' && updateStatus?.latest_version) {
-                      return t('settings_view.update_status_available', {
-                        version: updateStatus.latest_version,
-                      });
-                    }
-                    if (phase === 'downloading') {
-                      return t('settings_view.update_status_downloading', {
-                        percent: updateStatus?.progress_percent ?? 0,
-                      });
-                    }
-                    if (phase === 'verifying') return t('settings_view.update_status_verifying');
-                    if (phase === 'installing') return t('settings_view.update_status_installing');
-                    if (phase === 'ready_to_restart') return t('settings_view.update_status_ready');
-                    if (phase === 'error') {
-                      return t('settings_view.update_status_error', {
-                        error: updateStatus?.error ?? 'unknown',
-                      });
-                    }
-                    return 'GitHub · CuO-kokomi/toprail';
-                  })()}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {updateStatus?.release_url && (
-                  <button
-                    type="button"
-                    onClick={() => void openUrl(updateStatus.release_url!)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/8 hover:bg-white/15 text-[12px] font-semibold text-white/75 hover:text-white transition-colors"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    <span>{t('settings_view.view_release_notes')}</span>
-                  </button>
-                )}
-
-                {updateStatus?.phase === 'available' && updateStatus.latest_version ? (
-                  <button
-                    type="button"
-                    data-update-install-btn="true"
-                    onClick={() => void installAvailableUpdate()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--toprail-accent)] text-slate-950 hover:opacity-90 text-[12px] font-bold transition-opacity"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>
-                      {t('settings_view.install_update_btn', {
-                        version: updateStatus.latest_version,
-                      })}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    data-update-check-btn="true"
-                    disabled={
-                      updateStatus?.phase === 'checking' ||
-                      updateStatus?.phase === 'downloading' ||
-                      updateStatus?.phase === 'verifying' ||
-                      updateStatus?.phase === 'installing'
-                    }
-                    onClick={() => void checkForUpdates()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/12 hover:bg-white/18 disabled:opacity-50 text-[12px] font-semibold text-white transition-colors"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${
-                        updateStatus?.phase === 'checking' ? 'animate-spin' : ''
-                      }`}
-                    />
-                    <span>{t('settings_view.check_updates_btn')}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {(updateStatus?.phase === 'downloading' ||
-              updateStatus?.phase === 'verifying' ||
-              updateStatus?.phase === 'installing') && (
-              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[var(--toprail-accent)] transition-all duration-200"
-                  style={{ width: `${updateStatus?.progress_percent ?? 100}%` }}
-                />
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-2">
-              <ToggleRow
-                label={t('settings_view.auto_check_updates_label')}
-                description={t('settings_view.auto_check_updates_desc')}
-                checked={settings.auto_check_updates}
-                testId="auto_check_updates"
-                onChange={(val) => void updateSettings({ auto_check_updates: val })}
-              />
-              <ToggleRow
-                label={t('settings_view.auto_install_updates_label')}
-                description={t('settings_view.auto_install_updates_desc')}
-                checked={settings.auto_install_updates}
-                testId="auto_install_updates"
-                onChange={(val) =>
-                  void updateSettings({
-                    auto_install_updates: val,
-                    auto_check_updates: val ? true : settings.auto_check_updates,
-                  })
-                }
-              />
             </div>
           </div>
         </section>

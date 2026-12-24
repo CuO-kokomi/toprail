@@ -40,11 +40,13 @@
   },
   "agents": {
     "claude_code": "Claude Code",
-    "codex": "Codex CLI",
+    "codex": "Codex",
     "opencode": "OpenCode",
     "gemini_cli": "Gemini CLI",
     "antigravity": "Antigravity",
+    "workbuddy": "WorkBuddy",
     "cursor": "Cursor",
+    "kiro": "Kiro",
     "copilot_cli": "Copilot CLI",
     "cline": "Cline",
     "roo_code": "Roo Code",
@@ -187,6 +189,10 @@
     "window_days": "{{days}}日",
     "window_daily": "日次",
     "window_monthly": "月次",
+    "window_extra": "追加枠",
+    "window_bonus": "ボーナス",
+    "window_trial": "トライアル",
+    "window_on_demand": "従量",
     "window_pool": "{{pool}}",
     "window_custom": "期間",
     "remaining_tooltip": "{{label}}: 残り {{remaining}}%（使用 {{used}}%）",
@@ -226,7 +232,7 @@
     "resume_aria": "端末で {{title}} を再開",
     "all_sessions": "全 {{count}} セッション",
     "empty": "履歴はまだありません",
-    "empty_hint": "5 エージェントのローカル履歴が自動で表示されます"
+    "empty_hint": "対応エージェントのローカル履歴が自動で表示されます"
   },
   "git_status": {
     "not_a_repo": "Git リポジトリ外",
@@ -374,7 +380,17 @@
     "new_input": "クリアして新規入力",
     "screenshot_ocr": "スクリーンショット OCR 翻訳",
     "auto_copy": "自動コピー",
-    "auto_copy_hint": "翻訳完了後に結果を自動でクリップボードへコピー"
+    "auto_copy_hint": "翻訳完了後に結果を自動でクリップボードへコピー",
+    "group_free": "無料即時",
+    "group_local": "ローカルモデル",
+    "group_cloud": "クラウド API",
+    "provider_free_instant": "無料即時（設定不要）",
+    "provider_local_claude": "ローカル Agent · Claude",
+    "provider_local_codex": "ローカル Agent · Codex",
+    "provider_custom_openai": "カスタム OpenAI 互換",
+    "provider_custom_short": "カスタム",
+    "local_agent_note": "インストール済みの {{agent}} でローカル実行されます（API キー不要）。",
+    "legacy_preset_badge": "保存済み"
   },
   "quick_launch": {
     "roles": {
@@ -405,7 +421,9 @@
       "cost": "コスト・残量",
       "translator": "翻訳",
       "doctor": "Hook 設定",
-      "settings": "設定"
+      "settings": "設定",
+      "guide": "ガイド",
+      "about": "情報"
     },
     "shortcut_hint": "Esc で閉じる"
   },
@@ -447,7 +465,10 @@
     "sort_by_tokens": "トークン順",
     "cache_hit_rate": "キャッシュ率 {{percent}}%",
     "filter_all": "すべて",
-    "empty_breakdown": "データなし"
+    "empty_breakdown": "データなし",
+    "show_inactive_agents": "非アクティブなエージェントを表示 (+{{count}})",
+    "hide_inactive_agents": "非アクティブなエージェントを隠す",
+    "range_active_hint": "{{range}} の内訳を表示中"
   },
   "doctor_view": {
     "title": "Hook セットアップ・診断",
@@ -494,7 +515,9 @@
       "linux_x11_overlay": "Linux X11 EWMH オーバーレイ",
       "tray_popover_fallback": "システムトレイ代替モード"
     },
-    "test_approval": "承認テスト"
+    "test_approval": "承認テスト",
+    "installed_section": "インストール済み / 検出済み",
+    "other_agents_section": "その他の対応エージェント"
   },
   "settings_view": {
     "title": "環境設定",
@@ -568,7 +591,11 @@
     "update_status_error": "アップデートに失敗しました: {{error}}",
     "view_release_notes": "GitHub リリース",
     "auto_install_hooks_label": "起動時にフックを自動接続",
-    "auto_install_hooks_desc": "検出されたAIエージェントを自動バックアップしてフック接続します"
+    "auto_install_hooks_desc": "検出されたAIエージェントを自動バックアップしてフック接続します",
+    "right_ear_style_label": "右側ステータスアイコン形式",
+    "right_ear_style_desc": "右側の残量リング内に表示するステータスアイコンのスタイルを選択",
+    "right_ear_style_minimal": "ミニマル記号",
+    "right_ear_style_solid": "ソリッドバッジ"
   },
   "demo": {
     "badge": "ブラウザプレビュー",
@@ -590,8 +617,87 @@
     "capsule_and_position": "カプセルと位置",
     "check_updates": "アップデートを確認",
     "update_available": "v{{version}} にアップデート",
+    "guide": "ガイド・アイコン凡例",
     "about": "Toprail について",
     "github_homepage": "GitHub ホームページ",
     "release_notes": "リリースと変更履歴"
+  },
+  "about_view": {
+    "title": "Toprail について",
+    "subtitle": "AI コーディングエージェント向けクロスプラットフォームコマンドレール",
+    "version_label": "バージョン",
+    "check_updates": "アップデートを確認",
+    "checking": "アップデートを確認中…",
+    "up_to_date": "最新バージョンです",
+    "update_available": "v{{version}} が利用可能です",
+    "install_now": "ダウンロードしてインストール",
+    "installing": "アップデートをインストール中…",
+    "check_failed": "アップデートの確認に失敗しました: {{error}}",
+    "github_repo": "GitHub リポジトリ",
+    "release_notes": "リリースノート",
+    "license_label": "ライセンス",
+    "license_value": "MIT ライセンス",
+    "open_guide": "ガイド・アイコン凡例",
+    "open_guide_desc": "デュアル残量リング、ステータス凡例、ジェスチャーとショートカット"
+  },
+  "guide_view": {
+    "title": "Toprail ガイド＆ビジュアル凡例",
+    "subtitle": "折りたたみカプセルの残量リング、右側ステータスアイコン、操作とショートカットの早見表",
+    "section_capsule": "折りたたみカプセル＆デュアル残量リング",
+    "capsule_desc": "左右両端にサブスクリプション残量リングを対称表示し、中央をコンパクトに保ちます。",
+    "left_ring_title": "左リング · プライマリ（5h / 月間）",
+    "left_ring_desc": "アクティブなエージェントアイコンを囲み、5時間枠または主ウィンドウの残量を表示。",
+    "right_ring_title": "右リング · セカンダリ（7d / 追加枠）",
+    "right_ring_desc": "ステータスアイコンを囲み、週間7dまたは第2枠の残量を表示（単一枠では自動非表示）。",
+    "multi_dots_title": "下端マルチエージェントドット",
+    "multi_dots_desc": "2つ以上のエージェント稼働時に表示。幅広の発光ピルが現在アクティブなセッションを示します。",
+    "multi_dots_dominant_label": "幅広の発光バー = カプセル表示中のメインセッション",
+    "multi_dots_other_label": "小ドット = バックグラウンド稼働中の他セッション（色は状態）",
+    "ring_thresholds_label": "残量リングのカラー基準",
+    "threshold_healthy": "> 40% 余裕",
+    "threshold_caution": "15%–40% 注意",
+    "threshold_low": "< 15% 残りわずか",
+    "diagram_left_callout": "5h プライマリリング",
+    "diagram_right_callout": "7d 週間リング",
+    "diagram_dots_callout": "マルチエージェントドット",
+    "section_icons": "右側ステータスアイコン凡例",
+    "icons_style_hint": "「{{style}}」スタイルを表示中 · 設定からいつでも切替可能",
+    "icon_desc_thinking": "脈打つバイオレット3点 — モデルが次の手順を推論中",
+    "icon_desc_running_tool": "緑の >_ プロンプト — シェル・編集・ツールを実行中",
+    "icon_desc_compacting": "シアンの内向き矢印 — 会話コンテキストを圧縮中",
+    "icon_desc_waiting_approval": "点滅する橙の盾 — コマンド実行の許可待ち",
+    "icon_desc_waiting_answer": "ピンクの疑問符 — エージェントからの質問に回答待ち",
+    "icon_desc_waiting_user": "琥珀の吹き出し — 次の指示入力を待機中",
+    "icon_desc_completed": "緑のチェックバッジ — ターンが正常に完了",
+    "icon_desc_error": "ローズの×印 — レート制限・認証エラー・ツール失敗",
+    "icon_desc_idle": "中央の三日月 — アクティブな処理はなく待機中",
+    "section_dots": "ステータスドットと角バッジ",
+    "dots_desc": "カラードットは編隊行、セッション一覧、カプセル下部のマルチAgentバーで共通です。",
+    "corner_dot_fleet_title": "編隊アイコン角ドット",
+    "corner_dot_fleet_desc": "稼働中セッションがあるAgentに表示され、色が現在の状態を示します。",
+    "corner_dot_quota_title": "クォータアイコン角ドット",
+    "corner_dot_quota_desc": "リアルタイムのプラン枠または本日の利用データがあるAgentを示します。",
+    "context_bar_title": "コンテキスト使用率の色",
+    "context_bar_desc": "通常（<60%）、注意（60%–85% アンバー）、上限間近（>85% ローズ）。",
+    "section_gestures": "ジェスチャー＆カプセル操作",
+    "gesture_hover_title": "ホバー＆クリック",
+    "gesture_hover_desc": "コンパクトピルにカーソルを合わせると横展開して状態を確認、クリックで全ウィジェットを展開。",
+    "gesture_autotuck_title": "3.2秒 自動収納",
+    "gesture_autotuck_desc": "折りたたみ直後や状態変化時は3.2秒間横展開を維持し、その後スムーズに収まります。",
+    "gesture_drag_title": "長押しで位置調整",
+    "gesture_drag_desc": "フローティングモードではピルを長押し、または上部ハンドルをドラッグして自由に移動可能。",
+    "gesture_lock_title": "展開固定＆右クリック",
+    "gesture_lock_desc": "左下のロックボタンでレールを固定展開。どこでも右クリックでクイックメニューを表示。",
+    "section_shortcuts": "ショートカット＆承認ガード",
+    "shortcuts_disabled_badge": "グローバルキーオフ",
+    "approval_allow_label": "待機中コマンドを許可",
+    "approval_deny_label": "待機中コマンドを拒否",
+    "approval_safety_title": "高リスクコマンド保護",
+    "approval_safety_desc": "破壊的なコマンド（rm -rf、git push --force、sudo）は「常に許可」を自動無効化し、明示的な確認を求めます。",
+    "section_agents": "対応 AI コーディングエージェント（8種）",
+    "agents_desc": "フック・ローカルログ・ステータス行から自動検出。クラウドスクレイピングは一切行いません。",
+    "agent_connected": "接続済",
+    "agent_detected": "検出済",
+    "agent_ready": "対応"
   }
 }

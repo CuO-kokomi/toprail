@@ -57,7 +57,12 @@ impl HookOptions {
 pub fn fail_open_output(agent_id: &AgentId) -> &'static str {
     match agent_id {
         AgentId::ClaudeCode => "",
-        AgentId::Codex | AgentId::GeminiCli | AgentId::Antigravity => "{}\n",
+        AgentId::Codex
+        | AgentId::GeminiCli
+        | AgentId::Antigravity
+        | AgentId::WorkBuddy
+        | AgentId::Cursor
+        | AgentId::Kiro => "{}\n",
         _ => "{}\n",
     }
 }

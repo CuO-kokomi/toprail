@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowUpRight, LayoutGrid, Pin, ShieldAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { isHighRiskApproval } from '@/lib/approvalSafety';
@@ -15,8 +15,8 @@ import {
   StatusOrb,
 } from '@/components/StatusVisuals';
 import { WidgetCard, type WidgetChromeProps } from '@/components/WidgetCard';
+import { getUsefulStatusDockAgents } from '@/lib/agentPriority';
 import { formatElapsedCompact } from '@/lib/format';
-import { PRIMARY_AGENT_IDS } from '@/lib/mockData';
 import { useHudStore } from '@/stores/hudStore';
 import type { AgentId, AgentSession, ApprovalRequest } from '@/types/protocol';
 
@@ -25,6 +25,8 @@ export type { WidgetChromeProps };
 export function AgentStatusWidget(chrome: WidgetChromeProps) {
   const { t, i18n } = useTranslation();
   const {
+    agents,
+    costSummary,
     fleet,
     nowMs,
     pinnedSessionId,
@@ -35,6 +37,15 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
     focusSession,
   } = useHudStore();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  const dockAgents = useMemo(() => {
+    const useful = getUsefulStatusDockAgents({ agents, fleet, costSummary, nowMs });
+    if (selectedAgentFilter && !useful.includes(selectedAgentFilter)) {
+      return [selectedAgentFilter, ...useful];
+    }
+    return useful;
+  }, [agents, costSummary, fleet, nowMs, selectedAgentFilter]);
+  const isScrollableDock = dockAgents.length > 5;
 
   const pendingApproval: ApprovalRequest | undefined = fleet.pending_approvals[0];
   const highRiskApproval = isHighRiskApproval(pendingApproval);
@@ -354,14 +365,22 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
             )}
           </div>
 
-          {/* Equal-status All + 5 Agent filter pills */}
-          <div className="grid grid-cols-6 gap-1 shrink-0 pt-0.5">
+          {/* Smart-prioritized All + useful agent filter dock (scrollable without shrinking if > 5) */}
+          <div
+            data-agent-status-dock="true"
+            className={`flex items-center gap-1 shrink-0 pt-0.5 ${
+              isScrollableDock ? 'overflow-x-auto toprail-scroll' : ''
+            }`}
+          >
             <button
               type="button"
+              data-no-drag="true"
               onClick={() => setSelectedAgentFilter(null)}
               aria-label={t('agent_status.filter_all_aria')}
               title={t('agents.all_agents')}
               className={`h-[20px] rounded-full flex items-center justify-center transition-all border ${
+                isScrollableDock ? 'w-[22px] shrink-0' : 'flex-1 min-w-0'
+              } ${
                 selectedAgentFilter === null
                   ? 'bg-white/22 border-white/40 text-white'
                   : 'bg-white/[0.06] border-transparent text-white/60 hover:bg-white/12'
@@ -370,7 +389,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
               <LayoutGrid className="w-2.5 h-2.5" />
             </button>
 
-            {PRIMARY_AGENT_IDS.map((agentId) => {
+            {dockAgents.map((agentId) => {
               const selected = selectedAgentFilter === agentId;
               const hasLive = fleet.sessions.some((s) => s.agent_id === agentId);
               const accent = getAgentAccentColor(agentId);
@@ -378,10 +397,13 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                 <button
                   key={agentId}
                   type="button"
+                  data-no-drag="true"
                   onClick={() => setSelectedAgentFilter(agentId)}
                   aria-label={t('agent_status.filter_agent_aria', { agent: agentLabel(agentId) })}
                   title={agentLabel(agentId)}
-                  className="relative h-[20px] rounded-full flex items-center justify-center transition-all border"
+                  className={`relative h-[20px] rounded-full flex items-center justify-center transition-all border ${
+                    isScrollableDock ? 'w-[22px] shrink-0' : 'flex-1 min-w-0'
+                  }`}
                   style={{
                     backgroundColor: selected ? `${accent}36` : 'rgba(255,255,255,0.06)',
                     borderColor: selected ? `${accent}90` : 'transparent',

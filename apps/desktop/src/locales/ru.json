@@ -40,11 +40,13 @@
   },
   "agents": {
     "claude_code": "Claude Code",
-    "codex": "Codex CLI",
+    "codex": "Codex",
     "opencode": "OpenCode",
     "gemini_cli": "Gemini CLI",
     "antigravity": "Antigravity",
+    "workbuddy": "WorkBuddy",
     "cursor": "Cursor",
+    "kiro": "Kiro",
     "copilot_cli": "Copilot CLI",
     "cline": "Cline",
     "roo_code": "Roo Code",
@@ -187,6 +189,10 @@
     "window_days": "{{days}}д",
     "window_daily": "День",
     "window_monthly": "Месяц",
+    "window_extra": "Доп.",
+    "window_bonus": "Бонус",
+    "window_trial": "Пробн.",
+    "window_on_demand": "По факту",
     "window_pool": "{{pool}}",
     "window_custom": "Окно",
     "remaining_tooltip": "{{label}}: осталось {{remaining}}% (использовано {{used}}%)",
@@ -226,7 +232,7 @@
     "resume_aria": "Продолжить {{title}} в терминале",
     "all_sessions": "Все сессии ({{count}})",
     "empty": "Сессий пока нет",
-    "empty_hint": "Локальные истории всех 5 агентов появятся здесь"
+    "empty_hint": "Локальные истории поддерживаемых агентов появятся здесь автоматически"
   },
   "git_status": {
     "not_a_repo": "Нет Git-репозитория",
@@ -374,7 +380,17 @@
     "new_input": "Очистить и ввести заново",
     "screenshot_ocr": "Скриншот OCR и перевод",
     "auto_copy": "Автокопирование",
-    "auto_copy_hint": "Автоматически копировать перевод в буфер обмена"
+    "auto_copy_hint": "Автоматически копировать перевод в буфер обмена",
+    "group_free": "Бесплатный",
+    "group_local": "Локальные модели",
+    "group_cloud": "Облачные API",
+    "provider_free_instant": "Бесплатный мгновенный (без настройки)",
+    "provider_local_claude": "Локальный агент · Claude",
+    "provider_local_codex": "Локальный агент · Codex",
+    "provider_custom_openai": "Свой OpenAI-совместимый",
+    "provider_custom_short": "Свой",
+    "local_agent_note": "Работает локально через установленного агента {{agent}} — API-ключ не нужен.",
+    "legacy_preset_badge": "Сохранён"
   },
   "quick_launch": {
     "roles": {
@@ -405,7 +421,9 @@
       "cost": "Квота и траты",
       "translator": "Переводчик",
       "doctor": "Hooks",
-      "settings": "Настройки"
+      "settings": "Настройки",
+      "guide": "Справка",
+      "about": "О программе"
     },
     "shortcut_hint": "Нажмите Esc для закрытия"
   },
@@ -447,7 +465,10 @@
     "sort_by_tokens": "По токенам",
     "cache_hit_rate": "Кэш {{percent}}%",
     "filter_all": "Все агенты",
-    "empty_breakdown": "Нет данных"
+    "empty_breakdown": "Нет данных",
+    "show_inactive_agents": "Показать неактивных агентов (+{{count}})",
+    "hide_inactive_agents": "Скрыть неактивных агентов",
+    "range_active_hint": "Разбивка за период: {{range}}"
   },
   "doctor_view": {
     "title": "Настройка Hooks и диагностика",
@@ -494,7 +515,9 @@
       "linux_x11_overlay": "Linux X11 EWMH оверлей",
       "tray_popover_fallback": "Резервный режим в трее"
     },
-    "test_approval": "Тест подтверждения"
+    "test_approval": "Тест подтверждения",
+    "installed_section": "Установленные / Обнаруженные",
+    "other_agents_section": "Другие поддерживаемые агенты"
   },
   "settings_view": {
     "title": "Настройки",
@@ -568,7 +591,11 @@
     "update_status_error": "Ошибка обновления: {{error}}",
     "view_release_notes": "Релиз на GitHub",
     "auto_install_hooks_label": "Автоподключение Hook при запуске",
-    "auto_install_hooks_desc": "Автоматически сохранять резервные копии и подключать найденных агентов"
+    "auto_install_hooks_desc": "Автоматически сохранять резервные копии и подключать найденных агентов",
+    "right_ear_style_label": "Стиль иконок статуса (справа)",
+    "right_ear_style_desc": "Выберите оформление иконок статуса внутри правого кольца квоты",
+    "right_ear_style_minimal": "Минимальные символы",
+    "right_ear_style_solid": "Сплошные бейджи"
   },
   "demo": {
     "badge": "Превью в браузере",
@@ -590,8 +617,87 @@
     "capsule_and_position": "Капсула и позиция",
     "check_updates": "Проверить обновления",
     "update_available": "Обновить до v{{version}}",
+    "guide": "Руководство и легенда",
     "about": "О Toprail",
     "github_homepage": "Страница на GitHub",
     "release_notes": "Релизы и список изменений"
+  },
+  "about_view": {
+    "title": "О Toprail",
+    "subtitle": "Кроссплатформенная командная панель для ИИ-агентов разработки",
+    "version_label": "Версия",
+    "check_updates": "Проверить обновления",
+    "checking": "Проверка обновлений…",
+    "up_to_date": "Установлена последняя версия",
+    "update_available": "Доступна версия v{{version}}",
+    "install_now": "Скачать и установить",
+    "installing": "Установка обновления…",
+    "check_failed": "Не удалось проверить обновления: {{error}}",
+    "github_repo": "Репозиторий GitHub",
+    "release_notes": "Список изменений",
+    "license_label": "Лицензия",
+    "license_value": "Лицензия MIT",
+    "open_guide": "Руководство и легенда",
+    "open_guide_desc": "Двойные кольца квот, иконки статуса, жесты и горячие клавиши"
+  },
+  "guide_view": {
+    "title": "Руководство Toprail и визуальная легенда",
+    "subtitle": "Краткий справочник по кольцам капсулы, иконкам статуса справа, жестам и клавишам",
+    "section_capsule": "Свёрнутая капсула и двойные кольца квот",
+    "capsule_desc": "Оба края симметрично показывают живые квоты подписки, сохраняя центр компактным.",
+    "left_ring_title": "Левое кольцо · Основное (5ч / Месяц)",
+    "left_ring_desc": "Окружает иконку активного агента остатком 5-часовой или основной квоты.",
+    "right_ring_title": "Правое кольцо · Вторичное (7д / Доп.)",
+    "right_ring_desc": "Окружает иконку статуса недельной 7д или доп. квотой (скрывается при одном окне).",
+    "multi_dots_title": "Нижние точки мульти-агентов",
+    "multi_dots_desc": "Появляются при 2+ активных агентах; широкая светящаяся полоска отмечает ведущую сессию.",
+    "multi_dots_dominant_label": "Широкая полоска = текущая основная сессия в капсуле",
+    "multi_dots_other_label": "Малые точки = другие активные сессии (цвет = статус)",
+    "ring_thresholds_label": "Цвета уровня квоты",
+    "threshold_healthy": "> 40% Норма",
+    "threshold_caution": "15%–40% Внимание",
+    "threshold_low": "< 15% Мало",
+    "diagram_left_callout": "Основное кольцо 5ч",
+    "diagram_right_callout": "Недельное кольцо 7д",
+    "diagram_dots_callout": "Точки агентов",
+    "section_icons": "Иконки статуса справа",
+    "icons_style_hint": "Стиль: {{style}} · Переключается в любое время в Настройках",
+    "icon_desc_thinking": "Пульсирующие фиолетовые точки — модель обдумывает следующий шаг",
+    "icon_desc_running_tool": "Изумрудный терминал >_ — выполнение команды, правки или инструмента",
+    "icon_desc_compacting": "Голубые встречные шевроны — сжатие контекста диалога",
+    "icon_desc_waiting_approval": "Пульсирующий оранжевый щит — команде требуется ваше разрешение",
+    "icon_desc_waiting_answer": "Розовый знак вопроса — агент задал вопрос и ждёт выбора",
+    "icon_desc_waiting_user": "Янтарное облако чата — ожидание вашего следующего указания",
+    "icon_desc_completed": "Сплошной изумрудный бейдж ✓ — шаг успешно завершён",
+    "icon_desc_error": "Розовый крестик — лимит запросов, ошибка авторизации или сбой",
+    "icon_desc_idle": "Центрированный полумесяц — режим ожидания без активного шага",
+    "section_dots": "Точки статуса и угловые индикаторы",
+    "dots_desc": "Цветные точки отображаются в строках агентов, истории сессий и нижней панели капсулы.",
+    "corner_dot_fleet_title": "Точка на значке агента",
+    "corner_dot_fleet_desc": "Появляется при наличии активных сессий; цвет отражает текущее состояние.",
+    "corner_dot_quota_title": "Точка на значке квоты",
+    "corner_dot_quota_desc": "Отмечает агентов с актуальной квотой подписки или расходами за сегодня.",
+    "context_bar_title": "Цвета заполнения контекста",
+    "context_bar_desc": "Норма (<60%), высоко (60%–85% янтарный), близко к лимиту (>85% красный).",
+    "section_gestures": "Жесты и управление капсулой",
+    "gesture_hover_title": "Наведение и клик",
+    "gesture_hover_desc": "Наведите на компактную капсулу, чтобы развернуть статус; кликните для полной панели виджетов.",
+    "gesture_autotuck_title": "Автосворачивание 3,2 с",
+    "gesture_autotuck_desc": "После сворачивания или смены статуса компактный режим держится раскрытым 3,2 с, затем плавно сжимается.",
+    "gesture_drag_title": "Удержание для перемещения",
+    "gesture_drag_desc": "В плавающем режиме удерживайте капсулу или потяните за верхнюю ручку для свободного переноса.",
+    "gesture_lock_title": "Закрепление и правый клик",
+    "gesture_lock_desc": "Нажмите замок внизу слева, чтобы закрепить панель открытой; правый клик откроет быстрое меню.",
+    "section_shortcuts": "Горячие клавиши и защита доступа",
+    "shortcuts_disabled_badge": "Глобальные клавиши выкл.",
+    "approval_allow_label": "Разрешить ожидающую команду",
+    "approval_deny_label": "Отклонить ожидающую команду",
+    "approval_safety_title": "Защита от опасных команд",
+    "approval_safety_desc": "Разрушительные команды (rm -rf, git push --force, sudo) автоматически отключают «Всегда разрешать» и требуют явного подтверждения.",
+    "section_agents": "Поддерживаемые ИИ-агенты разработки (8)",
+    "agents_desc": "Обнаруживаются локально через hooks, логи и statusline — без облачного скрейпинга.",
+    "agent_connected": "Подключён",
+    "agent_detected": "Обнаружен",
+    "agent_ready": "Поддерживается"
   }
 }

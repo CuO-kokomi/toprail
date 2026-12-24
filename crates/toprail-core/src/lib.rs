@@ -29,8 +29,8 @@ pub use approval::{
 };
 pub use config::{
     config_dir, runtime_file_path, ActiveRect, AppSettings, CollapsedGlassStyle,
-    CollapsedQuotaRingMode, GlassTheme, OverlayMode, PlacementMode, RuntimeConnectionInfo,
-    WidgetConfig, WidgetId, WidgetTier, PROTOCOL_VERSION,
+    CollapsedQuotaRingMode, GlassTheme, OverlayMode, PlacementMode, RightEarIconStyle,
+    RuntimeConnectionInfo, WidgetConfig, WidgetId, WidgetTier, PROTOCOL_VERSION,
 };
 pub use error::CoreError;
 pub use fts::{SessionIndex, SessionSearchQuery};
@@ -44,8 +44,9 @@ pub use statusline_backup::{
     store_saved_statusline, SavedStatuslineEntry, ORIGINAL_STATUSLINE_FILENAME,
 };
 pub use usage::{
-    AgentUsageSnapshot, CostBasis, CostSummary, ModelBreakdown, ProjectBreakdown, QuotaWindow,
-    QuotaWindowKind, TelemetrySource, TokenTotals,
+    AgentCostBreakdown, AgentUsageSnapshot, CostBasis, CostSummary, CostWindowBreakdown,
+    ModelBreakdown, ModelCostBreakdown, ProjectBreakdown, QuotaWindow, QuotaWindowKind,
+    TelemetrySource, TokenTotals,
 };
 pub use widgets::{
     BuiltinAppRole, ClipboardItem, ClipboardState, DockerContainer, DockerSnapshot, FocusTimerMode,

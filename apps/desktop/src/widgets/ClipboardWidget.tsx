@@ -69,7 +69,7 @@ export function ClipboardWidget(chrome: WidgetChromeProps) {
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
   const handleCopy = async (id: string, text: string) => {
-    await tauriBridge.copyText(text);
+    await tauriBridge.writeClipboardText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1200);
   };

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -19,7 +19,7 @@ use toprail_platform::clipboard_guard;
 use toprail_platform::windowing::{HudEnvelope, NativeWindowHandle};
 use toprail_server::pending::PendingBroker;
 use toprail_server::{start_server_with_statusline, ServerConfig, StatuslineEvent};
-use toprail_widgets::{ClipboardIngestOutcome, ClipboardMetadata};
+use toprail_widgets::ClipboardMetadata;
 
 use crate::state::{save_settings_to_disk, AppState, OpenOverlayTabPayload, OverlayTab};
 
@@ -53,7 +53,9 @@ fn open_feature_from_menu(app: &AppHandle, tab: OverlayTab) {
         .and_then(|st| st.settings.lock().ok().map(|s| s.overlay_mode))
         .unwrap_or(OverlayMode::CenteredOverlay);
 
-    if overlay_mode == OverlayMode::CenteredOverlay {
+    if overlay_mode == OverlayMode::CenteredOverlay
+        || matches!(tab, OverlayTab::Guide | OverlayTab::About)
+    {
         let _ = open_or_toggle_overlay(app, true, Some(tab));
     } else {
         let action = match tab {
@@ -62,6 +64,8 @@ fn open_feature_from_menu(app: &AppHandle, tab: OverlayTab) {
             OverlayTab::Translator => "open_translator",
             OverlayTab::Doctor => "open_doctor",
             OverlayTab::Settings => "open_settings",
+            OverlayTab::Guide => "open_guide",
+            OverlayTab::About => "open_about",
         };
         let _ = app.emit(EVENT_HUD_CONTEXT_ACTION, action);
     }
@@ -80,8 +84,11 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
         "ctx_translator" => open_feature_from_menu(app, OverlayTab::Translator),
         "ctx_doctor" => open_feature_from_menu(app, OverlayTab::Doctor),
         "ctx_settings" => open_feature_from_menu(app, OverlayTab::Settings),
-        "ctx_toggle_lock" => {
-            let _ = app.emit(EVENT_HUD_CONTEXT_ACTION, "toggle_lock");
+        "ctx_guide" => {
+            let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::Guide));
+        }
+        "ctx_about" => {
+            let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::About));
         }
         "ctx_toggle_peek" => {
             if let Some(state) = app.try_state::<Arc<AppState>>() {
@@ -214,32 +221,6 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                 }
             }
         }
-        "ctx_check_updates" => {
-            open_feature_from_menu(app, OverlayTab::Settings);
-            if let Some(state) = app.try_state::<Arc<AppState>>() {
-                let app_clone = app.clone();
-                let state_clone = Arc::clone(&state);
-                tauri::async_runtime::spawn(async move {
-                    let _ = crate::updater::check_for_updates(&app_clone, &state_clone).await;
-                });
-            }
-        }
-        "ctx_open_github" => {
-            use tauri_plugin_opener::OpenerExt;
-            let url = format!("https://github.com/{}", crate::updater::GITHUB_REPO);
-            if let Err(err) = app.opener().open_url(&url, None::<&str>) {
-                tracing::warn!(error = %err, %url, "failed to open GitHub homepage from context menu");
-            }
-        }
-        "ctx_open_releases" => {
-            use tauri_plugin_opener::OpenerExt;
-            if let Err(err) = app
-                .opener()
-                .open_url(crate::updater::GITHUB_RELEASES_PAGE, None::<&str>)
-            {
-                tracing::warn!(error = %err, "failed to open GitHub releases page from context menu");
-            }
-        }
         "ctx_quit" => {
             if let Some(state) = app.try_state::<Arc<AppState>>() {
                 quit_app_cleanly(app, &state);
@@ -251,10 +232,14 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
             if let Some(locale) = id.strip_prefix("ctx_lang:") {
                 if let Some(state) = app.try_state::<Arc<AppState>>() {
                     let updated = state.settings.lock().ok().map(|mut s| {
+                        let changed = s.locale != locale;
                         s.locale = locale.to_string();
-                        s.clone()
+                        (changed, s.clone())
                     });
-                    if let Some(settings) = updated {
+                    if let Some((changed, settings)) = updated {
+                        if changed {
+                            refresh_system_tray_menu(app, &settings.locale);
+                        }
                         save_settings_to_disk(&settings);
                         let _ = app.emit(EVENT_SETTINGS_UPDATED, &settings);
                     }
@@ -590,6 +575,11 @@ pub fn snapshot_clipboard_once(app: &AppHandle, state: &AppState) -> bool {
         return false;
     }
 
+    let observed_count = clipboard_guard::clipboard_change_count();
+    if state.should_suppress_clipboard_count(observed_count) {
+        return false;
+    }
+
     let mut inspection = clipboard_guard::inspect_current_clipboard();
     if inspection.source_app.is_none() {
         inspection.source_app = clipboard_guard::frontmost_app_name();
@@ -607,17 +597,7 @@ pub fn snapshot_clipboard_once(app: &AppHandle, state: &AppState) -> bool {
         clipboard_guard::read_clipboard_text().ok().flatten()
     };
 
-    let updated_state = state.clipboard.lock().ok().and_then(|mut clip| {
-        let outcome = clip.observe_with_metadata(text, &meta);
-        match outcome {
-            ClipboardIngestOutcome::Stored
-            | ClipboardIngestOutcome::PromotedDuplicate
-            | ClipboardIngestOutcome::SkippedSecret { .. } => Some(clip.state().clone()),
-            _ => None,
-        }
-    });
-
-    if let Some(snapshot) = updated_state {
+    if let Some(snapshot) = state.ingest_clipboard_observation(observed_count, text, &meta) {
         let _ = app.emit(EVENT_CLIPBOARD_UPDATED, &snapshot);
         return true;
     }
@@ -726,29 +706,208 @@ fn extract_native_handle(win: &tauri::WebviewWindow) -> Option<NativeWindowHandl
     }
 }
 
-/// Builds the cross-platform system tray icon & menu for quick access and GNOME fallback support.
-pub fn setup_system_tray(app: &AppHandle) -> Result<(), tauri::Error> {
-    let toggle_hud =
-        MenuItemBuilder::with_id("tray_toggle_hud", "Toggle Toprail HUD").build(app)?;
-    let open_sessions =
-        MenuItemBuilder::with_id("tray_sessions", "Session History & Search").build(app)?;
-    let open_cost = MenuItemBuilder::with_id("tray_cost", "Usage & Cost Dashboard").build(app)?;
-    let open_translator = MenuItemBuilder::with_id("tray_translator", "Translator").build(app)?;
-    let open_doctor = MenuItemBuilder::with_id("tray_doctor", "Hook Doctor").build(app)?;
-    let open_settings = MenuItemBuilder::with_id("tray_settings", "Settings").build(app)?;
-    let quit = MenuItemBuilder::with_id("tray_quit", "Quit Toprail").build(app)?;
+/// Localized static labels for the native OS system tray menu across all 10 supported locales.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrayLabels {
+    pub toggle_hud: &'static str,
+    pub sessions: &'static str,
+    pub cost: &'static str,
+    pub translator: &'static str,
+    pub doctor: &'static str,
+    pub settings: &'static str,
+    pub guide: &'static str,
+    pub about: &'static str,
+    pub quit: &'static str,
+}
 
-    let menu = MenuBuilder::new(app)
+/// Returns native localized system tray labels for any supported Toprail locale
+/// (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `de`, `fr`, `es`, `pt-BR`, `ru`).
+pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
+    match toprail_core::config::normalize_locale_tag(locale).as_str() {
+        "zh-CN" => TrayLabels {
+            toggle_hud: "显示/隐藏 Toprail 灵动岛",
+            sessions: "会话历史与搜索",
+            cost: "配额与费用仪表盘",
+            translator: "翻译",
+            doctor: "Hook 诊断",
+            settings: "设置",
+            guide: "使用说明与图例",
+            about: "关于 Toprail",
+            quit: "退出 Toprail",
+        },
+        "zh-TW" => TrayLabels {
+            toggle_hud: "顯示/隱藏 Toprail 靈動島",
+            sessions: "工作階段記錄與搜尋",
+            cost: "配額與費用儀表板",
+            translator: "翻譯",
+            doctor: "Hook 診斷",
+            settings: "設定",
+            guide: "使用說明與圖例",
+            about: "關於 Toprail",
+            quit: "結束 Toprail",
+        },
+        "ja" => TrayLabels {
+            toggle_hud: "Toprail HUD を表示/非表示",
+            sessions: "セッション履歴と検索",
+            cost: "使用量・コストダッシュボード",
+            translator: "翻訳",
+            doctor: "Hook 診断",
+            settings: "設定",
+            guide: "ガイド・アイコン凡例",
+            about: "Toprail について",
+            quit: "Toprail を終了",
+        },
+        "ko" => TrayLabels {
+            toggle_hud: "Toprail HUD 표시/숨기기",
+            sessions: "세션 기록 및 검색",
+            cost: "사용량 및 비용 대시보드",
+            translator: "번역기",
+            doctor: "Hook 진단",
+            settings: "설정",
+            guide: "사용 가이드 및 범례",
+            about: "Toprail 정보",
+            quit: "Toprail 종료",
+        },
+        "de" => TrayLabels {
+            toggle_hud: "Toprail HUD ein-/ausblenden",
+            sessions: "Sitzungsverlauf & Suche",
+            cost: "Nutzung & Kosten",
+            translator: "Übersetzer",
+            doctor: "Hook-Diagnose",
+            settings: "Einstellungen",
+            guide: "Anleitung & Legende",
+            about: "Über Toprail",
+            quit: "Toprail beenden",
+        },
+        "fr" => TrayLabels {
+            toggle_hud: "Afficher/Masquer Toprail HUD",
+            sessions: "Historique des sessions et recherche",
+            cost: "Utilisation et coûts",
+            translator: "Traducteur",
+            doctor: "Diagnostic des Hooks",
+            settings: "Paramètres",
+            guide: "Guide & légende",
+            about: "À propos de Toprail",
+            quit: "Quitter Toprail",
+        },
+        "es" => TrayLabels {
+            toggle_hud: "Mostrar/Ocultar Toprail HUD",
+            sessions: "Historial de sesiones y búsqueda",
+            cost: "Uso y costos",
+            translator: "Traductor",
+            doctor: "Diagnóstico de Hooks",
+            settings: "Ajustes",
+            guide: "Guía y leyenda",
+            about: "Acerca de Toprail",
+            quit: "Salir de Toprail",
+        },
+        "pt-BR" => TrayLabels {
+            toggle_hud: "Mostrar/Ocultar Toprail HUD",
+            sessions: "Histórico de sessões e busca",
+            cost: "Uso e custos",
+            translator: "Tradutor",
+            doctor: "Diagnóstico de Hooks",
+            settings: "Ajustes",
+            guide: "Guia e legenda",
+            about: "Sobre o Toprail",
+            quit: "Sair do Toprail",
+        },
+        "ru" => TrayLabels {
+            toggle_hud: "Показать/Скрыть Toprail HUD",
+            sessions: "История сессий и поиск",
+            cost: "Квота и расходы",
+            translator: "Переводчик",
+            doctor: "Диагностика Hooks",
+            settings: "Настройки",
+            guide: "Руководство и легенда",
+            about: "О Toprail",
+            quit: "Выйти из Toprail",
+        },
+        _ => TrayLabels {
+            toggle_hud: "Toggle Toprail HUD",
+            sessions: "Session History & Search",
+            cost: "Usage & Cost Dashboard",
+            translator: "Translator",
+            doctor: "Hook Doctor",
+            settings: "Settings",
+            guide: "Guide & Icon Legend",
+            about: "About Toprail",
+            quit: "Quit Toprail",
+        },
+    }
+}
+
+fn build_system_tray_menu(
+    app: &AppHandle,
+    locale: &str,
+) -> Result<tauri::menu::Menu<tauri::Wry>, tauri::Error> {
+    let labels = tray_labels_for_locale(locale);
+    let toggle_hud = MenuItemBuilder::with_id("tray_toggle_hud", labels.toggle_hud).build(app)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let open_sessions = MenuItemBuilder::with_id("tray_sessions", labels.sessions).build(app)?;
+    let open_cost = MenuItemBuilder::with_id("tray_cost", labels.cost).build(app)?;
+    let open_translator =
+        MenuItemBuilder::with_id("tray_translator", labels.translator).build(app)?;
+    let open_doctor = MenuItemBuilder::with_id("tray_doctor", labels.doctor).build(app)?;
+    let open_settings = MenuItemBuilder::with_id("tray_settings", labels.settings).build(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let open_guide = MenuItemBuilder::with_id("tray_guide", labels.guide).build(app)?;
+    let open_about = MenuItemBuilder::with_id("tray_about", labels.about).build(app)?;
+    let quit = MenuItemBuilder::with_id("tray_quit", labels.quit).build(app)?;
+
+    MenuBuilder::new(app)
         .items(&[
             &toggle_hud,
+            &sep1,
             &open_sessions,
             &open_cost,
             &open_translator,
             &open_doctor,
             &open_settings,
+            &sep2,
+            &open_guide,
+            &open_about,
             &quit,
         ])
-        .build()?;
+        .build()
+}
+
+/// Rebuilds the live system tray menu whenever `settings.locale` changes.
+pub fn refresh_system_tray_menu(app: &AppHandle, locale: &str) {
+    let app_clone = app.clone();
+    let locale_owned = locale.to_string();
+    let _ = app.run_on_main_thread(move || {
+        let Some(tray) = app_clone.tray_by_id("toprail-tray") else {
+            return;
+        };
+        match build_system_tray_menu(&app_clone, &locale_owned) {
+            Ok(menu) => {
+                if let Err(err) = tray.set_menu(Some(menu)) {
+                    tracing::warn!(
+                        error = %err,
+                        locale = %locale_owned,
+                        "failed to update localized system tray menu"
+                    );
+                }
+            }
+            Err(err) => {
+                tracing::warn!(
+                    error = %err,
+                    locale = %locale_owned,
+                    "failed to build localized system tray menu"
+                );
+            }
+        }
+    });
+}
+
+/// Builds the cross-platform system tray icon & menu for quick access and GNOME fallback support.
+pub fn setup_system_tray(app: &AppHandle) -> Result<(), tauri::Error> {
+    let locale = app
+        .try_state::<Arc<AppState>>()
+        .and_then(|st| st.settings.lock().ok().map(|s| s.locale.clone()))
+        .unwrap_or_else(|| "en".to_string());
+    let menu = build_system_tray_menu(app, &locale)?;
 
     let mut builder = TrayIconBuilder::with_id("toprail-tray")
         .menu(&menu)
@@ -777,6 +936,12 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), tauri::Error> {
             }
             "tray_settings" => {
                 let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::Settings));
+            }
+            "tray_guide" => {
+                let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::Guide));
+            }
+            "tray_about" => {
+                let _ = open_or_toggle_overlay(app, true, Some(OverlayTab::About));
             }
             "tray_quit" => {
                 if let Some(state) = app.try_state::<Arc<AppState>>() {
@@ -1061,10 +1226,10 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
             let should_observe = if !was_active {
                 was_active = true;
                 last_change_count = count;
-                true
+                !state_clip.should_suppress_clipboard_count(count)
             } else if count.is_none() || count != last_change_count {
                 last_change_count = count;
-                true
+                !state_clip.should_suppress_clipboard_count(count)
             } else {
                 false
             };
@@ -1380,7 +1545,7 @@ pub fn trigger_agy_cli_usage_if_needed(app: &AppHandle, state: &Arc<AppState>, f
     });
 }
 
-/// Scans all 5 agents for session history + safe usage telemetry, indexes into SQLite FTS5,
+/// Scans all registered agents for session history + safe usage telemetry, indexes into SQLite FTS5,
 /// and recomputes the unified [`toprail_core::CostSummary`].
 pub async fn refresh_history_and_cost(
     app: Option<&AppHandle>,
@@ -1515,4 +1680,63 @@ pub async fn refresh_history_and_cost(
         let _ = app_handle.emit(EVENT_COST_UPDATED, &summary);
     }
     summary
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_labels_cover_all_ten_supported_locales_and_fallback() {
+        let en = tray_labels_for_locale("en");
+        assert_eq!(en.toggle_hud, "Toggle Toprail HUD");
+        assert_eq!(en.guide, "Guide & Icon Legend");
+        assert_eq!(en.about, "About Toprail");
+        assert_eq!(en.quit, "Quit Toprail");
+
+        for locale in toprail_core::config::SUPPORTED_LOCALES {
+            let labels = tray_labels_for_locale(locale);
+            assert!(
+                !labels.toggle_hud.is_empty(),
+                "empty toggle_hud for {locale}"
+            );
+            assert!(!labels.sessions.is_empty(), "empty sessions for {locale}");
+            assert!(!labels.cost.is_empty(), "empty cost for {locale}");
+            assert!(
+                !labels.translator.is_empty(),
+                "empty translator for {locale}"
+            );
+            assert!(!labels.doctor.is_empty(), "empty doctor for {locale}");
+            assert!(!labels.settings.is_empty(), "empty settings for {locale}");
+            assert!(!labels.guide.is_empty(), "empty guide for {locale}");
+            assert!(!labels.about.is_empty(), "empty about for {locale}");
+            assert!(!labels.quit.is_empty(), "empty quit for {locale}");
+            if locale != "en" {
+                assert_ne!(
+                    labels.guide, en.guide,
+                    "expected localized guide label for {locale}"
+                );
+                assert_ne!(
+                    labels.quit, en.quit,
+                    "expected localized quit label for {locale}"
+                );
+                assert_ne!(
+                    labels.about, en.about,
+                    "expected localized about label for {locale}"
+                );
+            }
+        }
+
+        // Unknown locale falls back cleanly to English.
+        assert_eq!(tray_labels_for_locale("xx-YY"), en);
+        // Variant tags normalize properly (e.g., zh_HK -> zh-TW, zh_CN.UTF-8 -> zh-CN).
+        assert_eq!(
+            tray_labels_for_locale("zh_HK"),
+            tray_labels_for_locale("zh-TW")
+        );
+        assert_eq!(
+            tray_labels_for_locale("zh_CN.UTF-8"),
+            tray_labels_for_locale("zh-CN")
+        );
+    }
 }

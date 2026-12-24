@@ -348,53 +348,65 @@ body,
   }
 }
 
-/* Option 1 Right-Ear Dynamic Semantic Micro-Icon Animations */
+/* Right-Ear Dynamic Semantic Micro-Icon Animations */
 @keyframes toprail-ear-dot-wave {
   0%, 100% {
-    opacity: 0.32;
-    transform: translateY(0px) scale(0.8);
+    opacity: 0.42;
+    transform: translateY(0.6px) scale(0.84);
   }
-  42% {
+  40% {
     opacity: 1;
-    transform: translateY(-1.5px) scale(1.18);
+    transform: translateY(-1.2px) scale(1.16);
   }
 }
 
 .toprail-ear-dot {
+  transform-box: fill-box;
+  transform-origin: center;
   animation: toprail-ear-dot-wave 1.15s ease-in-out infinite;
 }
+
 .toprail-ear-dot-1 {
   animation-delay: 0s;
 }
+
 .toprail-ear-dot-2 {
   animation-delay: 0.16s;
 }
+
 .toprail-ear-dot-3 {
   animation-delay: 0.32s;
 }
 
-@keyframes toprail-ear-eq-bar {
-  0%, 100% {
-    transform: scaleY(0.36);
-    opacity: 0.65;
+@keyframes toprail-ear-cursor-flash {
+  0%, 48% {
+    opacity: 1;
   }
-  50% {
-    transform: scaleY(1);
+  56%, 92% {
+    opacity: 0.28;
+  }
+  100% {
     opacity: 1;
   }
 }
 
-.toprail-ear-bar {
-  animation: toprail-ear-eq-bar 0.88s ease-in-out infinite;
+.toprail-ear-cursor-blink {
+  animation: toprail-ear-cursor-flash 1.05s ease-in-out infinite;
 }
-.toprail-ear-bar-1 {
-  animation-delay: 0s;
+
+@keyframes toprail-ear-alert-text-breathe {
+  0%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 2px rgba(251, 146, 60, 0.35));
+  }
+  50% {
+    opacity: 0.72;
+    filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.85));
+  }
 }
-.toprail-ear-bar-2 {
-  animation-delay: 0.22s;
-}
-.toprail-ear-bar-3 {
-  animation-delay: 0.44s;
+
+.toprail-ear-alert-text-pulse {
+  animation: toprail-ear-alert-text-breathe 1.35s ease-in-out infinite;
 }
 
 @keyframes toprail-ear-chevron-in-left {
@@ -503,7 +515,8 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .toprail-ear-dot,
-  .toprail-ear-bar,
+  .toprail-ear-cursor-blink,
+  .toprail-ear-alert-text-pulse,
   .toprail-ear-chevron-left,
   .toprail-ear-chevron-right,
   .toprail-ear-alert-pulse,
@@ -856,19 +869,94 @@ body,
   box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.18);
 }
 
-/* Quota ring & left-ear SVG background track in Light Frost */
+/* Quota ring & dual-ear SVG background track in Light Frost */
 [data-glass-theme="light"] [data-quota-ring-circle="true"] svg circle:first-child,
-[data-glass-theme="light"] [data-left-ear-quota-badge="true"] svg circle:first-child {
-  stroke: rgba(15, 23, 42, 0.12);
+[data-glass-theme="light"] [data-left-ear-quota-badge="true"] svg circle:first-child,
+[data-glass-theme="light"] [data-right-ear-quota-badge="true"] > svg circle:first-child {
+  stroke: rgba(15, 23, 42, 0.14);
 }
 
-/* Crisp right-ear equalizer bars & thinking dots on light frosted pill */
-[data-glass-theme="light"] [data-right-ear-state="thinking"] .toprail-ear-dot {
-  background-color: #7c3aed;
+/* Saturated high-contrast dual-ear quota arcs on Light Frost */
+[data-glass-theme="light"] [data-left-ear-quota-tier="emerald"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="light"] [data-right-ear-quota-tier="emerald"] [data-right-ear-quota-arc="true"] {
+  stroke: #10b981;
 }
 
-[data-glass-theme="light"] [data-right-ear-state="running_tool"] .toprail-ear-bar {
-  background-color: #16a34a;
+[data-glass-theme="light"] [data-left-ear-quota-tier="amber"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="light"] [data-right-ear-quota-tier="amber"] [data-right-ear-quota-arc="true"] {
+  stroke: #d97706;
+}
+
+[data-glass-theme="light"] [data-left-ear-quota-tier="red"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="light"] [data-right-ear-quota-tier="red"] [data-right-ear-quota-arc="true"] {
+  stroke: #e11d48;
+}
+
+/* Crisp dark-saturated Right-Ear minimal icons on Light Frost surfaces */
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="thinking"] [data-right-ear-glyph="minimal"] {
+  color: #6d28d9;
+}
+
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="running_tool"] [data-right-ear-glyph="minimal"] {
+  color: #15803d;
+}
+
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="compacting"] [data-right-ear-glyph="minimal"] {
+  color: #0e7490;
+}
+
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="waiting_approval"] [data-right-ear-glyph="minimal"] {
+  color: #c2410c;
+}
+
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="waiting_answer"] [data-right-ear-glyph="minimal"] {
+  color: #be185d;
+}
+
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="waiting_user"] [data-right-ear-glyph="minimal"] {
+  color: #b45309;
+}
+
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="error"] [data-right-ear-glyph="minimal"] {
+  color: #be123c;
+}
+
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="idle"] [data-right-ear-glyph="minimal"] {
+  color: #475569;
+}
+
+[data-glass-theme="light"] [data-right-ear-style="minimal"][data-right-ear-state="disconnected"] [data-right-ear-glyph="minimal"] {
+  color: #64748b;
+}
+
+/* Preserve pure white symbols on solid-badge discs & crisp neutral disc for idle in Light Frost */
+[data-glass-theme="light"] [data-right-ear-disc="solid"] {
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] [data-right-ear-disc="neutral"] {
+  background-color: rgba(15, 23, 42, 0.09);
+  color: #475569;
+}
+
+[data-glass-theme="light"] .bg-orange-500 {
+  background-color: #ea580c;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-cyan-500 {
+  background-color: #0891b2;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-pink-500 {
+  background-color: #db2777;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-amber-500 {
+  background-color: #d97706;
+  color: #ffffff;
 }
 
 /* Scrollbar styling for Light Frost */
@@ -998,19 +1086,64 @@ body,
 }
 
 [data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-left-ear-quota-badge="true"] {
-  background-color: rgba(255, 255, 255, 0.09);
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
-[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-left-ear-quota-badge="true"] svg circle:first-child {
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-left-ear-quota-badge="true"] svg circle:first-child,
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-quota-badge="true"] > svg circle:first-child {
   stroke: rgba(255, 255, 255, 0.14);
 }
 
-[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-state="thinking"] .toprail-ear-dot {
-  background-color: #c4b5fd;
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-left-ear-quota-tier="emerald"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-quota-tier="emerald"] [data-right-ear-quota-arc="true"] {
+  stroke: #34d399;
 }
 
-[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-state="running_tool"] .toprail-ear-bar {
-  background-color: #34d399;
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-left-ear-quota-tier="amber"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-quota-tier="amber"] [data-right-ear-quota-arc="true"] {
+  stroke: #fbbf24;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-left-ear-quota-tier="red"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-quota-tier="red"] [data-right-ear-quota-arc="true"] {
+  stroke: #fb7185;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-style="minimal"][data-right-ear-state="thinking"] [data-right-ear-glyph="minimal"] {
+  color: #a78bfa;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-style="minimal"][data-right-ear-state="running_tool"] [data-right-ear-glyph="minimal"] {
+  color: #34d399;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-style="minimal"][data-right-ear-state="compacting"] [data-right-ear-glyph="minimal"] {
+  color: #22d3ee;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-style="minimal"][data-right-ear-state="waiting_approval"] [data-right-ear-glyph="minimal"] {
+  color: #fb923c;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-style="minimal"][data-right-ear-state="waiting_answer"] [data-right-ear-glyph="minimal"] {
+  color: #f472b6;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-style="minimal"][data-right-ear-state="waiting_user"] [data-right-ear-glyph="minimal"] {
+  color: #fbbf24;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-style="minimal"][data-right-ear-state="error"] [data-right-ear-glyph="minimal"] {
+  color: #fb7185;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-style="minimal"][data-right-ear-state="idle"] [data-right-ear-glyph="minimal"] {
+  color: #94a3b8;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-disc="neutral"] {
+  background-color: rgba(255, 255, 255, 0.11);
+  color: #cbd5e1;
 }
 
 /* ============================================================================
@@ -1173,36 +1306,33 @@ body,
   text-shadow: none;
 }
 
-[data-glass-theme="pure_black"] [data-left-ear-quota-tier="emerald"] [data-left-ear-quota-arc="true"] {
+[data-glass-theme="pure_black"] [data-left-ear-quota-tier="emerald"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="pure_black"] [data-right-ear-quota-tier="emerald"] [data-right-ear-quota-arc="true"] {
   filter: drop-shadow(0 0 3px rgba(52, 211, 153, 0.85));
 }
 
-[data-glass-theme="pure_black"] [data-left-ear-quota-tier="amber"] [data-left-ear-quota-arc="true"] {
+[data-glass-theme="pure_black"] [data-left-ear-quota-tier="amber"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="pure_black"] [data-right-ear-quota-tier="amber"] [data-right-ear-quota-arc="true"] {
   filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.85));
 }
 
-[data-glass-theme="pure_black"] [data-left-ear-quota-tier="red"] [data-left-ear-quota-arc="true"] {
-  filter: drop-shadow(0 0 3.5px rgba(248, 113, 113, 0.92));
+[data-glass-theme="pure_black"] [data-left-ear-quota-tier="red"] [data-left-ear-quota-arc="true"],
+[data-glass-theme="pure_black"] [data-right-ear-quota-tier="red"] [data-right-ear-quota-arc="true"] {
+  filter: drop-shadow(0 0 3.5px rgba(251, 113, 133, 0.92));
 }
 
-[data-glass-theme="pure_black"] [data-right-ear-state="running_tool"] {
-  box-shadow:
-    0 0 12px rgba(52, 211, 153, 0.56),
-    inset 0 0 0 1px rgba(52, 211, 153, 0.52);
+[data-glass-theme="pure_black"] [data-right-ear-state="running_tool"] [data-right-ear-glyph="minimal"] {
+  filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.65));
 }
 
-[data-glass-theme="pure_black"] [data-right-ear-state="thinking"] {
-  box-shadow:
-    0 0 12px rgba(167, 139, 250, 0.58),
-    inset 0 0 0 1px rgba(167, 139, 250, 0.52);
+[data-glass-theme="pure_black"] [data-right-ear-state="thinking"] [data-right-ear-glyph="minimal"] {
+  filter: drop-shadow(0 0 5px rgba(167, 139, 250, 0.72));
 }
 
-[data-glass-theme="pure_black"] [data-right-ear-state="compacting"] {
-  box-shadow:
-    0 0 12px rgba(34, 211, 238, 0.54),
-    inset 0 0 0 1px rgba(34, 211, 238, 0.5);
+[data-glass-theme="pure_black"] [data-right-ear-state="compacting"] [data-right-ear-glyph="minimal"] {
+  filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.65));
 }
 
-[data-glass-theme="pure_black"] [data-right-ear-state="completed"] {
-  box-shadow: 0 0 14px rgba(52, 211, 153, 0.82);
+[data-glass-theme="pure_black"] [data-right-ear-state="completed"] [data-right-ear-disc="solid"] {
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.82);
 }

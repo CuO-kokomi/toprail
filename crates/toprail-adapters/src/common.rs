@@ -1,14 +1,16 @@
-//! Shared pure utilities reused equally across all 5 first-class coding-agent adapters.
+//! Shared pure utilities reused equally across all 8 first-class coding-agent adapters.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::Duration as StdDuration;
 
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, TimeZone, Utc};
 use serde_json::{Map, Value};
 use toprail_core::{
-    ActiveTool, AgentErrorCode, AgentId, AgentSession, CoreError, InstallChange, SecretScrubber,
-    SessionState, ToolCategory, FRESH_ERROR_PRIORITY_SECS,
+    ActiveTool, AgentErrorCode, AgentId, AgentSession, AgentUsageSnapshot, CoreError, CostBasis,
+    InstallChange, QuotaWindow, QuotaWindowKind, SecretScrubber, SessionState, TelemetrySource,
+    TokenTotals, ToolCategory, FRESH_ERROR_PRIORITY_SECS,
 };
 
 /// Returns `true` when a passively discovered session ends in [`SessionState::Error`]
@@ -637,6 +639,233 @@ where
             collect_files_recursive(&path, predicate, out);
         } else if predicate(&path) {
             out.push(path);
+        }
+    }
+}
+
+/// Builds a short-timeout read-only HTTPS client for official provider quota queries.
+/// Redirects are disabled to prevent bearer tokens or session cookies from leaking across hosts.
+pub fn quota_http_client() -> Option<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(StdDuration::from_secs(5))
+        .connect_timeout(StdDuration::from_secs(3))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()
+}
+
+/// Candidate locations for `yetone/magpie`'s local cached quota file (`quotas.json`).
+/// Strictly read-only — never touches `logins.json` or any credential stores.
+pub fn default_magpie_quota_cache_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        let trimmed = xdg.trim();
+        if !trimmed.is_empty() {
+            paths.push(PathBuf::from(trimmed).join("magpie").join("quotas.json"));
+        }
+    }
+    if let Some(home) = dirs::home_dir() {
+        paths.push(home.join(".config").join("magpie").join("quotas.json"));
+        paths.push(home.join(".magpie").join("quotas.json"));
+    }
+    if let Some(cfg) = dirs::config_dir() {
+        let candidate = cfg.join("magpie").join("quotas.json");
+        if !paths.contains(&candidate) {
+            paths.push(candidate);
+        }
+    }
+    paths
+}
+
+/// Reads cached quota windows from `yetone/magpie`'s local `quotas.json` (read-only fallback)
+/// for any entry whose provider key matches one of `provider_prefixes` (e.g. `"workbuddy"`, `"cursor"`, `"kiro"`).
+pub fn read_magpie_cached_quota(
+    agent_id: AgentId,
+    provider_prefixes: &[&str],
+    cache_paths: &[PathBuf],
+    now: DateTime<Utc>,
+) -> Option<AgentUsageSnapshot> {
+    for path in cache_paths {
+        let Ok(raw) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        if let Some(snapshot) =
+            parse_magpie_quotas_json(&raw, agent_id.clone(), provider_prefixes, now)
+        {
+            return Some(snapshot);
+        }
+    }
+    None
+}
+
+/// Pure parser for `yetone/magpie`'s `quotas.json` cache schema (`map[provider/user]lastQuota`).
+pub fn parse_magpie_quotas_json(
+    raw: &str,
+    agent_id: AgentId,
+    provider_prefixes: &[&str],
+    now: DateTime<Utc>,
+) -> Option<AgentUsageSnapshot> {
+    let root: Value = serde_json::from_str(raw).ok()?;
+    let obj = root.as_object()?;
+
+    let mut best: Option<(DateTime<Utc>, AgentUsageSnapshot)> = None;
+
+    for (key, entry) in obj {
+        let key_lower = key.to_ascii_lowercase();
+        let entry_provider = entry
+            .get("quota")
+            .and_then(|q| q.get("provider"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+
+        let matches_provider = provider_prefixes.iter().any(|pref| {
+            let p = pref.to_ascii_lowercase();
+            entry_provider == p || key_lower.starts_with(&format!("{p}/"))
+        });
+        if !matches_provider {
+            continue;
+        }
+
+        let captured_at = entry.get("at").and_then(parse_timestamp).unwrap_or(now);
+        // Ignore stale cache entries older than 24 hours.
+        if (now - captured_at) > Duration::hours(24) {
+            continue;
+        }
+
+        let Some(quota) = entry.get("quota").and_then(Value::as_object) else {
+            continue;
+        };
+        let Some(raw_windows) = quota.get("windows").and_then(Value::as_array) else {
+            continue;
+        };
+
+        let mut windows = Vec::new();
+        for (idx, w) in raw_windows.iter().enumerate() {
+            let Some(wobj) = w.as_object() else {
+                continue;
+            };
+            // Skip display-only text rows without numeric usage.
+            if wobj.get("text").and_then(Value::as_bool) == Some(true) {
+                continue;
+            }
+            let Some(used) = json_f64(wobj.get("used")) else {
+                continue;
+            };
+            if !used.is_finite() {
+                continue;
+            }
+            let name = first_str(wobj, &["name"]).unwrap_or("quota");
+            let id = sanitize_window_id(name, idx);
+            let resets_at = wobj
+                .get("resetsAt")
+                .or_else(|| wobj.get("runsOutAt"))
+                .and_then(parse_timestamp);
+
+            let span_secs = json_u64(wobj.get("span"));
+            let kind = infer_quota_window_kind(name, span_secs);
+
+            windows.push(QuotaWindow {
+                id,
+                kind,
+                used_percent: used.clamp(0.0, 100.0),
+                resets_at,
+            });
+        }
+
+        let plan_tier = first_str(quota, &["plan"]).map(str::to_string);
+        let mut snap = AgentUsageSnapshot {
+            agent_id: agent_id.clone(),
+            windows,
+            tokens_today: TokenTotals::default(),
+            cost_today_usd: None,
+            cost_basis: CostBasis::SubscriptionQuota,
+            plan_tier,
+            active_model: None,
+            source: TelemetrySource::LocalLogs,
+            updated_at: captured_at,
+        };
+        snap.prune_stale_windows(now);
+        if snap.windows.is_empty() {
+            continue;
+        }
+
+        let is_newer = best
+            .as_ref()
+            .map_or(true, |(best_ts, _)| captured_at > *best_ts);
+        if is_newer {
+            best = Some((captured_at, snap));
+        }
+    }
+
+    best.map(|(_, snap)| snap)
+}
+
+fn sanitize_window_id(name: &str, idx: usize) -> String {
+    let mut out = String::new();
+    let mut prev_us = false;
+    for ch in name.trim().to_ascii_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch);
+            prev_us = false;
+        } else if !prev_us && !out.is_empty() {
+            out.push('_');
+            prev_us = true;
+        }
+    }
+    while out.ends_with('_') {
+        out.pop();
+    }
+    if out.is_empty() {
+        format!("window_{idx}")
+    } else {
+        out
+    }
+}
+
+fn infer_quota_window_kind(name: &str, span_secs: u64) -> QuotaWindowKind {
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("extra") {
+        QuotaWindowKind::ModelPool {
+            pool_key: "extra_credits".to_string(),
+        }
+    } else if lower.contains("bonus") {
+        QuotaWindowKind::ModelPool {
+            pool_key: "bonus_credits".to_string(),
+        }
+    } else if lower.contains("trial") {
+        QuotaWindowKind::ModelPool {
+            pool_key: "free_trial".to_string(),
+        }
+    } else if lower.contains("on-demand") || lower.contains("on_demand") {
+        QuotaWindowKind::ModelPool {
+            pool_key: "on_demand".to_string(),
+        }
+    } else if lower.contains("total") {
+        QuotaWindowKind::ModelPool {
+            pool_key: "total_credits".to_string(),
+        }
+    } else if lower.contains("daily") || span_secs == 86_400 {
+        QuotaWindowKind::Daily
+    } else if lower.contains("weekly") || span_secs == 7 * 86_400 {
+        QuotaWindowKind::RollingDays { days: 7 }
+    } else if lower.contains("month")
+        || lower.contains("credit")
+        || lower.contains("included")
+        || span_secs >= 25 * 86_400
+    {
+        QuotaWindowKind::Monthly
+    } else if span_secs > 0 && span_secs % 3600 == 0 && span_secs <= 48 * 3600 {
+        QuotaWindowKind::RollingHours {
+            hours: (span_secs / 3600) as u32,
+        }
+    } else if span_secs > 0 {
+        QuotaWindowKind::Custom {
+            duration_secs: span_secs,
+        }
+    } else {
+        QuotaWindowKind::ModelPool {
+            pool_key: sanitize_window_id(name, 0),
         }
     }
 }

@@ -40,11 +40,13 @@
   },
   "agents": {
     "claude_code": "Claude Code",
-    "codex": "Codex CLI",
+    "codex": "Codex",
     "opencode": "OpenCode",
     "gemini_cli": "Gemini CLI",
     "antigravity": "Antigravity",
+    "workbuddy": "WorkBuddy",
     "cursor": "Cursor",
+    "kiro": "Kiro",
     "copilot_cli": "Copilot CLI",
     "cline": "Cline",
     "roo_code": "Roo Code",
@@ -187,6 +189,10 @@
     "window_days": "{{days}}일",
     "window_daily": "일간",
     "window_monthly": "월간",
+    "window_extra": "추가",
+    "window_bonus": "보너스",
+    "window_trial": "체험",
+    "window_on_demand": "종량",
     "window_pool": "{{pool}}",
     "window_custom": "구간",
     "remaining_tooltip": "{{label}}: {{remaining}}% 남음 ({{used}}% 사용)",
@@ -226,7 +232,7 @@
     "resume_aria": "터미널에서 {{title}} 재개",
     "all_sessions": "전체 {{count}}개 세션",
     "empty": "색인된 세션 없음",
-    "empty_hint": "5개 에이전트의 로컬 기록이 자동으로 표시됩니다"
+    "empty_hint": "지원되는 에이전트의 로컬 기록이 자동으로 표시됩니다"
   },
   "git_status": {
     "not_a_repo": "Git 저장소 아님",
@@ -374,7 +380,17 @@
     "new_input": "지우고 새로 입력",
     "screenshot_ocr": "스크린샷 OCR 번역",
     "auto_copy": "자동 복사",
-    "auto_copy_hint": "번역 완료 시 결과를 클립보드에 자동 복사"
+    "auto_copy_hint": "번역 완료 시 결과를 클립보드에 자동 복사",
+    "group_free": "무료 즉시",
+    "group_local": "로컬 모델",
+    "group_cloud": "클라우드 API",
+    "provider_free_instant": "무료 즉시 번역 (설정 불필요)",
+    "provider_local_claude": "로컬 에이전트 · Claude",
+    "provider_local_codex": "로컬 에이전트 · Codex",
+    "provider_custom_openai": "사용자 지정 OpenAI 호환",
+    "provider_custom_short": "사용자 지정",
+    "local_agent_note": "설치된 {{agent}} 에이전트로 로컬에서 실행됩니다 (API 키 불필요).",
+    "legacy_preset_badge": "저장됨"
   },
   "quick_launch": {
     "roles": {
@@ -405,7 +421,9 @@
       "cost": "비용 · 할당량",
       "translator": "번역기",
       "doctor": "Hook 설정",
-      "settings": "설정"
+      "settings": "설정",
+      "guide": "가이드",
+      "about": "정보"
     },
     "shortcut_hint": "Esc로 닫기"
   },
@@ -447,7 +465,10 @@
     "sort_by_tokens": "토큰순",
     "cache_hit_rate": "캐시 적중 {{percent}}%",
     "filter_all": "전체 에이전트",
-    "empty_breakdown": "통계 데이터 없음"
+    "empty_breakdown": "통계 데이터 없음",
+    "show_inactive_agents": "비활성 에이전트 표시 (+{{count}})",
+    "hide_inactive_agents": "비활성 에이전트 숨기기",
+    "range_active_hint": "{{range}} 내역 표시 중"
   },
   "doctor_view": {
     "title": "Hook 설정 및 진단",
@@ -494,7 +515,9 @@
       "linux_x11_overlay": "Linux X11 EWMH 오버레이",
       "tray_popover_fallback": "시스템 트레이 팝오버 대체 모드"
     },
-    "test_approval": "승인 테스트"
+    "test_approval": "승인 테스트",
+    "installed_section": "설치됨 / 감지됨",
+    "other_agents_section": "기타 지원 에이전트"
   },
   "settings_view": {
     "title": "환경설정",
@@ -568,7 +591,11 @@
     "update_status_error": "업데이트 실패: {{error}}",
     "view_release_notes": "GitHub 릴리스",
     "auto_install_hooks_label": "시작 시 에이전트 Hook 자동 연결",
-    "auto_install_hooks_desc": "감지된 AI 에이전트를 자동 백업하고 승인 Hook을 연결합니다"
+    "auto_install_hooks_desc": "감지된 AI 에이전트를 자동 백업하고 승인 Hook을 연결합니다",
+    "right_ear_style_label": "오른쪽 상태 아이콘 스타일",
+    "right_ear_style_desc": "오른쪽 할당량 링 안에 표시되는 상태 아이콘 모양을 선택합니다",
+    "right_ear_style_minimal": "미니멀 심볼",
+    "right_ear_style_solid": "솔리드 배지"
   },
   "demo": {
     "badge": "브라우저 미리보기",
@@ -590,8 +617,87 @@
     "capsule_and_position": "캡슐 및 위치",
     "check_updates": "업데이트 확인",
     "update_available": "v{{version}}(으)로 업데이트",
+    "guide": "사용 가이드 및 범례",
     "about": "Toprail 정보",
     "github_homepage": "GitHub 홈페이지",
     "release_notes": "릴리스 및 변경 로그"
+  },
+  "about_view": {
+    "title": "Toprail 정보",
+    "subtitle": "AI 코딩 에이전트를 위한 크로스 플랫폼 커맨드 레일",
+    "version_label": "버전",
+    "check_updates": "업데이트 확인",
+    "checking": "업데이트 확인 중…",
+    "up_to_date": "최신 버전입니다",
+    "update_available": "v{{version}} 업데이트 가능",
+    "install_now": "다운로드 및 설치",
+    "installing": "업데이트 설치 중…",
+    "check_failed": "업데이트 확인 실패: {{error}}",
+    "github_repo": "GitHub 저장소",
+    "release_notes": "릴리스 노트",
+    "license_label": "라이선스",
+    "license_value": "MIT 라이선스",
+    "open_guide": "사용 가이드 및 범례",
+    "open_guide_desc": "듀얼 할당량 링, 상태 아이콘, 제스처 및 단축키 안내"
+  },
+  "guide_view": {
+    "title": "Toprail 사용 가이드 및 시각 범례",
+    "subtitle": "접힌 캡슐 링, 오른쪽 상태 아이콘, 제스처 및 단축키 빠른 참조",
+    "section_capsule": "접힌 캡슐 및 듀얼 할당량 링",
+    "capsule_desc": "양쪽 아이콘이 실시간 구독 할당량을 대칭으로 감싸며 중앙을 간결하게 유지합니다.",
+    "left_ring_title": "왼쪽 링 · 기본 (5h / 월간)",
+    "left_ring_desc": "활성 에이전트 아이콘 주위에 남은 5시간 또는 기본 주기 할당량을 표시합니다.",
+    "right_ring_title": "오른쪽 링 · 보조 (7d / 추가)",
+    "right_ring_desc": "실시간 상태 아이콘 주위에 주간 7d 또는 보조 할당량을 표시합니다 (단일 주기 시 자동 숨김).",
+    "multi_dots_title": "하단 멀티 에이전트 도트",
+    "multi_dots_desc": "2개 이상 에이전트가 실행 중일 때 표시되며, 넓게 빛나는 막대가 현재 주 세션을 나타냅니다.",
+    "multi_dots_dominant_label": "넓은 발광 바 = 캡슐에 표시 중인 현재 메인 세션",
+    "multi_dots_other_label": "작은 점 = 백그라운드에서 실행 중인 다른 세션 (색상은 상태)",
+    "ring_thresholds_label": "할당량 링 상태 색상",
+    "threshold_healthy": "> 40% 여유",
+    "threshold_caution": "15%–40% 주의",
+    "threshold_low": "< 15% 부족",
+    "diagram_left_callout": "5h 기본 링",
+    "diagram_right_callout": "7d 주간 링",
+    "diagram_dots_callout": "멀티 에이전트 도트",
+    "section_icons": "오른쪽 상태 아이콘 범례",
+    "icons_style_hint": "{{style}} 스타일 표시 중 · 설정에서 언제든 변경 가능",
+    "icon_desc_thinking": "보라색 3점 파동 — 모델이 다음 단계를 추론 중",
+    "icon_desc_running_tool": "에메랄드 >_ 프롬프트 — 셸, 편집 또는 도구 호출 실행 중",
+    "icon_desc_compacting": "시안색 안쪽 화살표 — 대화 컨텍스트 압축 중",
+    "icon_desc_waiting_approval": "깜빡이는 주황 방패 — 명령 실행 승인 대기 중",
+    "icon_desc_waiting_answer": "분홍 물음표 — 에이전트 질문에 대한 선택 대기 중",
+    "icon_desc_waiting_user": "호박색 말풍선 — 다음 지시 입력을 기다리는 중",
+    "icon_desc_completed": "에메랄드 체크 배지 — 현재 턴이 정상 완료됨",
+    "icon_desc_error": "로즈 X 표시 — 속도 제한, 인증 문제 또는 도구 오류",
+    "icon_desc_idle": "중앙 초승달 — 활성 작업 없이 대기 중",
+    "section_dots": "상태 점 및 모서리 배지",
+    "dots_desc": "컬러 점은 에이전트 목록, 세션 기록, 캡슐 하단 멀티 에이전트 바에 공통으로 표시됩니다.",
+    "corner_dot_fleet_title": "에이전트 도크 모서리 점",
+    "corner_dot_fleet_desc": "활성 세션이 있는 에이전트에 표시되며 색상이 현재 상태를 나타냅니다.",
+    "corner_dot_quota_title": "할당량 도크 모서리 점",
+    "corner_dot_quota_desc": "실시간 구독 할당량 또는 오늘 사용량 데이터가 있는 에이전트를 표시합니다.",
+    "context_bar_title": "컨텍스트 사용량 색상",
+    "context_bar_desc": "정상 (<60%), 높음 (60%–85% 호박색), 한도 임박 (>85% 로즈).",
+    "section_gestures": "제스처 및 캡슐 제어",
+    "gesture_hover_title": "호버 및 클릭",
+    "gesture_hover_desc": "컴팩트 캡슐에 마우스를 올리면 가로로 펼쳐 상태를 확인하고, 클릭하면 전체 위젯 레일을 엽니다.",
+    "gesture_autotuck_title": "3.2초 자동 접힘",
+    "gesture_autotuck_desc": "접기 직후나 상태 알림 후 컴팩트 모드는 3.2초 동안 펼침을 유지한 뒤 부드럽게 접힙니다.",
+    "gesture_drag_title": "길게 눌러 위치 이동",
+    "gesture_drag_desc": "플로팅 모드에서 캡슐을 길게 누르거나 상단 핸들을 드래그해 원하는 위치로 옮길 수 있습니다.",
+    "gesture_lock_title": "펼침 고정 및 우클릭",
+    "gesture_lock_desc": "왼쪽 하단 잠금 버튼으로 레일을 고정하고, 아무 곳이나 우클릭해 빠른 메뉴를 엽니다.",
+    "section_shortcuts": "단축키 및 승인 안전장치",
+    "shortcuts_disabled_badge": "전역 단축키 꺼짐",
+    "approval_allow_label": "대기 중인 명령 허용",
+    "approval_deny_label": "대기 중인 명령 거부",
+    "approval_safety_title": "고위험 명령 보호",
+    "approval_safety_desc": "파괴적 명령(rm -rf, git push --force, sudo)은 '항상 허용'을 자동 비활성화하고 명시적 확인을 요구합니다.",
+    "section_agents": "지원 AI 코딩 에이전트 (8종)",
+    "agents_desc": "Hook, 로컬 로그 및 상태줄로 자동 감지하며 클라우드 스크래핑을 전혀 하지 않습니다.",
+    "agent_connected": "연결됨",
+    "agent_detected": "감지됨",
+    "agent_ready": "지원됨"
   }
 }

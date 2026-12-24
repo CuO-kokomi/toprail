@@ -40,11 +40,13 @@
   },
   "agents": {
     "claude_code": "Claude Code",
-    "codex": "Codex CLI",
+    "codex": "Codex",
     "opencode": "OpenCode",
     "gemini_cli": "Gemini CLI",
     "antigravity": "Antigravity",
+    "workbuddy": "WorkBuddy",
     "cursor": "Cursor",
+    "kiro": "Kiro",
     "copilot_cli": "Copilot CLI",
     "cline": "Cline",
     "roo_code": "Roo Code",
@@ -187,6 +189,10 @@
     "window_days": "{{days}}d",
     "window_daily": "Daily",
     "window_monthly": "Monthly",
+    "window_extra": "Extra",
+    "window_bonus": "Bonus",
+    "window_trial": "Trial",
+    "window_on_demand": "On-Demand",
     "window_pool": "{{pool}}",
     "window_custom": "Window",
     "remaining_tooltip": "{{label}}: {{remaining}}% remaining ({{used}}% used)",
@@ -226,7 +232,7 @@
     "resume_aria": "Resume {{title}} in terminal",
     "all_sessions": "All {{count}} sessions",
     "empty": "No indexed sessions yet",
-    "empty_hint": "Local transcripts from all 5 agents appear here automatically"
+    "empty_hint": "Local transcripts from supported agents appear here automatically"
   },
   "git_status": {
     "not_a_repo": "No Git repository",
@@ -374,7 +380,17 @@
     "new_input": "Clear & type new text",
     "screenshot_ocr": "Screenshot OCR & Translate",
     "auto_copy": "Auto-Copy",
-    "auto_copy_hint": "Automatically copy translated text to clipboard"
+    "auto_copy_hint": "Automatically copy translated text to clipboard",
+    "group_free": "Free Instant",
+    "group_local": "Local Models",
+    "group_cloud": "Cloud API",
+    "provider_free_instant": "Free Instant (Zero-Config)",
+    "provider_local_claude": "Local Agent · Claude",
+    "provider_local_codex": "Local Agent · Codex",
+    "provider_custom_openai": "Custom OpenAI-Compatible",
+    "provider_custom_short": "Custom",
+    "local_agent_note": "Runs locally through your installed {{agent}} agent — no API key required.",
+    "legacy_preset_badge": "Saved"
   },
   "quick_launch": {
     "roles": {
@@ -405,7 +421,9 @@
       "cost": "Cost & Quota",
       "translator": "Translator",
       "doctor": "Hook Setup",
-      "settings": "Settings"
+      "settings": "Settings",
+      "guide": "Guide",
+      "about": "About"
     },
     "shortcut_hint": "Press Esc to close"
   },
@@ -447,7 +465,10 @@
     "sort_by_tokens": "By Tokens",
     "cache_hit_rate": "Cache hit {{percent}}%",
     "filter_all": "All Agents",
-    "empty_breakdown": "No usage data yet"
+    "empty_breakdown": "No usage data yet",
+    "show_inactive_agents": "Show inactive agents (+{{count}})",
+    "hide_inactive_agents": "Hide inactive agents",
+    "range_active_hint": "Showing {{range}} breakdown"
   },
   "doctor_view": {
     "title": "Hook Setup & Diagnostics",
@@ -494,7 +515,9 @@
       "linux_x11_overlay": "Linux X11 EWMH Overlay",
       "tray_popover_fallback": "System Tray Popover Fallback"
     },
-    "test_approval": "Test Approval"
+    "test_approval": "Test Approval",
+    "installed_section": "Installed / Detected",
+    "other_agents_section": "Other Supported Agents"
   },
   "settings_view": {
     "title": "Preferences",
@@ -568,7 +591,11 @@
     "update_status_error": "Update failed: {{error}}",
     "view_release_notes": "GitHub Release",
     "auto_install_hooks_label": "Auto-Connect Agent Hooks",
-    "auto_install_hooks_desc": "Automatically back up and connect detected AI agents on startup"
+    "auto_install_hooks_desc": "Automatically back up and connect detected AI agents on startup",
+    "right_ear_style_label": "Right-Ear Status Style",
+    "right_ear_style_desc": "Choose how status icons render inside the right-ear quota ring",
+    "right_ear_style_minimal": "Minimal Symbols",
+    "right_ear_style_solid": "Solid Badges"
   },
   "demo": {
     "badge": "Browser Preview",
@@ -590,8 +617,87 @@
     "capsule_and_position": "Capsule & Position",
     "check_updates": "Check for Updates",
     "update_available": "Update to v{{version}}",
+    "guide": "Guide & Icon Legend",
     "about": "About Toprail",
     "github_homepage": "GitHub Repository",
     "release_notes": "Releases & Changelog"
+  },
+  "about_view": {
+    "title": "About Toprail",
+    "subtitle": "Cross-platform command rail for AI coding agents",
+    "version_label": "Version",
+    "check_updates": "Check for Updates",
+    "checking": "Checking for updates…",
+    "up_to_date": "You are up to date",
+    "update_available": "v{{version}} available",
+    "install_now": "Download & Install",
+    "installing": "Installing update…",
+    "check_failed": "Update check failed: {{error}}",
+    "github_repo": "GitHub Repository",
+    "release_notes": "Release Notes",
+    "license_label": "License",
+    "license_value": "MIT License",
+    "open_guide": "Guide & Icon Legend",
+    "open_guide_desc": "Dual quota rings, status icons, gestures & shortcuts"
+  },
+  "guide_view": {
+    "title": "Toprail Guide & Visual Legend",
+    "subtitle": "Quick reference for collapsed capsule rings, right-ear status icons, gestures, and shortcuts",
+    "section_capsule": "Collapsed Capsule & Dual Quota Rings",
+    "capsule_desc": "Both ears frame live subscription quotas symmetrically while the center stays compact.",
+    "left_ring_title": "Left Ring · Primary (5h / Monthly)",
+    "left_ring_desc": "Surrounds the active agent icon with remaining 5-hour or primary window quota.",
+    "right_ring_title": "Right Ring · Secondary (7d / Extra)",
+    "right_ring_desc": "Surrounds the live status icon with weekly 7d or secondary quota (auto-hides if single window).",
+    "multi_dots_title": "Bottom Rim Multi-Agent Dots",
+    "multi_dots_desc": "Appears when 2+ agents are running; the wider glowing pill marks the active dominant session.",
+    "multi_dots_dominant_label": "Wider glowing bar = current session shown in pill",
+    "multi_dots_other_label": "Small dots = other concurrent sessions (colored by live state)",
+    "ring_thresholds_label": "Ring Health Colors",
+    "threshold_healthy": "> 40% Healthy",
+    "threshold_caution": "15%–40% Caution",
+    "threshold_low": "< 15% Low",
+    "diagram_left_callout": "5h Primary Ring",
+    "diagram_right_callout": "7d Weekly Ring",
+    "diagram_dots_callout": "Multi-Agent Dots",
+    "section_icons": "Right-Ear Status Icons",
+    "icons_style_hint": "Showing {{style}} style · Switch anytime in Settings",
+    "icon_desc_thinking": "Pulsing violet dots — model is reasoning on the next step",
+    "icon_desc_running_tool": "Emerald >_ terminal prompt — executing shell, edit, or tool call",
+    "icon_desc_compacting": "Inward cyan chevrons — compressing conversation context",
+    "icon_desc_waiting_approval": "Pulsing orange shield — command requires your permission",
+    "icon_desc_waiting_answer": "Pink question mark — agent asked a question awaiting your pick",
+    "icon_desc_waiting_user": "Amber chat bubble — waiting for your follow-up prompt",
+    "icon_desc_completed": "Solid emerald check badge — turn finished cleanly",
+    "icon_desc_error": "Rose cross — rate limit, auth issue, or tool failure",
+    "icon_desc_idle": "Centered crescent moon — standing by with no active turn",
+    "section_dots": "Status Dots & Corner Badges",
+    "dots_desc": "Color dots appear on fleet rows, session lists, and the capsule bottom multi-agent bar.",
+    "corner_dot_fleet_title": "Fleet Dock Corner Dot",
+    "corner_dot_fleet_desc": "Appears at an agent icon corner when it has active sessions; color reflects its live state.",
+    "corner_dot_quota_title": "Quota Dock Corner Dot",
+    "corner_dot_quota_desc": "Marks agents with live subscription quota or today's spend data ready to inspect.",
+    "context_bar_title": "Context Usage Colors",
+    "context_bar_desc": "Normal (<60%), filling up (60%–85% amber), near limit (>85% rose).",
+    "section_gestures": "Gestures & Capsule Controls",
+    "gesture_hover_title": "Hover & Click",
+    "gesture_hover_desc": "Hover compact pill to stretch and glance at status; click to expand the full widget rail.",
+    "gesture_autotuck_title": "3.2s Auto-Tuck",
+    "gesture_autotuck_desc": "After collapsing or status alerts, compact mode holds stretched for 3.2s before tucking back.",
+    "gesture_drag_title": "Long-Press Reposition",
+    "gesture_drag_desc": "In Floating mode, long-press the pill or drag the top handle to reposition freely.",
+    "gesture_lock_title": "Pin Open & Right-Click",
+    "gesture_lock_desc": "Click the bottom-left lock to pin the rail open; right-click anywhere for quick controls.",
+    "section_shortcuts": "Shortcuts & Approval Safety",
+    "shortcuts_disabled_badge": "Global hotkeys off",
+    "approval_allow_label": "Allow Pending Command",
+    "approval_deny_label": "Deny Pending Command",
+    "approval_safety_title": "High-Risk Command Guard",
+    "approval_safety_desc": "Destructive commands (rm -rf, git push --force, sudo) automatically disable Always Allow and require explicit confirmation.",
+    "section_agents": "Supported AI Coding Agents (8)",
+    "agents_desc": "Auto-detected locally via hooks, logs, and statuslines with zero cloud scraping.",
+    "agent_connected": "Connected",
+    "agent_detected": "Detected",
+    "agent_ready": "Supported"
   }
 }

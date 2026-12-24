@@ -7,12 +7,13 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
-description = "First-class AI coding agent adapters for Toprail (Claude Code, Codex CLI, OpenCode, Gemini CLI, Antigravity)."
+description = "First-class AI coding agent adapters for Toprail (Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, WorkBuddy, Cursor, Kiro)."
 
 [dependencies]
 async-trait.workspace = true
 chrono.workspace = true
 dirs.workspace = true
+reqwest.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

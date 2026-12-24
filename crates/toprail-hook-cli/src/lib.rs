@@ -39,7 +39,7 @@ pub struct Cli {
 pub enum Commands {
     /// Forward a synchronous coding-agent hook payload from stdin to the local Toprail server.
     Hook {
-        /// Agent identifier (claude-code, codex, opencode, gemini-cli, antigravity, ...).
+        /// Agent identifier (claude-code, codex, opencode, gemini-cli, antigravity, workbuddy, cursor, kiro, ...).
         #[arg(long)]
         agent: String,
         /// Hook lifecycle event name (e.g. PreToolUse, PostToolUse, PermissionRequest, BeforeTool, Stop).
@@ -66,7 +66,7 @@ pub enum Commands {
     },
     /// Safely merge-install hook integrations for detected coding agents without clobbering user config.
     Install {
-        /// Target agent ID (`claude-code`, `codex`, `opencode`, `gemini-cli`, `antigravity`, or `all`).
+        /// Target agent ID (`claude-code`, `codex`, `opencode`, `gemini-cli`, `antigravity`, `workbuddy`, `cursor`, `kiro`, or `all`).
         #[arg(long)]
         agent: Option<String>,
         /// Show planned changes without modifying any agent config files.
@@ -78,7 +78,7 @@ pub enum Commands {
     },
     /// Cleanly uninstall Toprail hook integrations and restore backed-up statusLine commands.
     Uninstall {
-        /// Target agent ID (`claude-code`, `codex`, `opencode`, `gemini-cli`, `antigravity`, or `all`).
+        /// Target agent ID (`claude-code`, `codex`, `opencode`, `gemini-cli`, `antigravity`, `workbuddy`, `cursor`, `kiro`, or `all`).
         #[arg(long)]
         agent: Option<String>,
         /// Preview removals without modifying any files.

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, DollarSign, Gauge, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,43 +6,32 @@ import {
   getAgentAccentColor,
   getAgentShortName,
 } from '@/components/AgentIcons';
-import { getContextPercentColor, QuotaRing } from '@/components/StatusVisuals';
+import {
+  formatModelPoolShortLabel,
+  getContextPercentColor,
+  QuotaRing,
+} from '@/components/StatusVisuals';
 import { WidgetCard } from '@/components/WidgetCard';
+import {
+  getUsefulUsageDockAgents,
+  hasUsageTelemetry,
+  pickBestUsageAgent,
+  sumTokenTotals,
+} from '@/lib/agentPriority';
 import {
   formatCompactNumber,
   formatCurrencyUsd,
   formatQuotaResetParts,
   formatUsdCompact,
 } from '@/lib/format';
-import { PRIMARY_AGENT_IDS } from '@/lib/mockData';
 import { useHudStore } from '@/stores/hudStore';
-import type { AgentId, AgentUsageSnapshot, CostBasis, QuotaWindow } from '@/types/protocol';
+import type { AgentId, CostBasis, QuotaWindow } from '@/types/protocol';
 import type { WidgetChromeProps } from '@/widgets/AgentStatusWidget';
-
-function sumSnapshotTokens(snap: AgentUsageSnapshot | null | undefined): number {
-  if (!snap) return 0;
-  const t = snap.tokens_today;
-  return (
-    t.input_tokens +
-    t.output_tokens +
-    t.cache_read_tokens +
-    t.cache_write_tokens +
-    t.reasoning_tokens
-  );
-}
-
-function hasLiveTelemetry(snap: AgentUsageSnapshot | null | undefined): boolean {
-  if (!snap) return false;
-  return (
-    snap.windows.length > 0 ||
-    sumSnapshotTokens(snap) > 0 ||
-    (snap.cost_today_usd != null && snap.cost_today_usd > 0)
-  );
-}
 
 export function UsageCostWidget(chrome: WidgetChromeProps) {
   const { t, i18n } = useTranslation();
   const {
+    agents,
     costSummary,
     fleet,
     nowMs,
@@ -55,6 +44,25 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
   const [viewMode, setViewMode] = useState<'quota' | 'cost'>('quota');
   const [agyPool, setAgyPool] = useState<'gemini' | 'claude'>('gemini');
   const [refreshing, setRefreshing] = useState(false);
+  const manualPickRef = useRef(false);
+
+  const dockAgents = useMemo(() => {
+    const useful = getUsefulUsageDockAgents({ agents, fleet, costSummary, nowMs });
+    if (manualPickRef.current && !useful.includes(selectedUsageAgent)) {
+      return [selectedUsageAgent, ...useful];
+    }
+    return useful;
+  }, [agents, costSummary, fleet, nowMs, selectedUsageAgent]);
+  const isScrollableDock = dockAgents.length > 5;
+
+  // Auto-select the highest-priority agent with live quota or spend when current selection has no data.
+  useEffect(() => {
+    if (manualPickRef.current) return;
+    const best = pickBestUsageAgent({ agents, fleet, costSummary, nowMs }, selectedUsageAgent);
+    if (best !== selectedUsageAgent) {
+      setSelectedUsageAgent(best);
+    }
+  }, [agents, costSummary, fleet, nowMs, selectedUsageAgent, setSelectedUsageAgent]);
 
   const snapshot = costSummary?.by_agent[selectedUsageAgent] ?? null;
   const accent = getAgentAccentColor(selectedUsageAgent);
@@ -75,10 +83,20 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
         return t('usage_cost.window_daily');
       case 'monthly':
         return t('usage_cost.window_monthly');
-      case 'model_pool':
-        return w.kind.pool_key.endsWith('5h')
-          ? t('usage_cost.window_hours', { hours: 5 })
-          : t('usage_cost.window_days', { days: 7 });
+      case 'model_pool': {
+        const key = w.kind.pool_key.toLowerCase();
+        if (key.endsWith('5h') || key.includes('five_hour')) {
+          return t('usage_cost.window_hours', { hours: 5 });
+        }
+        if (key.endsWith('7d') || key.includes('seven_day')) {
+          return t('usage_cost.window_days', { days: 7 });
+        }
+        if (key === 'extra_credits') return t('usage_cost.window_extra');
+        if (key === 'bonus_credits') return t('usage_cost.window_bonus');
+        if (key === 'free_trial') return t('usage_cost.window_trial');
+        if (key === 'on_demand') return t('usage_cost.window_on_demand');
+        return formatModelPoolShortLabel(w.kind.pool_key);
+      }
       case 'custom':
       default:
         return t('usage_cost.window_custom');
@@ -157,7 +175,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
 
   const liveSession = fleet.sessions.find((s) => s.agent_id === selectedUsageAgent);
   const ctxPct = liveSession?.context ? Math.round(liveSession.context.used_percent) : null;
-  const todayTokens = sumSnapshotTokens(snapshot);
+  const todayTokens = sumTokenTotals(snapshot?.tokens_today);
   const todayCost =
     snapshot?.cost_today_usd != null && snapshot.cost_today_usd > 0 ? snapshot.cost_today_usd : null;
 
@@ -406,20 +424,31 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
           </div>
         )}
 
-        {/* Equal 5-agent switcher bar with live telemetry dots */}
-        <div className="grid grid-cols-5 gap-1 shrink-0 pt-0.5">
-          {PRIMARY_AGENT_IDS.map((agentId) => {
+        {/* Smart-prioritized useful-agent switcher bar (scrollable without shrinking if > 5) */}
+        <div
+          data-usage-agent-dock="true"
+          className={`flex items-center gap-1 shrink-0 pt-0.5 ${
+            isScrollableDock ? 'overflow-x-auto toprail-scroll' : ''
+          }`}
+        >
+          {dockAgents.map((agentId) => {
             const selected = selectedUsageAgent === agentId;
-            const hasData = hasLiveTelemetry(costSummary?.by_agent[agentId]);
+            const hasData = hasUsageTelemetry(costSummary?.by_agent[agentId], nowMs);
             const tint = getAgentAccentColor(agentId);
             return (
               <button
                 key={agentId}
                 type="button"
-                onClick={() => setSelectedUsageAgent(agentId)}
+                data-no-drag="true"
+                onClick={() => {
+                  manualPickRef.current = true;
+                  setSelectedUsageAgent(agentId);
+                }}
                 aria-label={fullAgentName(agentId)}
                 title={fullAgentName(agentId)}
-                className="relative h-[20px] rounded-full flex items-center justify-center transition-all border"
+                className={`relative h-[20px] rounded-full flex items-center justify-center transition-all border ${
+                  isScrollableDock ? 'w-[26px] shrink-0' : 'flex-1 min-w-0'
+                }`}
                 style={{
                   backgroundColor: selected ? `${tint}36` : 'rgba(255,255,255,0.06)',
                   borderColor: selected ? `${tint}90` : 'transparent',

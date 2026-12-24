@@ -80,7 +80,7 @@ pub fn is_session_compacting(session: &AgentSession) -> bool {
     })
 }
 
-/// Computes deterministic age-aware attention priority across all 5 coding agents at `now`:
+/// Computes deterministic age-aware attention priority across all 8 coding agents at `now`:
 /// `WaitingApproval (100) > WaitingAnswer (95) > Fresh Error (90, <= 3m) > RunningTool (70)
 ///  > Compacting (68) > Thinking (65) > WaitingUser (50) > Completed (40)
 ///  > Idle (20) > Stale Error (15, > 3m) > Disconnected (0)`.

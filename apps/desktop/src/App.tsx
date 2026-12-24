@@ -12,6 +12,8 @@ const OVERLAY_TABS: readonly OverlayTab[] = [
   'translator',
   'doctor',
   'settings',
+  'guide',
+  'about',
 ];
 
 function parseHashRoute(hash: string): { shell: 'hud' | 'overlay'; tab?: OverlayTab } {

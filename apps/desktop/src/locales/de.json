@@ -40,11 +40,13 @@
   },
   "agents": {
     "claude_code": "Claude Code",
-    "codex": "Codex CLI",
+    "codex": "Codex",
     "opencode": "OpenCode",
     "gemini_cli": "Gemini CLI",
     "antigravity": "Antigravity",
+    "workbuddy": "WorkBuddy",
     "cursor": "Cursor",
+    "kiro": "Kiro",
     "copilot_cli": "Copilot CLI",
     "cline": "Cline",
     "roo_code": "Roo Code",
@@ -187,6 +189,10 @@
     "window_days": "{{days}}T",
     "window_daily": "Tag",
     "window_monthly": "Monat",
+    "window_extra": "Extra",
+    "window_bonus": "Bonus",
+    "window_trial": "Test",
+    "window_on_demand": "Bedarf",
     "window_pool": "{{pool}}",
     "window_custom": "Fenster",
     "remaining_tooltip": "{{label}}: {{remaining}}% frei ({{used}}% genutzt)",
@@ -226,7 +232,7 @@
     "resume_aria": "{{title}} im Terminal fortsetzen",
     "all_sessions": "Alle {{count}} Sitzungen",
     "empty": "Noch keine Sitzungen",
-    "empty_hint": "Lokale Protokolle aller 5 Agenten erscheinen automatisch"
+    "empty_hint": "Lokale Protokolle unterstützter Agenten erscheinen hier automatisch"
   },
   "git_status": {
     "not_a_repo": "Kein Git-Repo",
@@ -374,7 +380,17 @@
     "new_input": "Leeren & neu eingeben",
     "screenshot_ocr": "Screenshot-OCR & Übersetzen",
     "auto_copy": "Auto-Kopieren",
-    "auto_copy_hint": "Übersetzungen automatisch in die Zwischenablage kopieren"
+    "auto_copy_hint": "Übersetzungen automatisch in die Zwischenablage kopieren",
+    "group_free": "Kostenlos Sofort",
+    "group_local": "Lokale Modelle",
+    "group_cloud": "Cloud-API",
+    "provider_free_instant": "Kostenlos Sofort (Ohne Einrichtung)",
+    "provider_local_claude": "Lokaler Agent · Claude",
+    "provider_local_codex": "Lokaler Agent · Codex",
+    "provider_custom_openai": "Benutzerdefiniert (OpenAI-kompatibel)",
+    "provider_custom_short": "Benutzerdef.",
+    "local_agent_note": "Läuft lokal über den installierten {{agent}}-Agenten — kein API-Schlüssel erforderlich.",
+    "legacy_preset_badge": "Gespeichert"
   },
   "quick_launch": {
     "roles": {
@@ -405,7 +421,9 @@
       "cost": "Kosten & Limit",
       "translator": "Übersetzer",
       "doctor": "Hook-Setup",
-      "settings": "Einstellungen"
+      "settings": "Einstellungen",
+      "guide": "Anleitung",
+      "about": "Über"
     },
     "shortcut_hint": "Esc zum Schließen"
   },
@@ -447,7 +465,10 @@
     "sort_by_tokens": "Tokens",
     "cache_hit_rate": "Cache-Treffer {{percent}}%",
     "filter_all": "Alle Agenten",
-    "empty_breakdown": "Noch keine Daten"
+    "empty_breakdown": "Noch keine Daten",
+    "show_inactive_agents": "Inaktive Agenten anzeigen (+{{count}})",
+    "hide_inactive_agents": "Inaktive Agenten ausblenden",
+    "range_active_hint": "Aufschlüsselung für {{range}}"
   },
   "doctor_view": {
     "title": "Hook-Setup & Diagnose",
@@ -494,7 +515,9 @@
       "linux_x11_overlay": "Linux X11 EWMH Overlay",
       "tray_popover_fallback": "System-Tray-Popover-Fallback"
     },
-    "test_approval": "Freigabe testen"
+    "test_approval": "Freigabe testen",
+    "installed_section": "Installiert / Erkannt",
+    "other_agents_section": "Weitere unterstützte Agenten"
   },
   "settings_view": {
     "title": "Einstellungen",
@@ -568,7 +591,11 @@
     "update_status_error": "Update fehlgeschlagen: {{error}}",
     "view_release_notes": "GitHub-Release",
     "auto_install_hooks_label": "Agent-Hooks automatisch verbinden",
-    "auto_install_hooks_desc": "Erkannte KI-Agenten beim Start sichern und automatisch verbinden"
+    "auto_install_hooks_desc": "Erkannte KI-Agenten beim Start sichern und automatisch verbinden",
+    "right_ear_style_label": "Rechter Status-Icon-Stil",
+    "right_ear_style_desc": "Wähle, wie Statussymbole im rechten Kontingent-Ring dargestellt werden",
+    "right_ear_style_minimal": "Minimale Symbole",
+    "right_ear_style_solid": "Gefüllte Badges"
   },
   "demo": {
     "badge": "Browser-Vorschau",
@@ -590,8 +617,87 @@
     "capsule_and_position": "Kapsel & Position",
     "check_updates": "Nach Updates suchen",
     "update_available": "Auf v{{version}} aktualisieren",
+    "guide": "Anleitung & Legende",
     "about": "Über Toprail",
     "github_homepage": "GitHub-Startseite",
     "release_notes": "Releases & Änderungsprotokoll"
+  },
+  "about_view": {
+    "title": "Über Toprail",
+    "subtitle": "Plattformübergreifende Kommandozeilen-Leiste für KI-Coding-Agenten",
+    "version_label": "Version",
+    "check_updates": "Nach Updates suchen",
+    "checking": "Suche nach Updates…",
+    "up_to_date": "Toprail ist auf dem neuesten Stand",
+    "update_available": "v{{version}} verfügbar",
+    "install_now": "Herunterladen & installieren",
+    "installing": "Update wird installiert…",
+    "check_failed": "Update-Prüfung fehlgeschlagen: {{error}}",
+    "github_repo": "GitHub-Repository",
+    "release_notes": "Versionshinweise",
+    "license_label": "Lizenz",
+    "license_value": "MIT-Lizenz",
+    "open_guide": "Anleitung & Legende",
+    "open_guide_desc": "Doppelte Kontingent-Ringe, Statussymbole, Gesten & Kürzel"
+  },
+  "guide_view": {
+    "title": "Toprail Anleitung & Symbol-Legende",
+    "subtitle": "Kurzreferenz für eingeklappte Kapsel-Ringe, rechte Statussymbole, Gesten und Tastenkürzel",
+    "section_capsule": "Eingeklappte Kapsel & Doppel-Kontingent-Ringe",
+    "capsule_desc": "Beide Enden zeigen Live-Abo-Kontingente symmetrisch an, während die Mitte kompakt bleibt.",
+    "left_ring_title": "Linker Ring · Primär (5h / Monat)",
+    "left_ring_desc": "Umgibt das aktive Agent-Symbol mit dem verbleibenden 5-Stunden- oder Primär-Kontingent.",
+    "right_ring_title": "Rechter Ring · Sekundär (7d / Extra)",
+    "right_ring_desc": "Umgibt das Live-Statussymbol mit dem 7d-Wochen- oder Zusatz-Kontingent (blendet sich bei 1 Fenster aus).",
+    "multi_dots_title": "Multi-Agent-Punkte am unteren Rand",
+    "multi_dots_desc": "Erscheint bei 2+ laufenden Agenten; die breitere leuchtende Pille markiert die aktive Hauptsitzung.",
+    "multi_dots_dominant_label": "Breiter Leuchtbalken = aktuell angezeigte Hauptsitzung",
+    "multi_dots_other_label": "Kleine Punkte = weitere parallele Sitzungen (Farbe = Status)",
+    "ring_thresholds_label": "Ring-Statusfarben",
+    "threshold_healthy": "> 40% Gesund",
+    "threshold_caution": "15%–40% Achtung",
+    "threshold_low": "< 15% Knapp",
+    "diagram_left_callout": "5h Primär-Ring",
+    "diagram_right_callout": "7d Wochen-Ring",
+    "diagram_dots_callout": "Multi-Agent-Punkte",
+    "section_icons": "Rechte Statussymbole",
+    "icons_style_hint": "Aktueller Stil: {{style}} · Jederzeit in den Einstellungen wechselbar",
+    "icon_desc_thinking": "Pulsierende violette Punkte — Modell plant den nächsten Schritt",
+    "icon_desc_running_tool": "Smaragdgrünes >_ Terminal — führt Shell, Bearbeitung oder Tool aus",
+    "icon_desc_compacting": "Türkise innere Pfeile — komprimiert den Gesprächskontext",
+    "icon_desc_waiting_approval": "Pulsierender oranger Schild — Befehl wartet auf deine Freigabe",
+    "icon_desc_waiting_answer": "Pinkes Fragezeichen — Agent stellt eine Frage zur Auswahl",
+    "icon_desc_waiting_user": "Bernsteinfarbene Sprechblase — wartet auf deine Folgeanweisung",
+    "icon_desc_completed": "Gefülltes grünes Häkchen-Badge — Runde sauber abgeschlossen",
+    "icon_desc_error": "Rotes Kreuz — Rate-Limit, Auth-Problem oder Tool-Fehler",
+    "icon_desc_idle": "Zentrierter Halbmond — bereit ohne aktive Runde",
+    "section_dots": "Statuspunkte & Eck-Badges",
+    "dots_desc": "Farbpunkte erscheinen in Flottenzeilen, Sitzungslisten und der unteren Multi-Agent-Leiste.",
+    "corner_dot_fleet_title": "Flotten-Icon-Eckpunkt",
+    "corner_dot_fleet_desc": "Leuchtet bei aktiven Sitzungen; die Farbe entspricht dem aktuellen Zustand.",
+    "corner_dot_quota_title": "Kontingent-Icon-Eckpunkt",
+    "corner_dot_quota_desc": "Markiert Agenten mit Live-Abo-Kontingent oder heutigen Verbrauchsdaten.",
+    "context_bar_title": "Kontext-Auslastungsfarben",
+    "context_bar_desc": "Normal (<60%), hoch (60%–85% Bernstein), nahe Limit (>85% Rot).",
+    "section_gestures": "Gesten & Kapsel-Steuerung",
+    "gesture_hover_title": "Hover & Klick",
+    "gesture_hover_desc": "Über die kompakte Pille fahren für kurze Statusvorschau; klicken öffnet die volle Widget-Leiste.",
+    "gesture_autotuck_title": "3,2s Auto-Einklappen",
+    "gesture_autotuck_desc": "Nach dem Einklappen oder Statusmeldungen bleibt der Kompaktmodus 3,2s gestreckt und fährt dann zurück.",
+    "gesture_drag_title": "Lang drücken zum Verschieben",
+    "gesture_drag_desc": "Im Schwebemodus die Pille gedrückt halten oder am oberen Griff frei neu positionieren.",
+    "gesture_lock_title": "Offen anpinnen & Rechtsklick",
+    "gesture_lock_desc": "Schloss unten links hält die Leiste offen; Rechtsklick überall öffnet das Schnellmenü.",
+    "section_shortcuts": "Tastenkürzel & Freigabeschutz",
+    "shortcuts_disabled_badge": "Globale Hotkeys aus",
+    "approval_allow_label": "Ausstehenden Befehl erlauben",
+    "approval_deny_label": "Ausstehenden Befehl ablehnen",
+    "approval_safety_title": "Schutz vor Hochrisiko-Befehlen",
+    "approval_safety_desc": "Destruktive Befehle (rm -rf, git push --force, sudo) deaktivieren automatisch „Immer erlauben“ und verlangen ausdrückliche Bestätigung.",
+    "section_agents": "Unterstützte KI-Coding-Agenten (8)",
+    "agents_desc": "Lokal automatisch über Hooks, Logs und Statuslines erkannt — ganz ohne Cloud-Scraping.",
+    "agent_connected": "Verbunden",
+    "agent_detected": "Erkannt",
+    "agent_ready": "Unterstützt"
   }
 }

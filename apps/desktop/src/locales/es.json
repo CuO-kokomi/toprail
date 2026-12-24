@@ -40,11 +40,13 @@
   },
   "agents": {
     "claude_code": "Claude Code",
-    "codex": "Codex CLI",
+    "codex": "Codex",
     "opencode": "OpenCode",
     "gemini_cli": "Gemini CLI",
     "antigravity": "Antigravity",
+    "workbuddy": "WorkBuddy",
     "cursor": "Cursor",
+    "kiro": "Kiro",
     "copilot_cli": "Copilot CLI",
     "cline": "Cline",
     "roo_code": "Roo Code",
@@ -187,6 +189,10 @@
     "window_days": "{{days}}d",
     "window_daily": "Diario",
     "window_monthly": "Mensual",
+    "window_extra": "Extra",
+    "window_bonus": "Bono",
+    "window_trial": "Prueba",
+    "window_on_demand": "Bajo demanda",
     "window_pool": "{{pool}}",
     "window_custom": "Ventana",
     "remaining_tooltip": "{{label}}: {{remaining}}% libre ({{used}}% usado)",
@@ -226,7 +232,7 @@
     "resume_aria": "Reanudar {{title}} en terminal",
     "all_sessions": "Las {{count}} sesiones",
     "empty": "Sin sesiones indexadas",
-    "empty_hint": "Las transcripciones locales de los 5 agentes aparecen aquí"
+    "empty_hint": "Las transcripciones locales de los agentes compatibles aparecen aquí automáticamente"
   },
   "git_status": {
     "not_a_repo": "Sin repositorio Git",
@@ -374,7 +380,17 @@
     "new_input": "Limpiar y escribir",
     "screenshot_ocr": "Captura OCR y traducir",
     "auto_copy": "Autocopiar",
-    "auto_copy_hint": "Copiar automáticamente la traducción al portapapeles"
+    "auto_copy_hint": "Copiar automáticamente la traducción al portapapeles",
+    "group_free": "Gratis Instantáneo",
+    "group_local": "Modelos locales",
+    "group_cloud": "API en la nube",
+    "provider_free_instant": "Gratis Instantáneo (Sin config)",
+    "provider_local_claude": "Agente local · Claude",
+    "provider_local_codex": "Agente local · Codex",
+    "provider_custom_openai": "Compatible con OpenAI personalizado",
+    "provider_custom_short": "Personalizado",
+    "local_agent_note": "Se ejecuta localmente con tu agente {{agent}} instalado — sin clave API.",
+    "legacy_preset_badge": "Guardado"
   },
   "quick_launch": {
     "roles": {
@@ -405,7 +421,9 @@
       "cost": "Costo y cuota",
       "translator": "Traductor",
       "doctor": "Hooks",
-      "settings": "Ajustes"
+      "settings": "Ajustes",
+      "guide": "Guía",
+      "about": "Acerca de"
     },
     "shortcut_hint": "Pulsa Esc para cerrar"
   },
@@ -447,7 +465,10 @@
     "sort_by_tokens": "Tokens",
     "cache_hit_rate": "Caché {{percent}}%",
     "filter_all": "Todos",
-    "empty_breakdown": "Sin datos aún"
+    "empty_breakdown": "Sin datos aún",
+    "show_inactive_agents": "Mostrar agentes inactivos (+{{count}})",
+    "hide_inactive_agents": "Ocultar agentes inactivos",
+    "range_active_hint": "Mostrando desglose de {{range}}"
   },
   "doctor_view": {
     "title": "Configuración de Hooks y diagnóstico",
@@ -494,7 +515,9 @@
       "linux_x11_overlay": "Linux X11 EWMH Overlay",
       "tray_popover_fallback": "Modo bandeja del sistema"
     },
-    "test_approval": "Probar aprobación"
+    "test_approval": "Probar aprobación",
+    "installed_section": "Instalados / Detectados",
+    "other_agents_section": "Otros agentes compatibles"
   },
   "settings_view": {
     "title": "Preferencias",
@@ -568,7 +591,11 @@
     "update_status_error": "Error al actualizar: {{error}}",
     "view_release_notes": "Lanzamiento en GitHub",
     "auto_install_hooks_label": "Conectar hooks al iniciar",
-    "auto_install_hooks_desc": "Respalda y conecta automáticamente los agentes IA detectados"
+    "auto_install_hooks_desc": "Respalda y conecta automáticamente los agentes IA detectados",
+    "right_ear_style_label": "Estilo de iconos de estado (derecha)",
+    "right_ear_style_desc": "Elige cómo se muestran los iconos de estado dentro del anillo de cuota derecho",
+    "right_ear_style_minimal": "Símbolos minimalistas",
+    "right_ear_style_solid": "Insignias sólidas"
   },
   "demo": {
     "badge": "Vista previa web",
@@ -590,8 +617,87 @@
     "capsule_and_position": "Cápsula y posición",
     "check_updates": "Buscar actualizaciones",
     "update_available": "Actualizar a v{{version}}",
+    "guide": "Guía y leyenda",
     "about": "Acerca de Toprail",
     "github_homepage": "Página de GitHub",
     "release_notes": "Versiones y registro de cambios"
+  },
+  "about_view": {
+    "title": "Acerca de Toprail",
+    "subtitle": "Barra de comandos multiplataforma para agentes de programación IA",
+    "version_label": "Versión",
+    "check_updates": "Buscar actualizaciones",
+    "checking": "Buscando actualizaciones…",
+    "up_to_date": "Tienes la última versión",
+    "update_available": "v{{version}} disponible",
+    "install_now": "Descargar e instalar",
+    "installing": "Instalando actualización…",
+    "check_failed": "Error al buscar actualizaciones: {{error}}",
+    "github_repo": "Repositorio en GitHub",
+    "release_notes": "Notas de la versión",
+    "license_label": "Licencia",
+    "license_value": "Licencia MIT",
+    "open_guide": "Guía y leyenda",
+    "open_guide_desc": "Doble anillo de cuota, iconos de estado, gestos y atajos"
+  },
+  "guide_view": {
+    "title": "Guía de Toprail y leyenda visual",
+    "subtitle": "Referencia rápida de anillos de cápsula, iconos de estado derechos, gestos y atajos",
+    "section_capsule": "Cápsula contraída y doble anillo de cuota",
+    "capsule_desc": "Ambos extremos muestran cuotas de suscripción en vivo de forma simétrica manteniendo el centro compacto.",
+    "left_ring_title": "Anillo izquierdo · Principal (5h / Mensual)",
+    "left_ring_desc": "Rodea el icono del agente activo con la cuota restante de 5 horas o ventana principal.",
+    "right_ring_title": "Anillo derecho · Secundario (7d / Extra)",
+    "right_ring_desc": "Rodea el icono de estado con la cuota semanal 7d o secundaria (se oculta si solo hay una ventana).",
+    "multi_dots_title": "Puntos multi-agente en el borde inferior",
+    "multi_dots_desc": "Aparece con 2+ agentes activos; la píldora luminosa más ancha indica la sesión principal.",
+    "multi_dots_dominant_label": "Barra brillante ancha = sesión principal mostrada",
+    "multi_dots_other_label": "Puntos pequeños = otras sesiones activas (color = estado)",
+    "ring_thresholds_label": "Colores de salud del anillo",
+    "threshold_healthy": "> 40% Óptimo",
+    "threshold_caution": "15%–40% Precaución",
+    "threshold_low": "< 15% Bajo",
+    "diagram_left_callout": "Anillo principal 5h",
+    "diagram_right_callout": "Anillo semanal 7d",
+    "diagram_dots_callout": "Puntos multi-agente",
+    "section_icons": "Iconos de estado derechos",
+    "icons_style_hint": "Mostrando estilo {{style}} · Cámbialo cuando quieras en Ajustes",
+    "icon_desc_thinking": "Puntos violetas pulsantes — el modelo razona el siguiente paso",
+    "icon_desc_running_tool": "Prompt >_ esmeralda — ejecutando terminal, edición o herramienta",
+    "icon_desc_compacting": "Chevrons cian hacia adentro — comprimiendo el contexto",
+    "icon_desc_waiting_approval": "Escudo naranja pulsante — un comando requiere tu permiso",
+    "icon_desc_waiting_answer": "Signo ? rosa — el agente hizo una pregunta y espera tu elección",
+    "icon_desc_waiting_user": "Burbuja ámbar — esperando tu siguiente indicación",
+    "icon_desc_completed": "Insignia esmeralda con ✓ — turno completado limpiamente",
+    "icon_desc_error": "Cruz rosa — límite de uso, error de auth o fallo de herramienta",
+    "icon_desc_idle": "Luna creciente centrada — en espera sin turno activo",
+    "section_dots": "Puntos de estado e insignias",
+    "dots_desc": "Los puntos de color aparecen en la flota, historial de sesiones y barra multiagente.",
+    "corner_dot_fleet_title": "Punto en icono de flota",
+    "corner_dot_fleet_desc": "Aparece cuando el agente tiene sesiones activas; el color refleja su estado.",
+    "corner_dot_quota_title": "Punto en icono de cuota",
+    "corner_dot_quota_desc": "Indica agentes con cuota en vivo o datos de gasto del día disponibles.",
+    "context_bar_title": "Colores de uso de contexto",
+    "context_bar_desc": "Normal (<60%), alto (60%–85% ámbar), cerca del límite (>85% rosa).",
+    "section_gestures": "Gestos y controles de cápsula",
+    "gesture_hover_title": "Pasar cursor y clic",
+    "gesture_hover_desc": "Pasa sobre la cápsula compacta para desplegar un vistazo rápido; haz clic para abrir toda la barra.",
+    "gesture_autotuck_title": "Repliegue auto 3.2s",
+    "gesture_autotuck_desc": "Tras contraer o mostrar alertas, el modo compacto se mantiene extendido 3.2s antes de recogerse.",
+    "gesture_drag_title": "Pulsación larga para mover",
+    "gesture_drag_desc": "En modo flotante, mantén pulsada la cápsula o arrastra el asa superior para reubicarla libremente.",
+    "gesture_lock_title": "Fijar abierta y clic derecho",
+    "gesture_lock_desc": "Pulsa el candado inferior izquierdo para fijar la barra abierta; clic derecho en cualquier punto para controles rápidos.",
+    "section_shortcuts": "Atajos y protección de permisos",
+    "shortcuts_disabled_badge": "Atajos globales desactivados",
+    "approval_allow_label": "Permitir comando pendiente",
+    "approval_deny_label": "Denegar comando pendiente",
+    "approval_safety_title": "Protección de comandos peligrosos",
+    "approval_safety_desc": "Los comandos destructivos (rm -rf, git push --force, sudo) desactivan «Permitir siempre» y exigen confirmación explícita.",
+    "section_agents": "Agentes de código IA compatibles (8)",
+    "agents_desc": "Detectados localmente mediante hooks, logs y statuslines, sin scraping en la nube.",
+    "agent_connected": "Conectado",
+    "agent_detected": "Detectado",
+    "agent_ready": "Compatible"
   }
 }

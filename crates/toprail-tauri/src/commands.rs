@@ -30,9 +30,9 @@ use toprail_widgets::{
 
 use crate::runtime::{
     emit_fleet_snapshot, open_or_toggle_overlay, open_or_toggle_overlay_with_payload,
-    quit_app_cleanly, refresh_history_and_cost, snapshot_clipboard_once, sync_global_shortcuts,
-    trigger_agy_cli_usage_if_needed, trigger_claude_cli_usage_if_needed, EVENT_CLIPBOARD_UPDATED,
-    EVENT_HUD_MENU_CLOSED, EVENT_SETTINGS_UPDATED,
+    quit_app_cleanly, refresh_history_and_cost, refresh_system_tray_menu, snapshot_clipboard_once,
+    sync_global_shortcuts, trigger_agy_cli_usage_if_needed, trigger_claude_cli_usage_if_needed,
+    EVENT_CLIPBOARD_UPDATED, EVENT_HUD_MENU_CLOSED, EVENT_SETTINGS_UPDATED,
 };
 use crate::state::{
     resolve_hook_binary_path, save_quick_launch_to_disk, save_settings_to_disk, AppState,
@@ -60,20 +60,21 @@ pub fn update_app_settings(
     mut settings: AppSettings,
 ) -> Result<AppSettings, String> {
     settings.global_shortcuts_opt_in = settings.global_shortcuts_enabled;
-    let (prev_clipboard_opt_in, prev_launch_at_login, shortcuts_changed) = {
+    let (prev_clipboard_opt_in, prev_launch_at_login, locale_changed, shortcuts_changed) = {
         let mut guard = state
             .settings
             .lock()
             .map_err(|_| "settings_lock_poisoned".to_string())?;
         let prev_clip = guard.clipboard_opt_in;
         let prev_autostart = guard.launch_at_login;
+        let loc_changed = guard.locale != settings.locale;
         let sc_changed = guard.global_shortcuts_enabled != settings.global_shortcuts_enabled
             || guard.translator_shortcut != settings.translator_shortcut
             || guard.selection_translate_shortcut != settings.selection_translate_shortcut
             || guard.screenshot_translate_shortcut != settings.screenshot_translate_shortcut
             || guard.palette_shortcut != settings.palette_shortcut;
         *guard = settings.clone();
-        (prev_clip, prev_autostart, sc_changed)
+        (prev_clip, prev_autostart, loc_changed, sc_changed)
     };
 
     if settings.launch_at_login != prev_launch_at_login {
@@ -113,6 +114,10 @@ pub fn update_app_settings(
 
     if shortcuts_changed {
         sync_global_shortcuts(&app, &state);
+    }
+
+    if locale_changed {
+        refresh_system_tray_menu(&app, &settings.locale);
     }
 
     let wm = Arc::clone(&state.window_manager);
@@ -256,8 +261,6 @@ pub struct ContextMenuLabels {
     pub translator: String,
     pub doctor: String,
     pub settings: String,
-    pub appearance: String,
-    pub capsule_and_position: String,
     pub glass_theme_menu: String,
     pub collapsed_glass_menu: String,
     pub collapsed_glass_auto: String,
@@ -274,14 +277,10 @@ pub struct ContextMenuLabels {
     pub compact_collapsed_pill: String,
     pub reset_floating_position: String,
     pub peek_on_status_change: String,
-    pub lock_open: String,
     pub language: String,
-    pub check_updates: String,
+    pub guide: String,
     pub about: String,
-    pub github_homepage: String,
-    pub release_notes: String,
     pub quit: String,
-    pub locked: bool,
     pub locales: Vec<ContextMenuLocaleOption>,
 }
 
@@ -299,7 +298,6 @@ pub fn show_hud_context_menu(
         collapsed_glass_style,
         flush_corners_rounded,
         compact_collapsed_pill,
-        has_floating_offset,
         peek_on_status_change,
         current_locale,
     ) = state
@@ -312,7 +310,6 @@ pub fn show_hud_context_menu(
                 s.collapsed_glass_style,
                 s.flush_collapsed_top_rounded,
                 s.compact_collapsed_pill,
-                s.floating_offset_x.is_some() || s.floating_offset_y.is_some(),
                 s.peek_on_status_change,
                 s.locale.clone(),
             )
@@ -321,7 +318,6 @@ pub fn show_hud_context_menu(
             PlacementMode::FlushTop,
             GlassTheme::Obsidian,
             CollapsedGlassStyle::Auto,
-            false,
             false,
             false,
             true,
@@ -336,7 +332,7 @@ pub fn show_hud_context_menu(
         };
 
         let build_result: Result<tauri::menu::Menu<tauri::Wry>, tauri::Error> = (|| {
-            // Section 1: Core panels
+            // Section 1: Quick Open
             let sessions =
                 MenuItemBuilder::with_id("ctx_sessions", &labels.sessions).build(&app_for_menu)?;
             let cost = MenuItemBuilder::with_id("ctx_cost", &labels.cost).build(&app_for_menu)?;
@@ -347,7 +343,7 @@ pub fn show_hud_context_menu(
             let settings =
                 MenuItemBuilder::with_id("ctx_settings", &labels.settings).build(&app_for_menu)?;
 
-            // Section 2: Appearance submenu (Glass Theme + Collapsed Pill Background + Corners)
+            // Section 2: Appearance (flat direct 1-level submenus + conditional rounded corners)
             let obsidian =
                 CheckMenuItemBuilder::with_id("ctx_glass_obsidian", &labels.glass_obsidian)
                     .checked(glass_theme == GlassTheme::Obsidian)
@@ -399,28 +395,7 @@ pub fn show_hud_context_menu(
             .items(&[&collapsed_auto, &collapsed_glass, &collapsed_solid])
             .build()?;
 
-            let sep_appearance = PredefinedMenuItem::separator(&app_for_menu)?;
-            let rounded_corners = CheckMenuItemBuilder::with_id(
-                "ctx_flush_corners_rounded",
-                &labels.flush_corners_rounded,
-            )
-            .checked(flush_corners_rounded)
-            .build(&app_for_menu)?;
-
-            let appearance_submenu = SubmenuBuilder::with_id(
-                &app_for_menu,
-                "ctx_appearance_submenu",
-                &labels.appearance,
-            )
-            .items(&[
-                &glass_theme_submenu,
-                &collapsed_glass_submenu,
-                &sep_appearance,
-                &rounded_corners,
-            ])
-            .build()?;
-
-            // Section 2b: Capsule & Position submenu
+            // Section 3: Capsule & Position (flat direct check items)
             let flush =
                 CheckMenuItemBuilder::with_id("ctx_placement_flush", &labels.placement_flush_top)
                     .checked(placement == PlacementMode::FlushTop)
@@ -431,7 +406,6 @@ pub fn show_hud_context_menu(
             )
             .checked(placement == PlacementMode::FloatingTop)
             .build(&app_for_menu)?;
-            let sep_capsule = PredefinedMenuItem::separator(&app_for_menu)?;
             let compact_pill = CheckMenuItemBuilder::with_id(
                 "ctx_toggle_compact_pill",
                 &labels.compact_collapsed_pill,
@@ -443,29 +417,7 @@ pub fn show_hud_context_menu(
                     .checked(peek_on_status_change)
                     .build(&app_for_menu)?;
 
-            let mut capsule_builder = SubmenuBuilder::with_id(
-                &app_for_menu,
-                "ctx_capsule_submenu",
-                &labels.capsule_and_position,
-            )
-            .items(&[&flush, &floating, &sep_capsule, &compact_pill, &peek_item]);
-
-            if placement == PlacementMode::FloatingTop && has_floating_offset {
-                let sep_reset = PredefinedMenuItem::separator(&app_for_menu)?;
-                let reset_pos = MenuItemBuilder::with_id(
-                    "ctx_reset_floating_position",
-                    &labels.reset_floating_position,
-                )
-                .build(&app_for_menu)?;
-                capsule_builder = capsule_builder.items(&[&sep_reset, &reset_pos]);
-            }
-            let capsule_submenu = capsule_builder.build()?;
-
-            // Section 3: Quick controls & Language
-            let lock_item = CheckMenuItemBuilder::with_id("ctx_toggle_lock", &labels.lock_open)
-                .checked(labels.locked)
-                .build(&app_for_menu)?;
-
+            // Section 4: Language, About, Quit
             let mut lang_builder =
                 SubmenuBuilder::with_id(&app_for_menu, "ctx_language_submenu", &labels.language);
             for opt in &labels.locales {
@@ -477,57 +429,51 @@ pub fn show_hud_context_menu(
             }
             let lang_submenu = lang_builder.build()?;
 
+            let guide =
+                MenuItemBuilder::with_id("ctx_guide", &labels.guide).build(&app_for_menu)?;
+            let about =
+                MenuItemBuilder::with_id("ctx_about", &labels.about).build(&app_for_menu)?;
+            let quit = MenuItemBuilder::with_id("ctx_quit", &labels.quit).build(&app_for_menu)?;
+
             let sep1 = PredefinedMenuItem::separator(&app_for_menu)?;
             let sep2 = PredefinedMenuItem::separator(&app_for_menu)?;
             let sep3 = PredefinedMenuItem::separator(&app_for_menu)?;
-            let check_updates =
-                MenuItemBuilder::with_id("ctx_check_updates", &labels.check_updates)
-                    .build(&app_for_menu)?;
 
-            let version_item = MenuItemBuilder::with_id(
-                "ctx_about_version",
-                format!("Toprail v{}", crate::updater::CURRENT_VERSION),
-            )
-            .enabled(false)
-            .build(&app_for_menu)?;
-            let sep_about = PredefinedMenuItem::separator(&app_for_menu)?;
-            let open_github = MenuItemBuilder::with_id(
-                "ctx_open_github",
-                format!(
-                    "{} ({})",
-                    labels.github_homepage,
-                    crate::updater::GITHUB_REPO
-                ),
-            )
-            .build(&app_for_menu)?;
-            let open_releases =
-                MenuItemBuilder::with_id("ctx_open_releases", &labels.release_notes)
-                    .build(&app_for_menu)?;
-            let about_submenu =
-                SubmenuBuilder::with_id(&app_for_menu, "ctx_about_submenu", &labels.about)
-                    .items(&[&version_item, &sep_about, &open_github, &open_releases])
-                    .build()?;
+            let mut menu_builder = MenuBuilder::new(&app_for_menu).items(&[
+                &sessions,
+                &cost,
+                &translator,
+                &doctor,
+                &settings,
+                &sep1,
+                &glass_theme_submenu,
+                &collapsed_glass_submenu,
+            ]);
 
-            let quit = MenuItemBuilder::with_id("ctx_quit", &labels.quit).build(&app_for_menu)?;
+            if placement == PlacementMode::FlushTop {
+                let rounded_corners = CheckMenuItemBuilder::with_id(
+                    "ctx_flush_corners_rounded",
+                    &labels.flush_corners_rounded,
+                )
+                .checked(flush_corners_rounded)
+                .build(&app_for_menu)?;
+                menu_builder = menu_builder.item(&rounded_corners);
+            }
 
-            MenuBuilder::new(&app_for_menu)
-                .items(&[
-                    &sessions,
-                    &cost,
-                    &translator,
-                    &doctor,
-                    &settings,
-                    &sep1,
-                    &appearance_submenu,
-                    &capsule_submenu,
-                    &sep2,
-                    &lock_item,
-                    &lang_submenu,
-                    &sep3,
-                    &check_updates,
-                    &about_submenu,
-                    &quit,
-                ])
+            menu_builder =
+                menu_builder.items(&[&sep2, &flush, &floating, &compact_pill, &peek_item]);
+
+            if placement == PlacementMode::FloatingTop {
+                let reset_pos = MenuItemBuilder::with_id(
+                    "ctx_reset_floating_position",
+                    &labels.reset_floating_position,
+                )
+                .build(&app_for_menu)?;
+                menu_builder = menu_builder.item(&reset_pos);
+            }
+
+            menu_builder
+                .items(&[&sep3, &lang_submenu, &guide, &about, &quit])
                 .build()
         })();
 
@@ -1032,10 +978,19 @@ pub fn read_clipboard_text() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn write_clipboard_text(text: String) -> Result<bool, String> {
-    clipboard_guard::write_clipboard_text(&text)
-        .map(|()| true)
-        .map_err(|e| e.to_string())
+pub fn write_clipboard_text(state: State<'_, Arc<AppState>>, text: String) -> Result<bool, String> {
+    state.begin_clipboard_self_write(&text);
+    match clipboard_guard::write_clipboard_text(&text) {
+        Ok(()) => {
+            let post_count = clipboard_guard::clipboard_change_count();
+            state.finish_clipboard_self_write(text, post_count);
+            Ok(true)
+        }
+        Err(err) => {
+            state.clear_clipboard_self_write();
+            Err(err.to_string())
+        }
+    }
 }
 
 #[tauri::command]
@@ -1358,6 +1313,7 @@ pub async fn get_doctor_report(state: State<'_, Arc<AppState>>) -> Result<Doctor
         });
 
         let installed_agents = state_bg.adapters.detect_installed().len();
+        let total_agents = state_bg.adapters.descriptors().len();
         checks.push(DoctorCheckItem {
             id: "detected_agents".into(),
             status: if installed_agents > 0 {
@@ -1365,7 +1321,7 @@ pub async fn get_doctor_report(state: State<'_, Arc<AppState>>) -> Result<Doctor
             } else {
                 DoctorCheckStatus::Warn
             },
-            detail_value: Some(format!("{installed_agents}/5")),
+            detail_value: Some(format!("{installed_agents}/{total_agents}")),
             latency_ms: None,
         });
 

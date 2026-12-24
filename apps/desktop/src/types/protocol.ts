@@ -10,11 +10,9 @@ export type KnownAgentId =
   | 'opencode'
   | 'gemini_cli'
   | 'antigravity'
+  | 'workbuddy'
   | 'cursor'
-  | 'copilot_cli'
-  | 'cline'
-  | 'roo_code'
-  | 'aider';
+  | 'kiro';
 
 export type AgentId = KnownAgentId | (string & {});
 
@@ -234,6 +232,22 @@ export interface ModelBreakdown {
   session_count: number;
 }
 
+export type ModelCostBreakdown = ModelBreakdown;
+
+export interface AgentCostBreakdown {
+  agent_id: AgentId;
+  tokens: TokenTotals;
+  cost_usd: number;
+  session_count: number;
+}
+
+export interface CostWindowBreakdown {
+  total_usd: number;
+  tokens: TokenTotals;
+  by_agent: AgentCostBreakdown[];
+  by_model: ModelCostBreakdown[];
+}
+
 export interface ProjectBreakdown {
   project_name: string;
   cwd: string;
@@ -252,6 +266,9 @@ export interface CostSummary {
   by_model: ModelBreakdown[];
   by_project: ProjectBreakdown[];
   by_agent: Record<string, AgentUsageSnapshot>;
+  today_breakdown?: CostWindowBreakdown;
+  last_7d_breakdown?: CostWindowBreakdown;
+  last_30d_breakdown?: CostWindowBreakdown;
   pricing_updated_at: string | null;
   updated_at: string;
 }
@@ -362,6 +379,7 @@ export type OverlayMode = 'centered_overlay' | 'inline_island';
 export type GlassTheme = 'obsidian' | 'frosted' | 'light' | 'pure_black' | 'clear';
 export type CollapsedQuotaRingMode = 'five_hour' | 'bottleneck';
 export type CollapsedGlassStyle = 'auto' | 'solid' | 'glass';
+export type RightEarIconStyle = 'minimal' | 'solid';
 
 export interface AppSettings {
   locale: string;
@@ -372,6 +390,7 @@ export interface AppSettings {
   peek_on_status_change: boolean;
   show_collapsed_quota_ring: boolean;
   collapsed_quota_ring_mode: CollapsedQuotaRingMode;
+  right_ear_icon_style?: RightEarIconStyle;
   flush_collapsed_top_rounded: boolean;
   collapsed_glass_style: CollapsedGlassStyle;
   compact_collapsed_pill: boolean;
@@ -655,7 +674,14 @@ export interface MonitorMetrics {
   notch_height_logical: number;
 }
 
-export type OverlayTab = 'sessions' | 'cost' | 'translator' | 'doctor' | 'settings';
+export type OverlayTab =
+  | 'sessions'
+  | 'cost'
+  | 'translator'
+  | 'doctor'
+  | 'settings'
+  | 'guide'
+  | 'about';
 
 export interface OpenOverlayTabPayload {
   tab: OverlayTab;
@@ -703,8 +729,6 @@ export interface ContextMenuLabels {
   translator: string;
   doctor: string;
   settings: string;
-  appearance: string;
-  capsule_and_position: string;
   glass_theme_menu: string;
   collapsed_glass_menu: string;
   collapsed_glass_auto: string;
@@ -721,14 +745,10 @@ export interface ContextMenuLabels {
   compact_collapsed_pill: string;
   reset_floating_position: string;
   peek_on_status_change: string;
-  lock_open: string;
   language: string;
-  check_updates: string;
+  guide: string;
   about: string;
-  github_homepage: string;
-  release_notes: string;
   quit: string;
-  locked: boolean;
   locales: ContextMenuLocaleOption[];
 }
 export type DockerContainerAction = 'start' | 'stop' | 'restart';

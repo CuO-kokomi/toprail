@@ -8,8 +8,8 @@ use crate::agent::AgentId;
 use crate::error::CoreError;
 use crate::history::SessionHistoryEntry;
 use crate::usage::{
-    AgentUsageSnapshot, CostBasis, CostSummary, ModelBreakdown, ProjectBreakdown, TelemetrySource,
-    TokenTotals,
+    AgentCostBreakdown, AgentUsageSnapshot, CostBasis, CostSummary, CostWindowBreakdown,
+    ModelBreakdown, ProjectBreakdown, TelemetrySource, TokenTotals,
 };
 
 /// Default disk cache freshness TTL for fetched LiteLLM pricing snapshots (24 hours).
@@ -866,6 +866,10 @@ impl PricingTable {
         let mut today_tokens = TokenTotals::default();
         let mut last_7d_tokens = TokenTotals::default();
 
+        let mut today_acc = WindowAccumulator::default();
+        let mut last_7d_acc = WindowAccumulator::default();
+        let mut last_30d_acc = WindowAccumulator::default();
+
         let mut model_map: HashMap<(AgentId, String), ModelBreakdown> = HashMap::new();
         let mut project_map: HashMap<String, ProjectBreakdown> = HashMap::new();
         let mut agent_today_tokens: HashMap<AgentId, TokenTotals> = HashMap::new();
@@ -887,6 +891,7 @@ impl PricingTable {
 
             if rec.timestamp >= cutoff_30d {
                 last_30d_usd += cost_usd;
+                last_30d_acc.add(rec, cost_usd);
 
                 let model_name = rec.model.clone().unwrap_or_else(|| "unknown".to_string());
                 let m_entry = model_map
@@ -924,11 +929,13 @@ impl PricingTable {
             if rec.timestamp >= cutoff_7d {
                 last_7d_usd += cost_usd;
                 last_7d_tokens += rec.tokens;
+                last_7d_acc.add(rec, cost_usd);
             }
 
             if rec.timestamp >= start_of_today {
                 today_usd += cost_usd;
                 today_tokens += rec.tokens;
+                today_acc.add(rec, cost_usd);
                 *agent_today_tokens.entry(rec.agent_id.clone()).or_default() += rec.tokens;
                 *agent_today_usd.entry(rec.agent_id.clone()).or_insert(0.0) += cost_usd;
                 agent_basis
@@ -1035,6 +1042,9 @@ impl PricingTable {
             by_model,
             by_project,
             by_agent: agent_snapshots,
+            today_breakdown: today_acc.into_breakdown(),
+            last_7d_breakdown: last_7d_acc.into_breakdown(),
+            last_30d_breakdown: last_30d_acc.into_breakdown(),
             pricing_updated_at: self.updated_at,
             updated_at: now,
         }
@@ -1062,6 +1072,74 @@ impl PricingTable {
             })
             .collect();
         self.aggregate_cost_summary(&records, agent_snapshots, now)
+    }
+}
+
+#[derive(Default)]
+struct WindowAccumulator {
+    total_usd: f64,
+    tokens: TokenTotals,
+    by_agent: HashMap<AgentId, AgentCostBreakdown>,
+    by_model: HashMap<(AgentId, String), ModelBreakdown>,
+}
+
+impl WindowAccumulator {
+    fn add(&mut self, rec: &UsageRecord, cost_usd: f64) {
+        self.total_usd += cost_usd;
+        self.tokens += rec.tokens;
+
+        let a_entry = self
+            .by_agent
+            .entry(rec.agent_id.clone())
+            .or_insert_with(|| AgentCostBreakdown {
+                agent_id: rec.agent_id.clone(),
+                tokens: TokenTotals::default(),
+                cost_usd: 0.0,
+                session_count: 0,
+            });
+        a_entry.tokens += rec.tokens;
+        a_entry.cost_usd += cost_usd;
+        a_entry.session_count = a_entry.session_count.saturating_add(1);
+
+        let model_name = rec.model.clone().unwrap_or_else(|| "unknown".to_string());
+        let m_entry = self
+            .by_model
+            .entry((rec.agent_id.clone(), model_name.clone()))
+            .or_insert_with(|| ModelBreakdown {
+                model: model_name,
+                agent_id: rec.agent_id.clone(),
+                tokens: TokenTotals::default(),
+                cost_usd: 0.0,
+                session_count: 0,
+            });
+        m_entry.tokens += rec.tokens;
+        m_entry.cost_usd += cost_usd;
+        m_entry.session_count = m_entry.session_count.saturating_add(1);
+    }
+
+    fn into_breakdown(self) -> CostWindowBreakdown {
+        let mut by_agent: Vec<AgentCostBreakdown> = self.by_agent.into_values().collect();
+        by_agent.sort_by(|a, b| {
+            b.cost_usd
+                .total_cmp(&a.cost_usd)
+                .then_with(|| b.tokens.total_tokens().cmp(&a.tokens.total_tokens()))
+                .then_with(|| a.agent_id.as_str().cmp(b.agent_id.as_str()))
+        });
+
+        let mut by_model: Vec<ModelBreakdown> = self.by_model.into_values().collect();
+        by_model.sort_by(|a, b| {
+            b.cost_usd
+                .total_cmp(&a.cost_usd)
+                .then_with(|| b.tokens.total_tokens().cmp(&a.tokens.total_tokens()))
+                .then_with(|| a.model.cmp(&b.model))
+        });
+
+        CostWindowBreakdown {
+            total_usd: self.total_usd,
+            tokens: self.tokens,
+            by_agent,
+            by_model,
+        }
     }
 }
 
@@ -1496,5 +1574,142 @@ mod tests {
                 .cost_basis,
             CostBasis::SubscriptionQuota
         );
+    }
+
+    #[test]
+    fn aggregates_time_range_breakdowns_for_today_7d_and_30d() {
+        let table = PricingTable::with_builtin_defaults();
+        // Use noon UTC so `now - 2h` is deterministically within today.
+        let now = DateTime::parse_from_rfc3339("2026-12-24T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        let records = vec![
+            // Today: WorkBuddy ($1.00, 100k tokens)
+            UsageRecord {
+                agent_id: AgentId::WorkBuddy,
+                session_id: "wb-today".into(),
+                cwd: "/repo/a".into(),
+                project_name: "a".into(),
+                model: Some("deepseek-v4".into()),
+                tokens: TokenTotals {
+                    input_tokens: 80_000,
+                    output_tokens: 20_000,
+                    ..Default::default()
+                },
+                reported_cost_usd: Some(1.00),
+                cost_basis: CostBasis::ReportedByAgent,
+                timestamp: now - Duration::hours(2),
+            },
+            // 3 days ago (in 7d & 30d, NOT today): Cursor ($2.50, 200k tokens)
+            UsageRecord {
+                agent_id: AgentId::Cursor,
+                session_id: "cur-3d".into(),
+                cwd: "/repo/b".into(),
+                project_name: "b".into(),
+                model: Some("claude-sonnet-4-6".into()),
+                tokens: TokenTotals {
+                    input_tokens: 150_000,
+                    output_tokens: 50_000,
+                    ..Default::default()
+                },
+                reported_cost_usd: Some(2.50),
+                cost_basis: CostBasis::ReportedByAgent,
+                timestamp: now - Duration::days(3),
+            },
+            // 15 days ago (in 30d ONLY): Kiro ($4.00, 300k tokens)
+            UsageRecord {
+                agent_id: AgentId::Kiro,
+                session_id: "kiro-15d".into(),
+                cwd: "/repo/c".into(),
+                project_name: "c".into(),
+                model: Some("claude-opus-4-6".into()),
+                tokens: TokenTotals {
+                    input_tokens: 250_000,
+                    output_tokens: 50_000,
+                    ..Default::default()
+                },
+                reported_cost_usd: Some(4.00),
+                cost_basis: CostBasis::ReportedByAgent,
+                timestamp: now - Duration::days(15),
+            },
+            // 45 days ago (outside 30d window): Codex ($9.99)
+            UsageRecord {
+                agent_id: AgentId::Codex,
+                session_id: "codex-45d".into(),
+                cwd: "/repo/d".into(),
+                project_name: "d".into(),
+                model: Some("gpt-5".into()),
+                tokens: TokenTotals {
+                    input_tokens: 500_000,
+                    output_tokens: 100_000,
+                    ..Default::default()
+                },
+                reported_cost_usd: Some(9.99),
+                cost_basis: CostBasis::ReportedByAgent,
+                timestamp: now - Duration::days(45),
+            },
+        ];
+
+        let summary = table.aggregate_cost_summary(&records, HashMap::new(), now);
+
+        // Today breakdown: only WorkBuddy
+        assert!((summary.today_breakdown.total_usd - 1.00).abs() < 1e-6);
+        assert_eq!(summary.today_breakdown.tokens.total_tokens(), 100_000);
+        assert_eq!(summary.today_breakdown.by_agent.len(), 1);
+        assert_eq!(
+            summary.today_breakdown.by_agent[0].agent_id,
+            AgentId::WorkBuddy
+        );
+        assert_eq!(summary.today_breakdown.by_agent[0].session_count, 1);
+        assert_eq!(summary.today_breakdown.by_model.len(), 1);
+        assert_eq!(summary.today_breakdown.by_model[0].model, "deepseek-v4");
+
+        // Last 7d breakdown: Cursor ($2.50) + WorkBuddy ($1.00), sorted by cost desc
+        assert!((summary.last_7d_breakdown.total_usd - 3.50).abs() < 1e-6);
+        assert_eq!(summary.last_7d_breakdown.tokens.total_tokens(), 300_000);
+        assert_eq!(summary.last_7d_breakdown.by_agent.len(), 2);
+        assert_eq!(
+            summary.last_7d_breakdown.by_agent[0].agent_id,
+            AgentId::Cursor
+        );
+        assert_eq!(
+            summary.last_7d_breakdown.by_agent[1].agent_id,
+            AgentId::WorkBuddy
+        );
+        assert_eq!(summary.last_7d_breakdown.by_model.len(), 2);
+        assert_eq!(
+            summary.last_7d_breakdown.by_model[0].model,
+            "claude-sonnet-4-6"
+        );
+
+        // Last 30d breakdown: Kiro ($4.00) + Cursor ($2.50) + WorkBuddy ($1.00), excludes 45d Codex
+        assert!((summary.last_30d_breakdown.total_usd - 7.50).abs() < 1e-6);
+        assert_eq!(summary.last_30d_breakdown.tokens.total_tokens(), 600_000);
+        assert_eq!(summary.last_30d_breakdown.by_agent.len(), 3);
+        assert_eq!(
+            summary.last_30d_breakdown.by_agent[0].agent_id,
+            AgentId::Kiro
+        );
+        assert_eq!(
+            summary.last_30d_breakdown.by_agent[1].agent_id,
+            AgentId::Cursor
+        );
+        assert_eq!(
+            summary.last_30d_breakdown.by_agent[2].agent_id,
+            AgentId::WorkBuddy
+        );
+        assert_eq!(summary.last_30d_breakdown.by_model.len(), 3);
+        assert_eq!(
+            summary.last_30d_breakdown.by_model[0].model,
+            "claude-opus-4-6"
+        );
+
+        // Top-level summary fields match window totals for backward compatibility
+        assert!((summary.today_usd - summary.today_breakdown.total_usd).abs() < 1e-6);
+        assert!((summary.last_7d_usd - summary.last_7d_breakdown.total_usd).abs() < 1e-6);
+        assert!((summary.last_30d_usd - summary.last_30d_breakdown.total_usd).abs() < 1e-6);
+        assert_eq!(summary.today_tokens, summary.today_breakdown.tokens);
+        assert_eq!(summary.last_7d_tokens, summary.last_7d_breakdown.tokens);
     }
 }

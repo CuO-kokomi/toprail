@@ -170,6 +170,16 @@ impl AgentUsageSnapshot {
     }
 }
 
+/// Aggregated token & USD spend per agent within a time window.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AgentCostBreakdown {
+    pub agent_id: AgentId,
+    pub tokens: TokenTotals,
+    pub cost_usd: f64,
+    pub session_count: u32,
+}
+
 /// Aggregated token & USD spend per model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -179,6 +189,19 @@ pub struct ModelBreakdown {
     pub tokens: TokenTotals,
     pub cost_usd: f64,
     pub session_count: u32,
+}
+
+/// Canonical alias for per-model entries inside [`CostWindowBreakdown`].
+pub type ModelCostBreakdown = ModelBreakdown;
+
+/// Time-windowed cost & token breakdown (`today`, `last_7d`, or `last_30d`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub struct CostWindowBreakdown {
+    pub total_usd: f64,
+    pub tokens: TokenTotals,
+    pub by_agent: Vec<AgentCostBreakdown>,
+    pub by_model: Vec<ModelCostBreakdown>,
 }
 
 /// Aggregated token & USD spend per repository/project directory.
@@ -205,6 +228,12 @@ pub struct CostSummary {
     pub by_model: Vec<ModelBreakdown>,
     pub by_project: Vec<ProjectBreakdown>,
     pub by_agent: HashMap<AgentId, AgentUsageSnapshot>,
+    #[serde(default)]
+    pub today_breakdown: CostWindowBreakdown,
+    #[serde(default)]
+    pub last_7d_breakdown: CostWindowBreakdown,
+    #[serde(default)]
+    pub last_30d_breakdown: CostWindowBreakdown,
     pub pricing_updated_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
 }
@@ -221,6 +250,9 @@ impl Default for CostSummary {
             by_model: Vec::new(),
             by_project: Vec::new(),
             by_agent: HashMap::new(),
+            today_breakdown: CostWindowBreakdown::default(),
+            last_7d_breakdown: CostWindowBreakdown::default(),
+            last_30d_breakdown: CostWindowBreakdown::default(),
             pricing_updated_at: None,
             updated_at: Utc::now(),
         }

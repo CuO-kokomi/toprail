@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Play, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AgentBrandIcon, getAgentAccentColor } from '@/components/AgentIcons';
+import { getSessionAgentFilterIds } from '@/lib/agentPriority';
 import {
   formatCompactNumber,
   formatCurrencyUsd,
   formatRelativeTime,
   projectPastelColor,
 } from '@/lib/format';
-import { PRIMARY_AGENT_IDS } from '@/lib/mockData';
 import { tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { AgentId, SessionHistoryEntry } from '@/types/protocol';
@@ -48,7 +48,17 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
     };
   }, [queryText, agentFilter, projectFilter, recentSessions]);
 
-  const projects = Array.from(new Set(recentSessions.map((s) => s.project_name))).sort();
+  const projects = useMemo(
+    () => Array.from(new Set(recentSessions.map((s) => s.project_name))).sort(),
+    [recentSessions],
+  );
+  const sessionAgents = useMemo(() => {
+    const ids = getSessionAgentFilterIds(recentSessions);
+    if (agentFilter && !ids.includes(agentFilter)) {
+      return [agentFilter, ...ids];
+    }
+    return ids;
+  }, [agentFilter, recentSessions]);
   const agentName = (id: AgentId) => {
     const key = `agents.${id}`;
     const v = t(key);
@@ -102,7 +112,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
           >
             {t('common.all')}
           </button>
-          {PRIMARY_AGENT_IDS.map((id) => {
+          {sessionAgents.map((id) => {
             const active = agentFilter === id;
             const tint = getAgentAccentColor(id);
             return (
@@ -112,7 +122,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
                 onClick={() => setAgentFilter(active ? null : id)}
                 title={agentName(id)}
                 aria-label={agentName(id)}
-                className="w-7 h-7 rounded-full flex items-center justify-center transition-all border"
+                className="w-7 h-7 rounded-full flex items-center justify-center transition-all border shrink-0"
                 style={{
                   backgroundColor: active ? `${tint}35` : 'rgba(255,255,255,0.06)',
                   borderColor: active ? `${tint}90` : 'transparent',

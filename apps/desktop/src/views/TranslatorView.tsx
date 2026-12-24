@@ -5,7 +5,9 @@ import {
   ArrowLeftRight,
   Check,
   ClipboardPaste,
+  Cloud,
   Copy,
+  Cpu,
   KeyRound,
   Loader2,
   PanelTop,
@@ -13,30 +15,35 @@ import {
   ScanText,
   Send,
   Settings2,
+  Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { tauriBridge } from '@/lib/tauriBridge';
 import {
+  applyProviderSelection,
   DEFAULT_OLLAMA_BASE_URL,
-  defaultBaseUrlHint,
-  defaultModelHint,
-  engineNeedsApiKey,
-  ENGINES,
+  defaultProviderIdForGroup,
   formatOllamaModelLabel,
+  getProviderBaseUrl,
+  getProviderModel,
+  getProvidersForGroup,
   LANG_OPTIONS,
   loadTranslatorPrefs,
-  LOCAL_CLI_PRESETS,
   looksChinese,
   looksJapanese,
   looksKorean,
-  OPENAI_COMPAT_PRESETS,
   pickBestOllamaModel,
-  presetIdForEngine,
+  resolveActiveProvider,
   sanitizeEngineBaseUrl,
   saveTranslatorPrefs,
+  setProviderBaseUrl,
+  setProviderModel,
+  TRANSLATOR_GROUPS,
   type StoredTranslatorPrefs,
+  type TranslatorGroupId,
+  type TranslatorProviderOption,
 } from '@/lib/translatorPrefs';
 import { useHudStore } from '@/stores/hudStore';
 import type { OllamaModelInfo, TranslationEngineKind } from '@/types/protocol';
@@ -48,6 +55,15 @@ interface ViewProps {
 
 const loadPrefs = loadTranslatorPrefs;
 const savePrefs = saveTranslatorPrefs;
+
+const GROUP_META: Record<
+  TranslatorGroupId,
+  { labelKey: string; Icon: typeof Sparkles }
+> = {
+  free: { labelKey: 'translator.group_free', Icon: Sparkles },
+  local: { labelKey: 'translator.group_local', Icon: Cpu },
+  cloud: { labelKey: 'translator.group_cloud', Icon: Cloud },
+};
 
 export function TranslatorView({ compact = false, onClose }: ViewProps) {
   const { t, i18n } = useTranslation();
@@ -97,11 +113,31 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
   const [customOllamaModel, setCustomOllamaModel] = useState(false);
   const ollamaFetchSeqRef = useRef(0);
 
-  const engine = prefs.engine;
-  const presetId = presetIdForEngine(engine, prefs.cliPreset, prefs.openAiPreset);
-  const needsKey = engineNeedsApiKey(engine, prefs.openAiPreset);
+  const activeProvider = resolveActiveProvider(prefs);
+  const engine = activeProvider.engine;
+  const presetId = activeProvider.presetId;
+  const needsKey = activeProvider.needsKey;
   const ollamaBaseUrl = sanitizeEngineBaseUrl('ollama_local', prefs.baseUrls.ollama_local);
   const currentOllamaModel = prefs.models.ollama_local?.trim() || '';
+  const currentBaseUrlValue = getProviderBaseUrl(prefs, activeProvider);
+  const currentModelValue = getProviderModel(prefs, activeProvider);
+
+  const getOptionLabel = useCallback(
+    (opt: TranslatorProviderOption) => {
+      if (opt.labelKey) return t(opt.labelKey);
+      return opt.label ?? opt.id;
+    },
+    [t],
+  );
+
+  const getChipLabel = useCallback(
+    (opt: TranslatorProviderOption) => {
+      if (opt.chipLabelKey) return t(opt.chipLabelKey);
+      if (opt.chipLabel) return opt.chipLabel;
+      return getOptionLabel(opt);
+    },
+    [getOptionLabel, t],
+  );
 
   // Auto-focus source textarea cleanly when opened or re-triggered via global shortcut (Alt+A).
   useEffect(() => {
@@ -112,7 +148,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     return () => cancelAnimationFrame(id);
   }, [configOpen, translatorFocusSeq]);
 
-  // Query OS keyring presence whenever active engine or preset changes.
+  // Query OS keyring presence whenever active provider changes.
   useEffect(() => {
     if (!needsKey) {
       setHasKey(true);
@@ -127,13 +163,42 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
     };
   }, [needsKey, presetId]);
 
-  const updatePrefs = useCallback((updater: (prev: StoredTranslatorPrefs) => StoredTranslatorPrefs) => {
-    setPrefs((prev) => {
-      const next = updater(prev);
-      savePrefs(next);
-      return next;
-    });
-  }, []);
+  const updatePrefs = useCallback(
+    (updater: (prev: StoredTranslatorPrefs) => StoredTranslatorPrefs) => {
+      setPrefs((prev) => {
+        const next = updater(prev);
+        savePrefs(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleSelectProvider = useCallback(
+    (providerId: string, autoOpenConfigIfMissingKey = false) => {
+      const { nextPrefs, provider } = applyProviderSelection(prefs, providerId);
+      setPrefs(nextPrefs);
+      savePrefs(nextPrefs);
+      void updateSettings({ translator_preset: provider.presetId });
+      clearTranslationError();
+      setKeyDraft('');
+      if (autoOpenConfigIfMissingKey && provider.needsKey) {
+        void tauriBridge.hasTranslatorApiKey(provider.presetId).then((present) => {
+          if (!present) setConfigOpen(true);
+        });
+      }
+    },
+    [clearTranslationError, prefs, updateSettings],
+  );
+
+  const handleSelectGroup = useCallback(
+    (group: TranslatorGroupId) => {
+      if (activeProvider.group === group) return;
+      const targetId = defaultProviderIdForGroup(group, prefs);
+      handleSelectProvider(targetId, false);
+    },
+    [activeProvider.group, handleSelectProvider, prefs],
+  );
 
   const refreshOllamaModels = useCallback(
     async (overrideBaseUrl?: string, allowAutoPick = true) => {
@@ -220,36 +285,65 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       overrideText?: string,
       overrideEngine?: TranslationEngineKind,
       overrideBaseUrl?: string | null,
+      overridePresetId?: string,
     ) => {
       const text = (overrideText ?? sourceText).trim();
       if (!text) return;
-      const activeEngine = overrideEngine ?? engine;
-      const activePreset = presetIdForEngine(activeEngine, prefs.cliPreset, prefs.openAiPreset);
+      const effectiveProvider =
+        overrideEngine !== undefined
+          ? resolveActiveProvider({
+              ...prefs,
+              engine: overrideEngine,
+              cliPreset:
+                overrideEngine === 'local_agent_cli' && overridePresetId
+                  ? overridePresetId
+                  : prefs.cliPreset,
+              openAiPreset:
+                overrideEngine === 'open_ai_compatible' && overridePresetId
+                  ? overridePresetId
+                  : prefs.openAiPreset,
+            })
+          : activeProvider;
+
+      const activeEngine = effectiveProvider.engine;
+      const activePreset = overridePresetId ?? effectiveProvider.presetId;
       const effTarget = resolveEffectiveTarget(text);
       if (effTarget !== targetLang) {
         setTargetLang(effTarget);
       }
+
       const rawBaseUrl =
-        overrideBaseUrl !== undefined ? overrideBaseUrl : prefs.baseUrls[activeEngine];
+        overrideBaseUrl !== undefined
+          ? overrideBaseUrl
+          : getProviderBaseUrl(prefs, effectiveProvider);
+
       let sanitizedBaseUrl: string | null = null;
       if (activeEngine !== 'free_instant' && activeEngine !== 'local_agent_cli') {
         if (rawBaseUrl && rawBaseUrl.trim()) {
-          sanitizedBaseUrl = sanitizeEngineBaseUrl(activeEngine, rawBaseUrl, prefs.openAiPreset);
+          sanitizedBaseUrl = sanitizeEngineBaseUrl(activeEngine, rawBaseUrl, activePreset);
         } else if (activeEngine === 'ollama_local') {
           sanitizedBaseUrl = DEFAULT_OLLAMA_BASE_URL;
+        } else if (activeEngine === 'open_ai_compatible' && effectiveProvider.defaultBaseUrl) {
+          sanitizedBaseUrl = effectiveProvider.defaultBaseUrl;
         }
       }
+
       if (
         overrideBaseUrl === undefined &&
         sanitizedBaseUrl &&
         (rawBaseUrl ?? '') !== sanitizedBaseUrl &&
         (activeEngine === 'ollama_local' || Boolean(rawBaseUrl?.trim()))
       ) {
-        updatePrefs((prev) => ({
-          ...prev,
-          baseUrls: { ...prev.baseUrls, [activeEngine]: sanitizedBaseUrl },
-        }));
+        updatePrefs((prev) => setProviderBaseUrl(prev, effectiveProvider, sanitizedBaseUrl!));
       }
+
+      const rawModel = getProviderModel(prefs, effectiveProvider).trim();
+      const effectiveModel =
+        activeEngine === 'free_instant' || activeEngine === 'local_agent_cli'
+          ? null
+          : rawModel ||
+            (activeEngine === 'open_ai_compatible' ? effectiveProvider.defaultModel || null : null);
+
       const res = await translate({
         text,
         source_lang: sourceLang === 'auto' ? null : sourceLang,
@@ -257,7 +351,7 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         engine: activeEngine,
         preset_id: activePreset,
         base_url: sanitizedBaseUrl,
-        model: prefs.models[activeEngine]?.trim() || null,
+        model: effectiveModel,
       });
       if (res) {
         setOutputText(res.translated_text);
@@ -273,11 +367,8 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
       }
     },
     [
-      engine,
-      prefs.baseUrls,
-      prefs.cliPreset,
-      prefs.models,
-      prefs.openAiPreset,
+      activeProvider,
+      prefs,
       resolveEffectiveTarget,
       settings.translator_auto_copy,
       sourceLang,
@@ -342,7 +433,10 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
 
   const handleSwap = () => {
     const nextSource = targetLang;
-    const nextTarget = sourceLang === 'auto' ? (detectedLang ?? (targetLang === 'en' ? 'zh-CN' : 'en')) : sourceLang;
+    const nextTarget =
+      sourceLang === 'auto'
+        ? (detectedLang ?? (targetLang === 'en' ? 'zh-CN' : 'en'))
+        : sourceLang;
     setSourceLang(nextSource);
     setTargetLang(nextTarget);
     if (outputText) {
@@ -389,20 +483,20 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
   };
 
   const handleResetBaseUrlAndRetry = () => {
-    const defaultUrl = defaultBaseUrlHint(engine, prefs.openAiPreset);
-    updatePrefs((prev) => ({
-      ...prev,
-      baseUrls: {
-        ...prev.baseUrls,
-        [engine]: engine === 'ollama_local' ? DEFAULT_OLLAMA_BASE_URL : defaultUrl,
-      },
-    }));
+    const defaultUrl = activeProvider.defaultBaseUrl;
+    updatePrefs((prev) =>
+      setProviderBaseUrl(
+        prev,
+        activeProvider,
+        engine === 'ollama_local' ? DEFAULT_OLLAMA_BASE_URL : defaultUrl,
+      ),
+    );
     clearTranslationError();
     if (engine === 'ollama_local') {
       void refreshOllamaModels(DEFAULT_OLLAMA_BASE_URL, true);
     }
     if (sourceText.trim()) {
-      void runTranslate(sourceText, engine, defaultUrl || null);
+      void runTranslate(sourceText, engine, defaultUrl || null, presetId);
     }
   };
 
@@ -410,9 +504,12 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
   const isInvalidBaseUrlError = Boolean(
     translationError && translationError.includes('invalid_translation_base_url'),
   );
+  const activeGroupProviders = getProvidersForGroup(activeProvider.group, activeProvider);
 
   return (
-    <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
+    <div
+      className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}
+    >
       {/* Header controls bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5">
@@ -457,23 +554,30 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {/* 3-Group Provider Selector */}
           <select
-            value={engine}
-            onChange={(e) => {
-              const next = e.target.value as TranslationEngineKind;
-              const nextPreset = presetIdForEngine(next, prefs.cliPreset, prefs.openAiPreset);
-              updatePrefs((prev) => ({ ...prev, engine: next }));
-              void updateSettings({ translator_preset: nextPreset });
-              clearTranslationError();
-            }}
+            value={activeProvider.id}
+            onChange={(e) => handleSelectProvider(e.target.value, true)}
             aria-label={t('translator.engine_label')}
-            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[12.5px] font-semibold text-indigo-200 outline-none"
+            data-translator-provider-select="true"
+            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1 text-[12.5px] font-semibold text-indigo-200 outline-none max-w-[215px] truncate"
           >
-            {ENGINES.map((eng) => (
-              <option key={eng} value={eng} className="bg-slate-900">
-                {t(`translator.engines.${eng}`)}
-              </option>
-            ))}
+            {TRANSLATOR_GROUPS.map((groupId) => {
+              const options = getProvidersForGroup(groupId, activeProvider);
+              return (
+                <optgroup
+                  key={groupId}
+                  label={t(GROUP_META[groupId].labelKey)}
+                  className="bg-slate-900"
+                >
+                  {options.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-slate-900">
+                      {getOptionLabel(opt)}
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
           </select>
 
           <button
@@ -614,63 +718,98 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
         </div>
       )}
 
-      {/* Collapsible inline Engine / Free Instant / BYOK Keyring / Ollama / Local CLI config panel */}
+      {/* Collapsible 3-Group Engine / Provider / Keyring Config Panel */}
       {configOpen && (
         <div
           data-translator-config="true"
-          className="rounded-xl bg-white/[0.06] border border-white/12 p-2.5 flex flex-wrap items-end gap-2 shrink-0 text-[12px]"
+          className="rounded-xl toprail-tile p-2.5 flex flex-col gap-2.5 shrink-0 text-[12px]"
         >
+          {/* Row 1: 3-Group Segmented Switcher + Provider Chips */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              role="tablist"
+              aria-label={t('translator.engine_label')}
+              data-translator-group-tabs="true"
+              className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-white/[0.06] border border-white/10"
+            >
+              {TRANSLATOR_GROUPS.map((groupId) => {
+                const { labelKey, Icon } = GROUP_META[groupId];
+                const isActive = activeProvider.group === groupId;
+                return (
+                  <button
+                    key={groupId}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    data-translator-group={groupId}
+                    onClick={() => handleSelectGroup(groupId)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11.5px] font-semibold transition-all whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[var(--toprail-accent)] text-slate-950 shadow-sm'
+                        : 'text-white/70 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3 shrink-0" />
+                    <span>{t(labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeProvider.group !== 'free' && (
+              <div
+                data-translator-provider-chips="true"
+                className="flex flex-wrap items-center gap-1"
+              >
+                {activeGroupProviders.map((opt) => {
+                  const selected = opt.id === activeProvider.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={selected}
+                      data-translator-provider-chip={opt.id}
+                      onClick={() => handleSelectProvider(opt.id, false)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-semibold border transition-colors whitespace-nowrap ${
+                        selected
+                          ? 'bg-white/16 border-white/25 text-white shadow-sm'
+                          : 'bg-white/[0.04] border-white/10 text-white/65 hover:text-white hover:bg-white/10'
+                      }`}
+                    >
+                      {selected && (
+                        <span
+                          aria-hidden="true"
+                          className="w-1.5 h-1.5 rounded-full bg-[var(--toprail-accent)] shrink-0"
+                        />
+                      )}
+                      <span>{getChipLabel(opt)}</span>
+                      {opt.legacy && (
+                        <span className="text-[10px] font-medium text-white/50">
+                          · {t('translator.legacy_preset_badge')}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Row 2: Contextual Settings for the Active Provider */}
           {engine === 'free_instant' ? (
             <div className="flex items-center gap-2 text-[12px] text-emerald-200/90 py-0.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               <span>{t('translator.free_instant_note')}</span>
             </div>
           ) : engine === 'local_agent_cli' ? (
-            <label className="flex flex-col gap-1 min-w-[140px]">
-              <span className="text-[11.5px] font-semibold text-white/55">
-                {t('translator.cli_tool_label')}
+            <div className="flex items-center gap-2 text-[12px] text-white/75 py-0.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+              <span>
+                {t('translator.local_agent_note', { agent: getChipLabel(activeProvider) })}
               </span>
-              <select
-                value={prefs.cliPreset}
-                onChange={(e) => {
-                  const cliPreset = e.target.value;
-                  updatePrefs((prev) => ({ ...prev, cliPreset }));
-                  void updateSettings({ translator_preset: cliPreset });
-                }}
-                className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white outline-none"
-              >
-                {LOCAL_CLI_PRESETS.map((cli) => (
-                  <option key={cli} value={cli} className="bg-slate-900">
-                    {cli.replace(/^local_/, '')}
-                  </option>
-                ))}
-              </select>
-            </label>
+            </div>
           ) : (
-            <>
-              {engine === 'open_ai_compatible' && (
-                <label className="flex flex-col gap-1 min-w-[125px]">
-                  <span className="text-[11.5px] font-semibold text-white/55">
-                    {t('translator.preset_label')}
-                  </span>
-                  <select
-                    value={prefs.openAiPreset}
-                    onChange={(e) => {
-                      const nextPreset = e.target.value;
-                      updatePrefs((prev) => ({ ...prev, openAiPreset: nextPreset }));
-                      void updateSettings({ translator_preset: nextPreset });
-                    }}
-                    className="bg-white/[0.08] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white outline-none"
-                  >
-                    {OPENAI_COMPAT_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id} className="bg-slate-900">
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
+            <div className="flex flex-wrap items-end gap-2">
               {needsKey && (
                 <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
                   <div className="flex items-center justify-between gap-2">
@@ -718,31 +857,22 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                 </span>
                 <input
                   type="text"
-                  value={prefs.baseUrls[engine] ?? ''}
+                  value={currentBaseUrlValue}
                   onChange={(e) =>
-                    updatePrefs((prev) => ({
-                      ...prev,
-                      baseUrls: { ...prev.baseUrls, [engine]: e.target.value },
-                    }))
+                    updatePrefs((prev) => setProviderBaseUrl(prev, activeProvider, e.target.value))
                   }
                   onBlur={(e) => {
                     const raw = e.target.value;
                     if (engine === 'ollama_local') {
                       const sanitized = sanitizeEngineBaseUrl('ollama_local', raw);
                       if (raw !== sanitized) {
-                        updatePrefs((prev) => ({
-                          ...prev,
-                          baseUrls: { ...prev.baseUrls, ollama_local: sanitized },
-                        }));
+                        updatePrefs((prev) => setProviderBaseUrl(prev, activeProvider, sanitized));
                       }
                       void refreshOllamaModels(sanitized, true);
                     } else if (raw.trim()) {
-                      const sanitized = sanitizeEngineBaseUrl(engine, raw, prefs.openAiPreset);
+                      const sanitized = sanitizeEngineBaseUrl(engine, raw, presetId);
                       if (raw !== sanitized) {
-                        updatePrefs((prev) => ({
-                          ...prev,
-                          baseUrls: { ...prev.baseUrls, [engine]: sanitized },
-                        }));
+                        updatePrefs((prev) => setProviderBaseUrl(prev, activeProvider, sanitized));
                       }
                     }
                   }}
@@ -752,15 +882,12 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                       const raw = e.currentTarget.value;
                       const sanitized = sanitizeEngineBaseUrl('ollama_local', raw);
                       if (raw !== sanitized) {
-                        updatePrefs((prev) => ({
-                          ...prev,
-                          baseUrls: { ...prev.baseUrls, ollama_local: sanitized },
-                        }));
+                        updatePrefs((prev) => setProviderBaseUrl(prev, activeProvider, sanitized));
                       }
                       void refreshOllamaModels(sanitized, true);
                     }
                   }}
-                  placeholder={defaultBaseUrlHint(engine, prefs.openAiPreset)}
+                  placeholder={activeProvider.defaultBaseUrl}
                   className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white placeholder:text-white/35 outline-none"
                 />
               </label>
@@ -828,27 +955,24 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                   )}
                 </div>
               ) : (
-                defaultModelHint(engine, prefs.openAiPreset) && (
-                  <label className="flex flex-col gap-1 min-w-[130px]">
+                activeProvider.defaultModel && (
+                  <label className="flex flex-col gap-1 min-w-[140px]">
                     <span className="text-[11.5px] font-semibold text-white/55">
                       {t('translator.model_label')}
                     </span>
                     <input
                       type="text"
-                      value={prefs.models[engine] ?? ''}
+                      value={currentModelValue}
                       onChange={(e) =>
-                        updatePrefs((prev) => ({
-                          ...prev,
-                          models: { ...prev.models, [engine]: e.target.value },
-                        }))
+                        updatePrefs((prev) => setProviderModel(prev, activeProvider, e.target.value))
                       }
-                      placeholder={defaultModelHint(engine, prefs.openAiPreset)}
+                      placeholder={activeProvider.defaultModel}
                       className="bg-white/[0.07] border border-white/12 rounded-lg px-2 py-1 text-[12px] text-white placeholder:text-white/35 outline-none"
                     />
                   </label>
                 )
               )}
-            </>
+            </div>
           )}
         </div>
       )}
@@ -977,10 +1101,8 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        updatePrefs((prev) => ({ ...prev, engine: 'free_instant' }));
-                        void updateSettings({ translator_preset: 'instant_free' });
-                        clearTranslationError();
-                        void runTranslate(sourceText, 'free_instant');
+                        handleSelectProvider('instant_free', false);
+                        void runTranslate(sourceText, 'free_instant', null, 'instant_free');
                       }}
                       className="px-2 py-0.5 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 text-emerald-100 text-[11.5px] font-semibold"
                     >
@@ -991,10 +1113,9 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                     <button
                       type="button"
                       onClick={() => {
-                        updatePrefs((prev) => ({ ...prev, engine: 'local_agent_cli' }));
-                        void updateSettings({ translator_preset: prefs.cliPreset });
-                        clearTranslationError();
-                        void runTranslate(sourceText, 'local_agent_cli');
+                        const targetCli = prefs.cliPreset || 'local_claude';
+                        handleSelectProvider(targetCli, false);
+                        void runTranslate(sourceText, 'local_agent_cli', null, targetCli);
                       }}
                       className="px-2 py-0.5 rounded-full bg-white/12 hover:bg-white/20 text-white/90 text-[11.5px] font-semibold"
                     >
@@ -1060,7 +1181,11 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
                 onClick={() => void handleCopy()}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 disabled:opacity-35 text-[12.5px] font-semibold text-white/85 whitespace-nowrap"
               >
-                {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                {copied ? (
+                  <Check className="w-3 h-3 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
                 <span>{copied ? t('common.copied') : t('common.copy')}</span>
               </button>
             </div>

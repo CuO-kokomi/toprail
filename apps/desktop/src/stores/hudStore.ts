@@ -47,7 +47,9 @@ export type InlineIslandMode =
   | 'cost'
   | 'translator'
   | 'doctor'
-  | 'settings';
+  | 'settings'
+  | 'guide'
+  | 'about';
 
 const emptyFleet: SessionFleetState = {
   dominant_session_id: null,
@@ -216,7 +218,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   peekVisible: false,
   peekReasonKey: null,
 
-  settings: createDefaultSettings(),
+  settings: { ...createDefaultSettings(), right_ear_icon_style: 'minimal' },
 
   agents: [],
   fleet: emptyFleet,
@@ -291,10 +293,15 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         agents[0]?.id ??
         'claude_code';
 
+      const normalizedSettings: AppSettings = {
+        ...settings,
+        right_ear_icon_style: settings.right_ear_icon_style ?? 'minimal',
+      };
+
       set({
         hydrated: true,
         isDemoMode: !tauriBridge.isTauri(),
-        settings,
+        settings: normalizedSettings,
         agents,
         fleet,
         costSummary,

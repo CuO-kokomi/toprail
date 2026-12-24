@@ -12,11 +12,15 @@ use crate::antigravity::AntigravityAdapter;
 use crate::claude_code::ClaudeCodeAdapter;
 use crate::codex::CodexAdapter;
 use crate::common::is_stale_passive_error;
+use crate::cursor::CursorAdapter;
 use crate::gemini_cli::GeminiCliAdapter;
+use crate::kiro::KiroAdapter;
 use crate::opencode::OpenCodeAdapter;
+use crate::workbuddy::WorkBuddyAdapter;
 
 /// Central registry holding all active [`AgentAdapter`] implementations as equal first-class
-/// citizens (Claude Code, Codex CLI, OpenCode, Gemini CLI, Antigravity, plus custom adapters).
+/// citizens (Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, WorkBuddy, Cursor, Kiro,
+/// plus custom adapters).
 #[derive(Default)]
 pub struct AdapterRegistry {
     adapters: HashMap<AgentId, Arc<dyn AgentAdapter>>,
@@ -24,7 +28,7 @@ pub struct AdapterRegistry {
 }
 
 impl AdapterRegistry {
-    /// Builds the default registry with the 5 primary v0.1 adapters in equal parity.
+    /// Builds the default registry with all 8 first-class adapters in equal parity.
     pub fn with_defaults() -> Self {
         let mut reg = Self::default();
         reg.register(Arc::new(ClaudeCodeAdapter::new()));
@@ -32,6 +36,9 @@ impl AdapterRegistry {
         reg.register(Arc::new(OpenCodeAdapter::new()));
         reg.register(Arc::new(GeminiCliAdapter::new()));
         reg.register(Arc::new(AntigravityAdapter::new()));
+        reg.register(Arc::new(WorkBuddyAdapter::new()));
+        reg.register(Arc::new(CursorAdapter::new()));
+        reg.register(Arc::new(KiroAdapter::new()));
         reg
     }
 
@@ -101,7 +108,7 @@ impl AdapterRegistry {
         map
     }
 
-    /// Aggregates historical sessions across all 5 adapters equally, sorted newest first.
+    /// Aggregates historical sessions across all registered adapters equally, sorted newest first.
     pub async fn scan_all_session_history(
         &self,
         since: Option<DateTime<Utc>>,
@@ -211,10 +218,10 @@ mod tests {
     }
 
     #[test]
-    fn default_registry_exposes_all_five_primary_agents_equally() {
+    fn default_registry_exposes_all_eight_agents_equally() {
         let reg = AdapterRegistry::with_defaults();
         let ids: Vec<AgentId> = reg.descriptors().into_iter().map(|d| d.id).collect();
-        assert_eq!(ids, AgentId::PRIMARY_V01.to_vec());
+        assert_eq!(ids, AgentId::ALL.to_vec());
     }
 
     #[tokio::test]

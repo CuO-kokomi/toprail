@@ -40,11 +40,13 @@
   },
   "agents": {
     "claude_code": "Claude Code",
-    "codex": "Codex CLI",
+    "codex": "Codex",
     "opencode": "OpenCode",
     "gemini_cli": "Gemini CLI",
     "antigravity": "Antigravity",
+    "workbuddy": "WorkBuddy",
     "cursor": "Cursor",
+    "kiro": "Kiro",
     "copilot_cli": "Copilot CLI",
     "cline": "Cline",
     "roo_code": "Roo Code",
@@ -187,6 +189,10 @@
     "window_days": "{{days}}天",
     "window_daily": "每日",
     "window_monthly": "每月",
+    "window_extra": "額外額度",
+    "window_bonus": "贈送額度",
+    "window_trial": "試用額度",
+    "window_on_demand": "按量",
     "window_pool": "{{pool}}",
     "window_custom": "週期",
     "remaining_tooltip": "{{label}}：剩餘 {{remaining}}%（已用 {{used}}%）",
@@ -226,7 +232,7 @@
     "resume_aria": "於終端機恢復 {{title}}",
     "all_sessions": "全部 {{count}} 筆工作階段",
     "empty": "尚無已索引的工作階段",
-    "empty_hint": "5 個 Agent 的本機對話紀錄會自動顯示於此"
+    "empty_hint": "受支援 Agent 的本機對話紀錄會自動顯示於此"
   },
   "git_status": {
     "not_a_repo": "非 Git 儲存庫",
@@ -374,7 +380,17 @@
     "new_input": "清除並輸入新文字",
     "screenshot_ocr": "截圖辨識並翻譯",
     "auto_copy": "自動複製",
-    "auto_copy_hint": "翻譯完成後自動將譯文複製至剪貼簿"
+    "auto_copy_hint": "翻譯完成後自動將譯文複製至剪貼簿",
+    "group_free": "免費即用",
+    "group_local": "本機模型",
+    "group_cloud": "雲端 API",
+    "provider_free_instant": "免費即用（免設定）",
+    "provider_local_claude": "本機 Agent · Claude",
+    "provider_local_codex": "本機 Agent · Codex",
+    "provider_custom_openai": "自訂 OpenAI 相容",
+    "provider_custom_short": "自訂",
+    "local_agent_note": "直接透過本機已安裝的 {{agent}} 執行，無需 API 金鑰。",
+    "legacy_preset_badge": "已儲存"
   },
   "quick_launch": {
     "roles": {
@@ -405,7 +421,9 @@
       "cost": "配額與費用",
       "translator": "翻譯",
       "doctor": "Hook 診斷",
-      "settings": "設定"
+      "settings": "設定",
+      "guide": "使用說明",
+      "about": "關於"
     },
     "shortcut_hint": "按 Esc 關閉"
   },
@@ -447,7 +465,10 @@
     "sort_by_tokens": "按 Token",
     "cache_hit_rate": "快取命中 {{percent}}%",
     "filter_all": "全部 Agent",
-    "empty_breakdown": "暫無統計資料"
+    "empty_breakdown": "暫無統計資料",
+    "show_inactive_agents": "顯示未活躍 Agent (+{{count}})",
+    "hide_inactive_agents": "隱藏未活躍 Agent",
+    "range_active_hint": "目前顯示 {{range}} 明細"
   },
   "doctor_view": {
     "title": "Hook 安裝與診斷",
@@ -494,7 +515,9 @@
       "linux_x11_overlay": "Linux X11 EWMH 浮動視窗",
       "tray_popover_fallback": "系統匣彈出降級模式"
     },
-    "test_approval": "測試審批彈窗"
+    "test_approval": "測試審批彈窗",
+    "installed_section": "已安裝 / 已偵測",
+    "other_agents_section": "其他支援的 Agent"
   },
   "settings_view": {
     "title": "偏好設定",
@@ -568,7 +591,11 @@
     "update_status_error": "更新失敗：{{error}}",
     "view_release_notes": "查看發行說明",
     "auto_install_hooks_label": "啟動時自動接入 Agent Hook",
-    "auto_install_hooks_desc": "偵測到已安裝的 Claude / Codex / Gemini 時自動備份並接入審批 Hook"
+    "auto_install_hooks_desc": "偵測到已安裝的 Claude / Codex / Gemini 時自動備份並接入審批 Hook",
+    "right_ear_style_label": "右耳狀態圖示風格",
+    "right_ear_style_desc": "選擇右耳額度環內狀態圖示的呈現樣式",
+    "right_ear_style_minimal": "極簡符號",
+    "right_ear_style_solid": "實心徽章"
   },
   "demo": {
     "badge": "瀏覽器預覽",
@@ -590,8 +617,87 @@
     "capsule_and_position": "膠囊與位置",
     "check_updates": "檢查更新",
     "update_available": "更新至 v{{version}}",
+    "guide": "使用說明與圖例",
     "about": "關於 Toprail",
     "github_homepage": "GitHub 主頁",
     "release_notes": "版本發行與更新日誌"
+  },
+  "about_view": {
+    "title": "關於 Toprail",
+    "subtitle": "跨平台 AI 程式設計 Agent 頂部指揮列",
+    "version_label": "目前版本",
+    "check_updates": "檢查更新",
+    "checking": "正在檢查更新…",
+    "up_to_date": "已是最新版本",
+    "update_available": "發現新版本 v{{version}}",
+    "install_now": "下載並安裝",
+    "installing": "正在安裝更新…",
+    "check_failed": "檢查更新失敗：{{error}}",
+    "github_repo": "GitHub 儲存庫",
+    "release_notes": "更新日誌",
+    "license_label": "授權條款",
+    "license_value": "MIT 授權條款",
+    "open_guide": "使用說明與圖例",
+    "open_guide_desc": "雙額度環、狀態圖示圖例、手勢與快捷鍵速查"
+  },
+  "guide_view": {
+    "title": "Toprail 使用說明與視覺圖例",
+    "subtitle": "收合態雙額度環、右耳狀態圖示、手勢操作與快捷鍵一覽",
+    "section_capsule": "收合態膠囊與雙額度環",
+    "capsule_desc": "左右雙耳對稱顯示即時訂閱額度環，中央區域保持精簡俐落。",
+    "left_ring_title": "左耳環 · 主週期（5h / 月度）",
+    "left_ring_desc": "環繞目前活躍的 Agent 圖示，顯示剩餘 5 小時或主週期配額。",
+    "right_ring_title": "右耳環 · 次週期（7d / 附加）",
+    "right_ring_desc": "環繞即時狀態圖示，顯示 7 天週額度或次週期配額（單週期時自動隱藏）。",
+    "multi_dots_title": "底部多 Agent 圓點指示",
+    "multi_dots_desc": "同時執行 2 個以上 Agent 時顯示；較寬的發光膠囊標示目前主工作階段。",
+    "multi_dots_dominant_label": "較寬發光短條 = 膠囊目前顯示的主會話",
+    "multi_dots_other_label": "小圓點 = 背景同時運行的其他會話（顏色代表各自狀態）",
+    "ring_thresholds_label": "額度環健康色階",
+    "threshold_healthy": "> 40% 充裕",
+    "threshold_caution": "15%–40% 偏低",
+    "threshold_low": "< 15% 告急",
+    "diagram_left_callout": "5h 主額度環",
+    "diagram_right_callout": "7d 週額度環",
+    "diagram_dots_callout": "多 Agent 指示點",
+    "section_icons": "右耳狀態圖示圖例",
+    "icons_style_hint": "目前顯示「{{style}}」風格 · 可隨時在設定中切換",
+    "icon_desc_thinking": "紫羅蘭律動三點 — 模型正在推理下一步方案",
+    "icon_desc_running_tool": "翠綠 >_ 終端提示符 — 正在執行指令、編輯或工具呼叫",
+    "icon_desc_compacting": "青色向內雙箭頭 — 正在壓縮整理對話上下文",
+    "icon_desc_waiting_approval": "脈動橙色盾牌 — 指令正等待你的權限核准",
+    "icon_desc_waiting_answer": "粉色問號 — Agent 提出問題，等待你的選擇",
+    "icon_desc_waiting_user": "琥珀色對話氣泡 — 等待你的後續指示",
+    "icon_desc_completed": "實心翠綠勾選徽章 — 本輪任務已順利完成",
+    "icon_desc_error": "玫紅叉號 — 觸發限流、驗證問題或工具執行失敗",
+    "icon_desc_idle": "置中彎月 — 待命中，目前無進行中的回合",
+    "section_dots": "狀態圓點與角標含義",
+    "dots_desc": "彩色圓點統一用於 AI 編隊行首、會話清單與膠囊底部多 Agent 指示條。",
+    "corner_dot_fleet_title": "編隊圖示右上角點",
+    "corner_dot_fleet_desc": "該 Agent 有活躍會話時亮起，圓點顏色對應其目前最高優先級狀態。",
+    "corner_dot_quota_title": "配額圖示右上角點",
+    "corner_dot_quota_desc": "表示已成功讀取到該 Agent 的即時方案額度或今日消費資料。",
+    "context_bar_title": "上下文佔用顏色",
+    "context_bar_desc": "常規（<60%）、偏高（60%–85% 琥珀黃）、接近上限（>85% 緋紅）。",
+    "section_gestures": "操作手勢與膠囊控制",
+    "gesture_hover_title": "懸停展開與點擊",
+    "gesture_hover_desc": "滑鼠懸停極簡膠囊即可橫向展開瀏覽狀態；點擊展開完整元件頂部列。",
+    "gesture_autotuck_title": "3.2 秒自動收攏",
+    "gesture_autotuck_desc": "收合面板或狀態變更提醒後，極簡模式會維持展開 3.2 秒再平滑縮回。",
+    "gesture_drag_title": "長按自由移動",
+    "gesture_drag_desc": "懸浮模式下，長按膠囊或拖曳頂部把手即可自由調整位置。",
+    "gesture_lock_title": "固定展開與右鍵選單",
+    "gesture_lock_desc": "點擊左下角鎖定按鈕固定頂部列；任意位置按右鍵即可開啟快捷控制。",
+    "section_shortcuts": "快捷鍵與核准安全防護",
+    "shortcuts_disabled_badge": "全域快速鍵未開啟",
+    "approval_allow_label": "核准待審指令",
+    "approval_deny_label": "拒絕待審指令",
+    "approval_safety_title": "高風險指令防護",
+    "approval_safety_desc": "偵測到破壞性指令（rm -rf、git push --force、sudo）時，將自動停用「始終允許」並要求明確確認。",
+    "section_agents": "支援的 AI 程式設計 Agent（8 款）",
+    "agents_desc": "透過本機 Hook、日誌與狀態列自動偵測，全程零雲端擷取。",
+    "agent_connected": "已連線",
+    "agent_detected": "已偵測",
+    "agent_ready": "支援接入"
   }
 }

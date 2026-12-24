@@ -551,7 +551,7 @@ fn doctor_json_reports_health_permissions_agents_and_sqlite_db() {
     assert!(report.sqlite_db.exists);
     assert!(report.sqlite_db.readable);
     assert_eq!(report.sqlite_db.session_count, Some(0));
-    assert_eq!(report.agents.len(), 5);
+    assert_eq!(report.agents.len(), 8);
 
     let claude = report
         .agents
@@ -697,11 +697,29 @@ fn install_and_uninstall_preserve_existing_user_hooks_and_statusline() {
         "my-custom-audit-hook"
     );
 
-    // 5. Verify Codex, Gemini, OpenCode, and Antigravity install & uninstall cleanly
+    // 5. Verify Codex, Gemini, OpenCode, Antigravity, WorkBuddy, Cursor, and Kiro install & uninstall cleanly
     fs::create_dir_all(home_dir.join(".codex")).unwrap();
     fs::create_dir_all(home_dir.join(".gemini")).unwrap();
     fs::create_dir_all(home_dir.join(".config/opencode")).unwrap();
     fs::create_dir_all(home_dir.join(".gemini/antigravity/brain")).unwrap();
+    fs::create_dir_all(home_dir.join(".workbuddy-ai")).unwrap();
+    fs::create_dir_all(home_dir.join(".cursor")).unwrap();
+    fs::create_dir_all(home_dir.join(".kiro")).unwrap();
+
+    fs::write(
+        home_dir.join(".workbuddy-ai/settings.json"),
+        serde_json::to_string_pretty(&json!({
+            "theme": "obsidian",
+            "hooks": {
+                "PreToolUse": [{
+                    "matcher": "",
+                    "hooks": [{ "type": "command", "command": "user-wb-hook" }]
+                }]
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
 
     assert_eq!(
         install_for_agent(&AgentId::Codex, &real_opts).status,
@@ -719,9 +737,52 @@ fn install_and_uninstall_preserve_existing_user_hooks_and_statusline() {
         install_for_agent(&AgentId::Antigravity, &real_opts).status,
         InstallStatus::AlreadyInstalled
     );
+    assert_eq!(
+        install_for_agent(&AgentId::WorkBuddy, &real_opts).status,
+        InstallStatus::Installed
+    );
+    assert!(home_dir
+        .join(".workbuddy-ai/settings.json.toprail.bak")
+        .exists());
+    assert_eq!(
+        install_for_agent(&AgentId::WorkBuddy, &real_opts).status,
+        InstallStatus::AlreadyInstalled
+    );
+    assert_eq!(
+        install_for_agent(&AgentId::Cursor, &real_opts).status,
+        InstallStatus::Installed
+    );
+    assert_eq!(
+        install_for_agent(&AgentId::Kiro, &real_opts).status,
+        InstallStatus::Installed
+    );
     assert!(home_dir
         .join(".config/opencode/plugins/toprail-bridge.js")
         .is_file());
+
+    assert_eq!(
+        uninstall_for_agent(&AgentId::WorkBuddy, &real_opts).status,
+        InstallStatus::Uninstalled
+    );
+    let wb_after: Value = serde_json::from_str(
+        &fs::read_to_string(home_dir.join(".workbuddy-ai/settings.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(wb_after["theme"], "obsidian");
+    assert_eq!(wb_after["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        wb_after["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
+        "user-wb-hook"
+    );
+
+    assert_eq!(
+        uninstall_for_agent(&AgentId::Cursor, &real_opts).status,
+        InstallStatus::Uninstalled
+    );
+    assert_eq!(
+        uninstall_for_agent(&AgentId::Kiro, &real_opts).status,
+        InstallStatus::Uninstalled
+    );
 
     assert_eq!(
         uninstall_for_agent(&AgentId::Codex, &real_opts).status,

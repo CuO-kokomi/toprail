@@ -2,7 +2,9 @@ import { useCallback, useEffect, type MouseEvent } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Activity,
+  BookOpen,
   History,
+  Info,
   Languages,
   Settings,
   Wrench,
@@ -12,7 +14,9 @@ import { useTranslation } from 'react-i18next';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { OverlayTab } from '@/types/protocol';
+import { AboutView } from '@/views/AboutView';
 import { CostDashboardView } from '@/views/CostDashboardView';
+import { GuideView } from '@/views/GuideView';
 import { HookDoctorView } from '@/views/HookDoctorView';
 import { SessionManagerView } from '@/views/SessionManagerView';
 import { SettingsView } from '@/views/SettingsView';
@@ -29,6 +33,8 @@ const TABS: Array<{ id: OverlayTab; Icon: typeof History }> = [
   { id: 'translator', Icon: Languages },
   { id: 'doctor', Icon: Wrench },
   { id: 'settings', Icon: Settings },
+  { id: 'guide', Icon: BookOpen },
+  { id: 'about', Icon: Info },
 ];
 
 export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) {
@@ -135,6 +141,8 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
           {overlayTab === 'translator' && <TranslatorView />}
           {overlayTab === 'doctor' && <HookDoctorView />}
           {overlayTab === 'settings' && <SettingsView />}
+          {overlayTab === 'guide' && <GuideView />}
+          {overlayTab === 'about' && <AboutView />}
         </main>
       </div>
     </div>

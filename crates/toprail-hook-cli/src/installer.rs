@@ -36,10 +36,10 @@ impl InstallOptions {
     }
 }
 
-/// Resolves target agents from `--agent <id|all>` (omitted or `"all"` selects all 5 primary agents).
+/// Resolves target agents from `--agent <id|all>` (omitted or `"all"` selects all 8 first-class agents).
 pub fn resolve_target_agents(agent_arg: Option<&str>) -> Vec<AgentId> {
     match agent_arg.map(str::trim) {
-        None | Some("") | Some("all") | Some("ALL") => AgentId::PRIMARY_V01.to_vec(),
+        None | Some("") | Some("all") | Some("ALL") => AgentId::ALL.to_vec(),
         Some(raw) => {
             let id = AgentId::from_str(raw).unwrap_or_else(|_| AgentId::Custom(raw.to_string()));
             vec![id]
@@ -125,6 +125,18 @@ pub fn install_for_agent(agent_id: &AgentId, opts: &InstallOptions) -> InstallRe
                 diff_preview: "passive_observation_no_hook_mutation_needed".to_string(),
             }],
         },
+        AgentId::WorkBuddy | AgentId::Cursor | AgentId::Kiro => install_json_hooks(
+            agent_id,
+            &config_file,
+            &[
+                ("SessionStart", false),
+                ("UserPromptSubmit", false),
+                ("PreToolUse", false),
+                ("PostToolUse", false),
+                ("Stop", false),
+            ],
+            opts,
+        ),
         _ => InstallReport {
             agent_id: agent_id.clone(),
             status: InstallStatus::SkippedNotFound,
@@ -145,7 +157,11 @@ pub fn uninstall_for_agent(agent_id: &AgentId, opts: &InstallOptions) -> Install
 
     match agent_id {
         AgentId::ClaudeCode => uninstall_claude_code(&config_file, opts),
-        AgentId::Codex | AgentId::GeminiCli => uninstall_json_hooks(agent_id, &config_file, opts),
+        AgentId::Codex
+        | AgentId::GeminiCli
+        | AgentId::WorkBuddy
+        | AgentId::Cursor
+        | AgentId::Kiro => uninstall_json_hooks(agent_id, &config_file, opts),
         AgentId::OpenCode => uninstall_opencode_plugin(&config_file, opts),
         AgentId::Antigravity => InstallReport {
             agent_id: agent_id.clone(),

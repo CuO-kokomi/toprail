@@ -55,7 +55,7 @@ pub struct CodexRolloutParsed {
     pub updated_at: DateTime<Utc>,
 }
 
-/// First-class adapter for OpenAI Codex CLI (`~/.codex/hooks.json` & `sessions/**/rollout-*.jsonl`).
+/// First-class adapter for OpenAI Codex (`~/.codex/hooks.json` & `sessions/**/rollout-*.jsonl`).
 ///
 /// Security invariant: strictly ZERO `~/.codex/auth.json` or Keychain scraping. All quota,
 /// context window, token, and passive session telemetry comes strictly from local rollout JSONL logs

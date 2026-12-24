@@ -97,7 +97,7 @@ pub struct SqliteDiagnostic {
 }
 
 /// Collects the full diagnostic report across runtime file, loopback server,
-/// all 5 primary AI coding agents, and the local SQLite FTS5 index.
+/// all 8 first-class AI coding agents, and the local SQLite FTS5 index.
 pub fn collect_doctor_report(opts: &DoctorOptions) -> DoctorReport {
     let runtime_exists = opts.runtime_path.exists();
     let (permissions_mode, permissions_ok) = if runtime_exists {
@@ -141,7 +141,7 @@ pub fn collect_doctor_report(opts: &DoctorOptions) -> DoctorReport {
         },
     };
 
-    let agents = AgentId::PRIMARY_V01
+    let agents = AgentId::ALL
         .iter()
         .map(|agent_id| inspect_agent(agent_id, opts.home_dir.as_deref(), opts.check_path_binaries))
         .collect();
@@ -266,6 +266,29 @@ pub(crate) fn agent_paths(
             let file = dir.join("brain");
             (dir, file, "agy")
         }
+        AgentId::WorkBuddy => {
+            let candidates = [
+                base.join(".workbuddy-ai"),
+                base.join(".workbuddy"),
+                base.join(".codebuddy"),
+            ];
+            let dir = candidates
+                .into_iter()
+                .find(|p| p.exists())
+                .unwrap_or_else(|| base.join(".workbuddy-ai"));
+            let file = dir.join("settings.json");
+            (dir, file, "workbuddy")
+        }
+        AgentId::Cursor => {
+            let dir = base.join(".cursor");
+            let file = dir.join("hooks.json");
+            (dir, file, "cursor")
+        }
+        AgentId::Kiro => {
+            let dir = base.join(".kiro");
+            let file = dir.join("settings.json");
+            (dir, file, "kiro-cli")
+        }
         _ => (base.clone(), base, ""),
     }
 }
@@ -278,11 +301,18 @@ fn inspect_agent(
     let (config_dir, config_file, binary_name) = agent_paths(agent_id, home);
     let binary_found = if check_path_binaries && !binary_name.is_empty() {
         find_binary_in_path(binary_name).is_some()
+            || match agent_id {
+                AgentId::WorkBuddy => find_binary_in_path("codebuddy").is_some(),
+                AgentId::Cursor => find_binary_in_path("cursor-agent").is_some(),
+                AgentId::Kiro => find_binary_in_path("kiro").is_some(),
+                _ => false,
+            }
     } else {
         false
     };
 
-    let config_dir_exists = config_dir.exists();
+    let secondary_installed = has_secondary_install(agent_id, home);
+    let config_dir_exists = config_dir.exists() || secondary_installed;
     let hooks_installed = match agent_id {
         AgentId::Antigravity => config_file.exists(),
         AgentId::OpenCode => config_file.is_file(),
@@ -314,6 +344,33 @@ pub(crate) fn file_contains_toprail_hook(path: &Path) -> bool {
     };
     let lower = content.to_ascii_lowercase();
     lower.contains("toprail") && (lower.contains(" hook ") || lower.contains("toprail-hook"))
+}
+
+fn has_secondary_install(agent_id: &AgentId, home: Option<&Path>) -> bool {
+    let Some(base) = home else {
+        return false;
+    };
+    match agent_id {
+        AgentId::WorkBuddy => {
+            base.join("Library/Application Support/CodeBuddyExtension")
+                .exists()
+                || base.join("AppData/Local/CodeBuddyExtension").exists()
+                || base.join(".local/share/CodeBuddyExtension").exists()
+        }
+        AgentId::Cursor => {
+            base.join("Library/Application Support/Cursor").exists()
+                || base.join("AppData/Roaming/Cursor").exists()
+                || base.join(".config/Cursor").exists()
+                || base.join(".config/cursor/auth.json").exists()
+        }
+        AgentId::Kiro => {
+            base.join("Library/Application Support/Kiro").exists()
+                || base.join("Library/Application Support/kiro-cli").exists()
+                || base.join("AppData/Roaming/Kiro").exists()
+                || base.join(".aws/sso/cache/kiro-auth-token.json").exists()
+        }
+        _ => false,
+    }
 }
 
 fn inspect_sqlite_db(config_dir: &Path) -> SqliteDiagnostic {
