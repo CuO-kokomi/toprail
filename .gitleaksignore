@@ -1,0 +1,8 @@
+# Historical synthetic SecretScrubber unit-test fixtures from initial commit dbd3404
+# (already refactored to runtime-constructed test strings in subsequent commits; zero real credentials).
+dbd34043bd5630e5ef2d17970054b7869cf1d1ad:crates/toprail-hook-cli/src/tests.rs:generic-api-key:40
+dbd34043bd5630e5ef2d17970054b7869cf1d1ad:crates/toprail-widgets/src/clipboard.rs:jwt:446
+dbd34043bd5630e5ef2d17970054b7869cf1d1ad:crates/toprail-core/src/secret_scrubber.rs:jwt:399
+dbd34043bd5630e5ef2d17970054b7869cf1d1ad:crates/toprail-core/src/secret_scrubber.rs:gcp-api-key:364
+dbd34043bd5630e5ef2d17970054b7869cf1d1ad:crates/toprail-core/src/secret_scrubber.rs:slack-bot-token:380
+dbd34043bd5630e5ef2d17970054b7869cf1d1ad:crates/toprail-core/src/secret_scrubber.rs:generic-api-key:420
