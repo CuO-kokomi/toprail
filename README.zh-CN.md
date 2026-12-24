@@ -1,18 +1,18 @@
 <h1 align="center">
   <a href="docs/media/toprail-zh-CN.mp4">
-    <img src="docs/media/hero-zh-CN.jpg" width="100%" alt="Toprail · AI 编程的灵动岛。Claude Code 正在构建，Codex CLI 正在编辑，Antigravity 正在思考。">
+    <img src="docs/media/hero-zh-CN.jpg" width="100%" alt="Toprail · AI 编程的灵动岛。Claude Code 正在构建，Codex 正在编辑，Antigravity 正在思考。">
   </a>
 </h1>
 
 <div align="center">
 
-**[下载 v1.1.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
+**[下载 v1.2.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.0)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
 
-macOS · Windows · Linux · [MIT 开源](LICENSE)
+v1.2.0 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 </div>
 
-**Toprail 把 AI 编程助手的进度和审批放在屏幕顶部。** Claude Code 在构建、Codex CLI 在改文件、Antigravity 在思考，抬眼就能看到。也支持 OpenCode 和 Gemini CLI。
+**Toprail 把 AI 编程助手的进度和审批放在屏幕顶部。** Claude Code 在构建、Codex 在改文件、Antigravity 在思考，抬眼就能看到。也支持 OpenCode、Gemini CLI、WorkBuddy、Cursor 与 Kiro。
 
 写到 `Hello,` 时，Claude Code 请求运行测试。点一下「允许」，接着敲完 `Toprail`。光标还在第 18 行。
 
@@ -27,16 +27,16 @@ macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 ## 下载与快速开始
 
-| 系统 | [v1.1.0 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0) |
+| 系统 | [v1.2.0 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.0) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64_en-US.msi) |
-| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_amd64.deb) |
+| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_x64_en-US.msi) |
+| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_amd64.deb) |
 
 <details>
 <summary>macOS 首次打开提示「Toprail.app 已损坏」？</summary>
 
-v1.1.0 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
+v1.2.0 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.0)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
 
 ```bash
 xattr -cr /Applications/Toprail.app
@@ -44,9 +44,9 @@ xattr -cr /Applications/Toprail.app
 
 </details>
 
-1. **启动 Toprail。** 按 `⌘⇧K`（macOS）或 `Ctrl+Shift+K`（Windows / Linux）打开命令面板。
-2. **接入智能体。** 进入「Hook 诊断」，选择要接入的工具。需要安装 Hook 的工具可先点「预览 Diff」，确认配置变更后再安装。
-3. **开始一次任务。** 把鼠标移到顶部胶囊上，展开查看进度。收到审批时，点绿色勾允许、红色叉拒绝，或在审批提示中使用 `Y` / `N`。
+1. **启动 Toprail。** 默认采用「浅色毛玻璃 + 透底双图标极简胶囊」，首次启动自动跟随系统语言并接入已检测到的智能体。按 `⌘⇧K`（macOS）或 `Ctrl+Shift+K`（Windows / Linux）可打开命令面板或内置「使用说明」。
+2. **管理接入。** 随时在「Hook 诊断」中查看连接状态或一键接入/卸载 Hook。
+3. **开始一次任务。** 鼠标移到双图标极简胶囊上会先横向拉开成标准栏，点击展开完整组件；收到审批时，点绿色勾允许、红色叉拒绝。
 
 <details>
 <summary>更习惯终端？用 CLI 预览、接入、检查或撤销</summary>
@@ -63,28 +63,32 @@ toprail doctor              # 检查 Hook 和本地连接
 
 </details>
 
-## 五个智能体，各自能做什么？
+## 八个智能体，各自能做什么？
 
-![五个受支持的智能体，中间依次为 Claude Code、Codex CLI 和 Antigravity，两侧为 OpenCode 和 Gemini CLI](docs/media/agents.jpg)
+![受支持的智能体，包含 Claude Code、Codex、Antigravity、OpenCode、Gemini CLI 以及 WorkBuddy、Cursor、Kiro](docs/media/agents.jpg)
 
 | 智能体 | 进度与交互 |
 | :--- | :--- |
 | **Claude Code** | 查看工具、子智能体、上下文和缓存倒计时。可允许一次、始终允许或拒绝。 |
-| **Codex CLI** | 跟踪工具、模型和当前轮次。允许或拒绝工具请求。 |
+| **Codex** | 跟踪工具、模型和当前轮次。允许或拒绝工具请求。 |
 | **Antigravity** | 跟踪会话和子智能体，分别查看 Gemini 与 Claude 配额，一键跳到工作区。 |
 | **OpenCode** | 实时查看工具活动，处理权限审批和结构化问答。 |
 | **Gemini CLI** | 查看模型轮次和工具调用。在执行前允许或拒绝，并附上理由。 |
+| **WorkBuddy** | 查看每月与赠送/额外额度、重置倒计时与最近会话，一键回到工作区。 |
+| **Cursor** | 跟踪套餐额度窗口、用量统计与近期工作区会话。 |
+| **Kiro** | 监控 Kiro 智能体状态、积分额度与近期会话。 |
 
 <details>
 <summary>接入方式、会话来源与恢复命令</summary>
 
-五个适配器都实现 [`AgentAdapter`](crates/toprail-adapters)，没有硬编码的主智能体。Toprail 用 SQLite FTS5 为本地会话建立全文索引。
+八个适配器均实现 [`AgentAdapter`](crates/toprail-adapters)，没有硬编码的主智能体。Toprail 自动按活跃度与已接入状态优先展示有用智能体，并用 SQLite FTS5 为本地会话建立全文索引。
 
 - **Claude Code**：读取 `~/.claude/settings.json` 中的 Hook 和 `statusLine` 配置，使用 `PermissionRequest` / `PreToolUse` 处理审批。会话来自 `~/.claude/projects/**/*.jsonl`。恢复命令：`claude --resume <id>`。
-- **Codex CLI**：通过 `~/.codex/hooks.json` 接入；从 `~/.codex/sessions/**/rollout-*.jsonl` 中读取 `token_count` 和 `rate_limits`。恢复命令：`codex resume <id>`。
+- **Codex**：通过 `~/.codex/hooks.json` 接入；从 `~/.codex/sessions/**/rollout-*.jsonl` 中读取 `token_count` 和 `rate_limits`。恢复命令：`codex resume <id>`。
 - **Antigravity**：监听 `~/.gemini/antigravity/brain/**/transcript.jsonl`，识别子智能体。会话恢复是工作区跳转，不代替工具审批。
 - **OpenCode**：对接本地 HTTP 服务的 `/global/event`、`/permission`、`/question`，会话与 Token 统计来自 `opencode.db`。恢复命令：`opencode -s <id>`。
 - **Gemini CLI**：通过 `~/.gemini/settings.json` 中的 `BeforeTool`、`AfterTool`、`BeforeModel` 接入，记录来自 `~/.gemini/tmp/*/chats/session-*.json`。恢复命令：`gemini --resume <id>`。
+- **WorkBuddy、Cursor 与 Kiro**：通过只读本地配额与会话读取器（并兼容 `~/.config/magpie/quotas.json` 回退）呈现套餐额度、重置倒计时与最近会话，不读取系统钥匙串。
 
 </details>
 
@@ -93,12 +97,12 @@ toprail doctor              # 检查 Hook 和本地连接
 ![配额卡显示 Codex 的 5 小时和 7 天剩余额度，费用卡按时间段估算开销，会话卡可恢复上次的任务](docs/media/usage-zh-CN.jpg)
 
 - **配额**：圆环显示剩余百分比和重置倒计时。以片中 Codex 为例，5 小时窗口还剩 78%，7 天窗口还剩 59%。
-- **费用**：切到费用视图，查看今天、近 7 天和近 30 天的用量。标为 `API $` 的金额按 API 价格估算，**不是订阅账单**。
+- **费用**：点击「今日 / 近 7 天 / 近 30 天」同步切换下方按智能体与按模型的明细，支持按「费用」或「Token 数」排行。标为 `API $` 的金额按 API 价格估算，**不是订阅账单**。
 - **会话**：按关键词、项目或智能体找回之前的对话。对支持恢复的会话，点「恢复」就能接着做。
 
 ## 11 个小组件，按你的习惯排
 
-只打开常用的组件，拖动即可排序。隐藏组件时，对应的后台轮询会暂停。收起后，胶囊可以贴顶或悬浮，也可以只保留配额环和任务状态两个图标。
+只打开常用的组件，拖动即可排序。隐藏组件时，对应的后台轮询会暂停。内置「浅色毛玻璃 / 黑曜石 / 磨砂玻璃 / 纯黑 / 全透明」五套外观，支持贴顶或悬浮，收起后默认以对称双环双图标极简胶囊呈现（左 5 小时额度环 + 右 7 天额度环与实时状态图标）。
 
 ![11 个可调顺序的小组件，包括智能体、配额与费用、会话、Git、专注、系统、端口、Docker、翻译、快捷启动与剪贴板](docs/media/widgets-zh-CN.jpg)
 
@@ -142,7 +146,7 @@ Toprail 无需账号，不收集使用分析。会话索引保存在本机。剪
 - 不读取第三方钥匙串、浏览器 Cookie 或 IDE `state.vscdb` 中的 OAuth 令牌。
 - Hook 服务只监听 `127.0.0.1` 的随机端口。`runtime.json` 记录本地凭据；服务检查 `Host` 和 `Origin`，并使用常量时间比较验证 Bearer 令牌。
 - 剪贴板遵循系统的敏感内容标记，`SecretScrubber` 过滤常见密钥与令牌格式。桌面端未运行时，`toprail-hook` 直接退出，避免阻塞智能体。
-- 内置更新器从 Releases 获取安装包，按 `SHA256SUMS.txt` 校验。可在设置中调整自动检查和自动安装。
+- 内置更新器从 Releases 获取安装包，按 `SHA256SUMS.txt` 校验。检测到新版本时支持弹窗提醒（立即更新 / 稍后再看 / 忽略此版本），也可在「关于」页面随时手动检查与设置。
 
 详见 [安全模型与漏洞报告](SECURITY.md)。
 

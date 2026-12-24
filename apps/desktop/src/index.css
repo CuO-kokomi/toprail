@@ -196,6 +196,29 @@
   padding: 12px;
 }
 
+/* Frameless macOS/Linux Overlay fills 100% of its transparent window bounds (`padding: 0`), so
+ * any outer CSS box-shadow on `.toprail-overlay-shell` paints into the 4 square corners outside
+ * the 24px rounded radius and clips sharply into visible corner triangles. Strip outer shadow on
+ * frameless non-Windows Overlay windows, and cap Windows Overlay shadow strictly within its 12px
+ * outer frame padding so Light Frost and dark themes alike stay cleanly rounded with zero bleed. */
+[data-platform="other"] .toprail-overlay-frame[data-preview="false"] .toprail-overlay-shell {
+  box-shadow: none !important;
+}
+
+[data-platform="other"][data-glass-theme="light"] .toprail-overlay-frame[data-preview="false"] .toprail-overlay-shell {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+[data-platform="windows"] .toprail-overlay-frame[data-preview="false"] .toprail-overlay-shell {
+  box-shadow: 0 3px 8px -2px rgba(0, 0, 0, 0.36) !important;
+}
+
+[data-platform="windows"][data-glass-theme="light"] .toprail-overlay-frame[data-preview="false"] .toprail-overlay-shell {
+  box-shadow:
+    0 3px 8px -2px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
 [data-platform="windows"][data-glass-theme="clear"] .toprail-overlay-shell {
   --toprail-glass-bg: rgba(8, 10, 14, 0.62);
 }

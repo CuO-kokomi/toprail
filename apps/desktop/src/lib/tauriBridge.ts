@@ -701,7 +701,7 @@ export const tauriBridge = {
 
   getUpdateStatus(): Promise<UpdateStatus> {
     return safeInvoke('get_update_status', undefined, () => ({
-      current_version: '1.1.0',
+      current_version: '1.2.0',
       phase: 'idle',
       latest_version: null,
       release_notes: null,
@@ -720,9 +720,9 @@ export const tauriBridge = {
 
   checkForUpdates(): Promise<UpdateStatus> {
     return safeInvoke('check_for_updates', undefined, () => ({
-      current_version: '1.1.0',
+      current_version: '1.2.0',
       phase: 'up_to_date',
-      latest_version: '1.1.0',
+      latest_version: '1.2.0',
       release_notes: null,
       release_url: 'https://github.com/CuO-kokomi/toprail/releases',
       published_at: null,
@@ -739,9 +739,9 @@ export const tauriBridge = {
 
   installAvailableUpdate(): Promise<UpdateStatus> {
     return safeInvoke('install_available_update', undefined, () => ({
-      current_version: '1.1.0',
+      current_version: '1.2.0',
       phase: 'up_to_date',
-      latest_version: '1.1.0',
+      latest_version: '1.2.0',
       release_notes: null,
       release_url: 'https://github.com/CuO-kokomi/toprail/releases',
       published_at: null,

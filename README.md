@@ -1,18 +1,18 @@
 <h1 align="center">
   <a href="docs/media/toprail-en.mp4">
-    <img src="docs/media/hero-en.jpg" width="100%" alt="Toprail — A Dynamic Island for AI coding. Claude Code is building, Codex CLI is editing, and Antigravity is thinking.">
+    <img src="docs/media/hero-en.jpg" width="100%" alt="Toprail — A Dynamic Island for AI coding. Claude Code is building, Codex is editing, and Antigravity is thinking.">
   </a>
 </h1>
 
 <div align="center">
 
-**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
+**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.0)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
 
-v1.1.0 · macOS · Windows · Linux · [MIT](LICENSE)
+v1.2.0 · macOS · Windows · Linux · [MIT](LICENSE)
 
 </div>
 
-**Toprail puts agent activity and approvals at the top of your screen.** See what Claude Code is building, which file Codex CLI is editing, and when Antigravity is thinking. OpenCode and Gemini CLI work here too.
+**Toprail puts agent activity and approvals at the top of your screen.** See what Claude Code is building, which file Codex is editing, and when Antigravity is thinking. OpenCode, Gemini CLI, WorkBuddy, Cursor, and Kiro work here too.
 
 Halfway through typing `Hello, Toprail`, Claude Code asks to run `npm test`. Click **Allow** and keep typing. Your cursor is still on line 18.
 
@@ -27,16 +27,16 @@ Halfway through typing `Hello, Toprail`, Claude Code asks to run `npm test`. Cli
 
 ## Download & Quick Start
 
-| Platform | [v1.1.0 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0) |
+| Platform | [v1.2.0 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.0) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_x64_en-US.msi) |
-| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.1.0/Toprail_1.1.0_amd64.deb) |
+| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_x64_en-US.msi) |
+| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.0/Toprail_1.2.0_amd64.deb) |
 
 <details>
 <summary>Does macOS say “Toprail.app is damaged” on first launch?</summary>
 
-The v1.1.0 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.1.0) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
+The v1.2.0 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.0) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
 
 ```bash
 xattr -cr /Applications/Toprail.app
@@ -44,9 +44,9 @@ xattr -cr /Applications/Toprail.app
 
 </details>
 
-1. **Launch Toprail.** Press `⌘⇧K` on macOS or `Ctrl+Shift+K` on Windows and Linux to open the palette.
-2. **Connect your agents.** Open **Hook Setup** and pick an agent. For integrations that use hooks, choose **Preview Diff** to review the changes before installing.
-3. **Start a task.** Hover over the pill to see what is running. When a request appears, click the green check to allow it or the red cross to deny it. You can also use `Y` or `N` in the approval prompt.
+1. **Launch Toprail.** Toprail opens in **Light Frost** glass with the compact dual-ring capsule and auto-detects your system language and installed agents. Press `⌘⇧K` (macOS) or `Ctrl+Shift+K` (Windows / Linux) to open the palette or the built-in **Guide**.
+2. **Connect your agents.** Detected hooks can be wired automatically on startup, or managed anytime from **Hook Doctor**.
+3. **Start a task.** Hover over the compact 2-icon pill to stretch it into the status bar, and click to expand the full widget strip. When a request appears, click the green check to allow it or the red cross to deny it.
 
 <details>
 <summary>Prefer the terminal? Preview, install, check, or remove hooks</summary>
@@ -65,26 +65,30 @@ To target one integration, use `toprail install --agent claude-code`. To remove 
 
 ## Supported agents
 
-![Supported agents: Claude Code, Codex CLI, and Antigravity in the center, with OpenCode and Gemini CLI on either side](docs/media/agents.jpg)
+![Supported agents: Claude Code, Codex, and Antigravity in the center, with OpenCode and Gemini CLI on either side](docs/media/agents.jpg)
 
 | Agent | Activity and controls |
 | :--- | :--- |
 | **Claude Code** | Track tools, subagents, context, and cache expiry. Allow once, always allow, or deny. |
-| **Codex CLI** | See the current tool, model, and turn. Allow or deny tool requests. |
+| **Codex** | See the current tool, model, and turn. Allow or deny tool requests. |
 | **Antigravity** | Follow sessions and subagents. Check separate quotas for Gemini and Claude. Jump to the workspace. |
 | **OpenCode** | Follow tool activity, approve requests, and answer structured questions. |
 | **Gemini CLI** | Track model turns. Allow or deny tools before they run and give a reason. |
+| **WorkBuddy** | Monitor sessions, monthly & bonus credit quotas, and jump back to active workspaces. |
+| **Cursor** | Track plan quota windows, usage telemetry, and recent workspace sessions. |
+| **Kiro** | Monitor Kiro agent activity, credit quotas, and recent sessions. |
 
 <details>
 <summary>Integrations, local history, and resume commands</summary>
 
-All five adapters implement [`AgentAdapter`](crates/toprail-adapters). No agent is hardcoded as the default. Toprail indexes local sessions with SQLite FTS5.
+All eight adapters implement [`AgentAdapter`](crates/toprail-adapters). No agent is hardcoded as the default. Toprail prioritizes active/configured agents automatically and indexes local sessions with SQLite FTS5.
 
 - **Claude Code** uses hooks and `statusLine` in `~/.claude/settings.json`, with `PermissionRequest` and `PreToolUse` for approvals. Session files live in `~/.claude/projects/**/*.jsonl`. Resume with `claude --resume <id>`.
-- **Codex CLI** uses `~/.codex/hooks.json` and reads `token_count` and `rate_limits` from `~/.codex/sessions/**/rollout-*.jsonl`. Resume with `codex resume <id>`.
+- **Codex** uses `~/.codex/hooks.json` and reads `token_count` and `rate_limits` from `~/.codex/sessions/**/rollout-*.jsonl`. Resume with `codex resume <id>`.
 - **Antigravity** watches `~/.gemini/antigravity/brain/**/transcript.jsonl` and discovers subagents. Its integration returns you to the workspace rather than handling tool approvals.
 - **OpenCode** connects to the local daemon at `/global/event`, `/permission`, and `/question`. Session and token data come from `opencode.db`. Resume with `opencode -s <id>`.
 - **Gemini CLI** uses `BeforeTool`, `AfterTool`, and `BeforeModel` hooks in `~/.gemini/settings.json` plus the session data in `~/.gemini/tmp/*/chats/session-*.json`. Resume with `gemini --resume <id>`.
+- **WorkBuddy, Cursor & Kiro** use read-only local quota & session readers (plus optional `~/.config/magpie/quotas.json` fallback) to display live plan quotas, reset countdowns, and recent sessions without touching system keychains.
 
 </details>
 
@@ -93,12 +97,12 @@ All five adapters implement [`AgentAdapter`](crates/toprail-adapters). No agent 
 ![Codex quota rings show 5-hour and 7-day balances, an API cost card breaks down estimates by period, and a Resume button opens a recent session](docs/media/usage-en.jpg)
 
 - **Quota.** See how much is left and when each window resets. In the film, Codex has 78% left for the five-hour window and 59% for the seven-day window.
-- **Cost.** Switch to estimates for today, the last seven days, or the last 30 days. Figures marked `API $` use API-equivalent pricing. **They are not your subscription bill.**
+- **Cost.** Switch between **Today**, **Last 7d**, and **Last 30d** to filter per-agent and per-model breakdowns below, and toggle between **USD Cost** and **Token** rankings. Figures marked `API $` use API-equivalent pricing. **They are not your subscription bill.**
 - **Sessions.** Search by keyword, project, or agent. Select **Resume** to pick up a supported session in your terminal.
 
 ## 11 modular widgets
 
-Turn on what you need and drag the widgets into order. Hidden widgets pause their background polling. Keep the pill at the top edge, float it elsewhere, or collapse it to a quota ring and a live status icon.
+Turn on what you need and drag the widgets into order. Hidden widgets pause their background polling. Switch freely between **Light Frost**, **Obsidian**, **Frosted**, **Pitch Black**, and **Clear** themes, dock at the top edge or float anywhere, and glance at the symmetrical dual-ring compact capsule (left 5h ring + right 7d ring & live status icon).
 
 ![Eleven movable widgets: agent activity, usage, sessions, Git, focus timer, system stats, ports, Docker, translator, quick launch, and clipboard](docs/media/widgets-en.jpg)
 
@@ -142,7 +146,7 @@ Toprail requires no account and collects no usage analytics. Session indexes sta
 - Toprail does not read third-party Keychain items, browser cookies, or OAuth tokens from IDE `state.vscdb` files.
 - The hook service listens on a random port on `127.0.0.1`. It uses local credentials in `runtime.json`, checks `Host` and `Origin`, and compares bearer tokens in constant time.
 - The clipboard honors system markers for concealed content. `SecretScrubber` filters common key and token formats. When the desktop app is not running, `toprail-hook` exits instead of blocking the agent.
-- The updater downloads releases and checks them against `SHA256SUMS.txt`. Configure automatic checks and installation in Settings.
+- The updater downloads releases and checks them against `SHA256SUMS.txt`. Manage automatic checks, updates, or skipped versions in **About**, or respond directly in the update prompt modal.
 
 Read the [security model and reporting policy](SECURITY.md).
 

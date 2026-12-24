@@ -799,7 +799,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       const prev = get().updateStatus;
       set({
         updateStatus: {
-          current_version: prev?.current_version ?? '1.1.0',
+          current_version: prev?.current_version ?? '1.2.0',
           phase: 'error',
           latest_version: prev?.latest_version ?? null,
           release_notes: prev?.release_notes ?? null,

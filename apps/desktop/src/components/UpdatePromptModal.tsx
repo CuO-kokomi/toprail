@@ -51,7 +51,7 @@ export function UpdatePromptModal({ onDismissOverlay }: UpdatePromptModalProps) 
     return null;
   }
 
-  const currentVersion = updateStatus?.current_version || '1.1.0';
+  const currentVersion = updateStatus?.current_version || '1.2.0';
   const releaseNotes = updateStatus?.release_notes?.trim() || null;
 
   const handleRemindLater = () => {

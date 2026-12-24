@@ -113,7 +113,7 @@ export function AboutView({ compact = false, onClose }: ViewProps) {
   }, []);
 
   const currentVersion =
-    tauriVersion || updateStatus?.current_version || packageJson.version || '1.1.0';
+    tauriVersion || updateStatus?.current_version || packageJson.version || '1.2.0';
   const phase = checkingLocal ? 'checking' : (updateStatus?.phase ?? 'idle');
   const isBusy =
     phase === 'checking' ||

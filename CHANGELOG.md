@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.2.0] — 2026-12-24
+
+### Added
+- **Light Frost & Pitch Black Glass Themes (Light Frost Now Default)**:
+  - Added **Light Frost** (`light`) with native macOS `NSAppearanceNameVibrantLight` vibrancy and Windows DirectComposition light acrylic frosted glass, crisp milky-white cards, and full dark-ink contrast across the HUD, Palette Overlay, popovers, and inputs.
+  - Added **Pitch Black** (`pure_black`) OLED obsidian bezel (`#06070B`) with graphite cards (`#20222A`) and a curved specular glass rim with OS washout disabled.
+  - Unified fresh-install defaults across macOS, Windows, and Linux: **Light Frost** glass theme, **Floating Top** capsule aligned flush with maximized app windows, **Compact 2-Icon Capsule** enabled, and **Translucent Glass** collapsed pill background.
+- **3 New AI Coding Agents (8 Total)**: Added read-only quota, session, and hook/activity adapters for **WorkBuddy** (with official brand icon), **Cursor**, and **Kiro** (with Magpie-inspired read-only quota readers and smart 8-agent prioritization across Fleet, Quota, Sessions, Cost Dashboard, and Hook Doctor).
+- **Symmetrical Dual-Ring Capsule & Redesigned Right-Ear Status Icons**:
+  - Left ear displays the `5h` / primary quota ring and the right ear mirrors it with the `7d` / secondary quota ring around a redesigned dynamic status icon (plump 3-dot violet wave for *Thinking*, centered crescent moon for *Idle*, solid emerald check for *Completed*).
+  - Added selectable right-ear icon style (**Minimal** vs **Solid**) in Settings and inside the built-in Guide.
+- **Built-in Visual Guide & Dedicated About Panel**:
+  - New **Guide** tab explaining the dual-ring capsule, multi-agent bottom dots (`━━` dominant vs `•` concurrent), all 9 live status icons, color/context legends, gestures, dynamic shortcuts, and all 8 supported agents.
+  - New **About** panel featuring the Toprail app icon, version info, GitHub links, and consolidated **Software Update** controls.
+- **Update Available Reminder Modal**: Automatically notifies you when a newer GitHub Release is available, with **Update Now**, **Remind Me Later**, and **Skip This Version** (`ignored_update_version` persisted in `settings.json`).
+- **Interactive Cost Dashboard Time Ranges & Token Rankings**: Clicking **Today**, **Last 7d**, or **Last 30d** dynamically updates the per-agent and per-model breakdowns below, with a toggle between **USD Cost** and **Token Count** rankings.
+- **OS Locale Auto-Detection & Fully Localized System Tray**: First launch automatically selects your OS language across all 10 supported locales, and switching languages immediately updates both the UI and the native OS System Tray menu.
+
+### Changed
+- **Renamed "Codex CLI" → "Codex"** across all UI surfaces, adapters, docs, and 10 locales.
+- **Streamlined Navigation & Interaction**:
+  - Two-stage hover/click capsule feel in Compact 2-Icon mode: hover stretches smoothly to the standard bar, click expands the full HUD, and collapsing holds briefly (3.2s) in stretched state before retracting back into the 2-icon pill.
+  - Flattened the HUD right-click menu (direct access to Appearance, Capsule & Position, Guide, and About; removed redundant Lock Open item).
+  - Organized Translator providers into three clear groups (**Free**, **Local**, **Cloud**) with the input box above the translate button.
+  - Simplified Quick Launch app-addition flow and removed the non-functional Preview Diff button from Hook Doctor.
+  - Enabled automatic hook wiring on first launch (`auto_install_hooks`) for detected agents.
+
+### Fixed
+- **Overlay Window Square Corner Bleed**: Disabled native window shadow on the frameless Palette Overlay and stripped/clamped outer CSS drop-shadow on `.toprail-overlay-shell` so Light Frost and dark overlays have zero rectangular corner artifacts on macOS, Windows, and Linux.
+- **Default Floating Capsule Vertical Alignment**: Aligned `FloatingTop` default Y with `monitor.top_safe_inset` so the capsule sits flush with the top edge of regular maximized app windows.
+- **Clipboard History Reordering**: Suppressing self-writes when copying an existing clipboard entry prevents copied items from jumping unexpectedly to the top of the list.
+- **WorkBuddy Quota Labels**: Distinguished `Extra` / `Bonus` / `Trial` / `On-Demand` credit pools from monthly quotas instead of showing duplicate "Monthly" labels.
+
+---
+
 ## [1.1.0] — 2026-12-21
 
 ### Added

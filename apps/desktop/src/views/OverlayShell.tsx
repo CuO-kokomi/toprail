@@ -82,6 +82,7 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
 
   return (
     <div
+      data-preview={isPreview ? 'true' : 'false'}
       className={`toprail-overlay-frame flex w-full h-full items-center justify-center ${isPreview ? 'p-3' : 'p-0'}`}
     >
       <div

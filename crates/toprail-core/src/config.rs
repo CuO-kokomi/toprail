@@ -455,17 +455,17 @@ impl Default for AppSettings {
 
         Self {
             locale: "en".to_string(),
-            placement: PlacementMode::FlushTop,
-            glass_theme: GlassTheme::Obsidian,
+            placement: PlacementMode::FloatingTop,
+            glass_theme: GlassTheme::Light,
             overlay_mode: OverlayMode::CenteredOverlay,
             peek_notifications: true,
-            peek_on_status_change: true,
+            peek_on_status_change: false,
             show_collapsed_quota_ring: true,
             collapsed_quota_ring_mode: CollapsedQuotaRingMode::FiveHour,
             flush_collapsed_top_rounded: false,
-            collapsed_glass_style: CollapsedGlassStyle::Auto,
+            collapsed_glass_style: CollapsedGlassStyle::Glass,
             right_ear_icon_style: RightEarIconStyle::Minimal,
-            compact_collapsed_pill: false,
+            compact_collapsed_pill: true,
             floating_offset_x: None,
             floating_offset_y: None,
             desktop_notifications: true,
@@ -778,7 +778,12 @@ mod tests {
     #[test]
     fn glass_theme_serde_roundtrip_and_default() {
         assert_eq!(GlassTheme::default(), GlassTheme::Obsidian);
-        assert_eq!(AppSettings::default().glass_theme, GlassTheme::Obsidian);
+        let defaults = AppSettings::default();
+        assert_eq!(defaults.glass_theme, GlassTheme::Light);
+        assert_eq!(defaults.placement, PlacementMode::FloatingTop);
+        assert_eq!(defaults.collapsed_glass_style, CollapsedGlassStyle::Glass);
+        assert!(defaults.compact_collapsed_pill);
+        assert!(!defaults.peek_on_status_change);
 
         let cases = [
             (GlassTheme::Obsidian, "\"obsidian\""),
