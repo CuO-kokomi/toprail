@@ -1138,24 +1138,48 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
         let mut interval = tokio::time::interval(Duration::from_secs(6 * 3600));
         loop {
             interval.tick().await;
-            let (auto_check, auto_install) = state_upd
+            let (auto_check, auto_install, ignored_version) = state_upd
                 .settings
                 .lock()
-                .map(|s| (s.auto_check_updates, s.auto_install_updates))
-                .unwrap_or((true, false));
+                .map(|s| {
+                    (
+                        s.auto_check_updates,
+                        s.auto_install_updates,
+                        s.ignored_update_version.clone(),
+                    )
+                })
+                .unwrap_or((true, false, None));
             if !auto_check {
                 continue;
             }
             let status = crate::updater::check_for_updates(&app_upd, &state_upd).await;
-            if status.phase == crate::updater::UpdatePhase::Available && auto_install {
-                tracing::info!(
-                    latest = ?status.latest_version,
-                    "auto_install_updates enabled; downloading and installing GitHub release"
-                );
-                if let Err(err) =
-                    crate::updater::install_available_update(&app_upd, &state_upd).await
-                {
-                    tracing::warn!(error = %err, "automatic update install failed");
+            if status.phase == crate::updater::UpdatePhase::Available {
+                if toprail_core::config::is_update_version_ignored(
+                    ignored_version.as_deref(),
+                    status.latest_version.as_deref(),
+                ) {
+                    tracing::info!(
+                        latest = ?status.latest_version,
+                        "skipping ignored Toprail release version"
+                    );
+                    continue;
+                }
+                if auto_install {
+                    tracing::info!(
+                        latest = ?status.latest_version,
+                        "auto_install_updates enabled; downloading and installing GitHub release"
+                    );
+                    if let Err(err) =
+                        crate::updater::install_available_update(&app_upd, &state_upd).await
+                    {
+                        tracing::warn!(error = %err, "automatic update install failed");
+                    }
+                } else {
+                    tracing::info!(
+                        latest = ?status.latest_version,
+                        "new Toprail release available; opening update reminder dialog"
+                    );
+                    let _ = open_or_toggle_overlay(&app_upd, true, Some(OverlayTab::About));
                 }
             }
         }

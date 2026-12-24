@@ -699,5 +699,15 @@
     "agent_connected": "연결됨",
     "agent_detected": "감지됨",
     "agent_ready": "지원됨"
+  },
+  "update_modal": {
+    "badge": "새 버전 알림",
+    "title": "Toprail v{{version}} 출시",
+    "subtitle": "GitHub에 새 버전이 출시되었습니다. 지금 업데이트하거나 나중에 보기, 이 버전 건너뛰기를 선택할 수 있습니다.",
+    "release_notes": "변경 사항",
+    "update_now": "지금 업데이트",
+    "remind_later": "나중에 보기",
+    "skip_version": "이 버전 건너뛰기",
+    "ignored_badge": "건너뜀"
   }
 }

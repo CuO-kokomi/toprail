@@ -165,6 +165,17 @@ pub fn detect_system_locale() -> String {
     "en".to_string()
 }
 
+/// Returns `true` when `latest` matches the user's `ignored` version (ignoring whitespace and leading `v`/`V`).
+pub fn is_update_version_ignored(ignored: Option<&str>, latest: Option<&str>) -> bool {
+    let (Some(ign), Some(lat)) = (ignored, latest) else {
+        return false;
+    };
+    let norm = |s: &str| s.trim().trim_start_matches(['v', 'V']).to_ascii_lowercase();
+    let a = norm(ign);
+    let b = norm(lat);
+    !a.is_empty() && a == b
+}
+
 /// Returns `~/.config/toprail` (Linux/macOS XDG-aligned fallback) or OS standard config dir.
 pub fn config_dir() -> PathBuf {
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
@@ -392,6 +403,9 @@ pub struct AppSettings {
     /// Automatically download and install updates when a newer GitHub Release is detected.
     #[serde(default)]
     pub auto_install_updates: bool,
+    /// Optional release version (e.g. `"1.2.0"`) that the user chose to skip / ignore.
+    #[serde(default)]
+    pub ignored_update_version: Option<String>,
     /// Automatically back up and wire hooks for detected AI coding agents on startup.
     #[serde(default = "default_true")]
     pub auto_install_hooks: bool,
@@ -459,6 +473,7 @@ impl Default for AppSettings {
             launch_at_login: true,
             auto_check_updates: true,
             auto_install_updates: false,
+            ignored_update_version: None,
             auto_install_hooks: true,
             translator_auto_copy: false,
             clipboard_opt_in: false,

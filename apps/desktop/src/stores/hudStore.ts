@@ -108,6 +108,7 @@ interface HudStoreState {
   doctorReport: DoctorReport | null;
   installPreview: InstallReport | null;
   updateStatus: UpdateStatus | null;
+  updatePromptSnoozedVersion: string | null;
 
   // Actions
   hydrate: () => Promise<void>;
@@ -181,6 +182,8 @@ interface HudStoreState {
   checkForUpdates: () => Promise<void>;
   installAvailableUpdate: () => Promise<void>;
   applyUpdateStatus: (status: UpdateStatus) => void;
+  snoozeUpdatePrompt: (version: string) => void;
+  skipUpdateVersion: (version: string) => Promise<void>;
 
   // Incoming Tauri push handlers
   applyFleetUpdate: (fleet: SessionFleetState) => void;
@@ -243,6 +246,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   doctorReport: null,
   installPreview: null,
   updateStatus: null,
+  updatePromptSnoozedVersion: null,
 
   hydrate: async () => {
     try {
@@ -815,6 +819,13 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   },
 
   applyUpdateStatus: (updateStatus) => set({ updateStatus }),
+
+  snoozeUpdatePrompt: (version) => set({ updatePromptSnoozedVersion: version }),
+
+  skipUpdateVersion: async (version) => {
+    set({ updatePromptSnoozedVersion: version });
+    await get().updateSettings({ ignored_update_version: version });
+  },
 
   applyOpenOverlayTab: (payload) =>
     set((state) => ({

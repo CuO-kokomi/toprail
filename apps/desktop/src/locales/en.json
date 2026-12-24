@@ -699,5 +699,15 @@
     "agent_connected": "Connected",
     "agent_detected": "Detected",
     "agent_ready": "Supported"
+  },
+  "update_modal": {
+    "badge": "Update Available",
+    "title": "Toprail v{{version}} is Ready",
+    "subtitle": "A new version of Toprail has been released on GitHub. Update now or choose when to be reminded.",
+    "release_notes": "What's New",
+    "update_now": "Update Now",
+    "remind_later": "Remind Me Later",
+    "skip_version": "Skip This Version",
+    "ignored_badge": "Skipped"
   }
 }

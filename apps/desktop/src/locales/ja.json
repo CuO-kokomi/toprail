@@ -699,5 +699,15 @@
     "agent_connected": "接続済",
     "agent_detected": "検出済",
     "agent_ready": "対応"
+  },
+  "update_modal": {
+    "badge": "アップデート利用可能",
+    "title": "Toprail v{{version}} が公開されました",
+    "subtitle": "GitHub に新しいバージョンがあります。今すぐ更新するか、後で確認・このバージョンをスキップできます。",
+    "release_notes": "更新内容",
+    "update_now": "今すぐ更新",
+    "remind_later": "後で確認",
+    "skip_version": "このバージョンを無視",
+    "ignored_badge": "無視済み"
   }
 }

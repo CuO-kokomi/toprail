@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { UpdatePromptModal } from '@/components/UpdatePromptModal';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { OverlayTab } from '@/types/protocol';
@@ -144,6 +145,9 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
           {overlayTab === 'guide' && <GuideView />}
           {overlayTab === 'about' && <AboutView />}
         </main>
+
+        {/* Update Available Modal (Update Now / Remind Me Later / Skip This Version) */}
+        <UpdatePromptModal onDismissOverlay={handleClose} />
       </div>
     </div>
   );

@@ -242,30 +242,41 @@ export function AboutView({ compact = false, onClose }: ViewProps) {
               )}
 
               <div className="min-w-0">
-                <div className="text-[13.5px] font-bold text-white leading-tight">
-                  {phase === 'checking'
-                    ? t('about_view.checking')
-                    : phase === 'up_to_date'
-                      ? t('about_view.up_to_date')
-                      : phase === 'available' && updateStatus?.latest_version
-                        ? t('about_view.update_available', {
-                            version: updateStatus.latest_version,
-                          })
-                        : phase === 'downloading'
-                          ? t('settings_view.update_status_downloading', {
-                              percent: Math.round(updateStatus?.progress_percent ?? 0),
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="text-[13.5px] font-bold text-white leading-tight">
+                    {phase === 'checking'
+                      ? t('about_view.checking')
+                      : phase === 'up_to_date'
+                        ? t('about_view.up_to_date')
+                        : phase === 'available' && updateStatus?.latest_version
+                          ? t('about_view.update_available', {
+                              version: updateStatus.latest_version,
                             })
-                          : phase === 'verifying'
-                            ? t('settings_view.update_status_verifying')
-                            : phase === 'installing'
-                              ? t('about_view.installing')
-                              : phase === 'ready_to_restart'
-                                ? t('settings_view.update_status_ready')
-                                : phase === 'error'
-                                  ? t('about_view.check_failed', {
-                                      error: updateStatus?.error ?? t('common.unknown'),
-                                    })
-                                  : t('about_view.check_updates')}
+                          : phase === 'downloading'
+                            ? t('settings_view.update_status_downloading', {
+                                percent: Math.round(updateStatus?.progress_percent ?? 0),
+                              })
+                            : phase === 'verifying'
+                              ? t('settings_view.update_status_verifying')
+                              : phase === 'installing'
+                                ? t('about_view.installing')
+                                : phase === 'ready_to_restart'
+                                  ? t('settings_view.update_status_ready')
+                                  : phase === 'error'
+                                    ? t('about_view.check_failed', {
+                                        error: updateStatus?.error ?? t('common.unknown'),
+                                      })
+                                    : t('about_view.check_updates')}
+                  </div>
+                  {phase === 'available' &&
+                    updateStatus?.latest_version &&
+                    settings.ignored_update_version &&
+                    settings.ignored_update_version.trim().replace(/^v/i, '').toLowerCase() ===
+                      updateStatus.latest_version.trim().replace(/^v/i, '').toLowerCase() && (
+                      <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10.5px] font-semibold text-white/60">
+                        {t('update_modal.ignored_badge')}
+                      </span>
+                    )}
                 </div>
                 <div className="text-[11.5px] text-white/55 tabular-nums mt-0.5">
                   {t('about_view.version_label')}: v{currentVersion}
