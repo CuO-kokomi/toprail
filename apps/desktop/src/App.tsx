@@ -142,10 +142,12 @@ export default function App() {
     /win/i.test(navigator.platform || navigator.userAgent);
   // macOS (`NSVisualEffectView`) and Windows (`Windows.UI.Composition` `HostBackdropBrush` +
   // `D2D1GaussianBlur` clipped to exact island corners) both composite real GPU-accelerated
-  // behind-window blur under the transparent WebView. `clear` disables native blur on all OSes.
+  // behind-window blur under the transparent WebView. `clear` and `pure_black` disable native
+  // blur on all OSes so `pure_black` stays true glossy OLED black over white windows without washout.
   const usesNativeVibrancy =
     inTauri &&
     settings.glass_theme !== 'clear' &&
+    settings.glass_theme !== 'pure_black' &&
     (windowingCapability !== null
       ? windowingCapability === 'mac_os_ns_panel' ||
         windowingCapability === 'windows_win32_topmost'

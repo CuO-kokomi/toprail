@@ -510,6 +510,8 @@
     "glass_label": "Tema de vidro",
     "glass_obsidian": "Obsidiana (Profundo)",
     "glass_frosted": "Fosco (Translúcido)",
+    "glass_light": "Fosco claro (Luminoso)",
+    "glass_pure_black": "Preto puro (OLED)",
     "glass_clear": "Claro (transparente)",
     "overlay_mode_label": "Modo da paleta",
     "overlay_centered": "Overlay Spotlight centralizado",

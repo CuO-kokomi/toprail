@@ -38,6 +38,39 @@ const TERMINALS = [
 ];
 const EDITORS = ['VS Code', 'Cursor', 'Zed', 'Neovim', 'IntelliJ IDEA'];
 
+const GLASS_THEME_OPTIONS: ReadonlyArray<{
+  id: GlassTheme;
+  swatchBackground: string;
+  swatchShadow: string;
+}> = [
+  {
+    id: 'obsidian',
+    swatchBackground: 'linear-gradient(145deg, #222738 0%, #0c0e15 100%)',
+    swatchShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.16)',
+  },
+  {
+    id: 'frosted',
+    swatchBackground: 'linear-gradient(145deg, #5c6882 0%, #272f42 100%)',
+    swatchShadow: 'inset 0 1px 0 rgba(255,255,255,0.34), inset 0 0 0 1px rgba(255,255,255,0.24)',
+  },
+  {
+    id: 'light',
+    swatchBackground: 'linear-gradient(145deg, #ffffff 0%, #dbeafe 100%)',
+    swatchShadow: 'inset 0 1px 0 rgba(255,255,255,0.98), inset 0 0 0 1px rgba(15,23,42,0.18)',
+  },
+  {
+    id: 'pure_black',
+    swatchBackground: 'linear-gradient(180deg, #1b1e26 0%, #030406 48%, #000000 100%)',
+    swatchShadow: 'inset 0 1px 0 rgba(255,255,255,0.58), inset 0 0 0 1px rgba(255,255,255,0.26)',
+  },
+  {
+    id: 'clear',
+    swatchBackground:
+      'linear-gradient(135deg, rgba(148,163,184,0.36) 0%, rgba(15,23,42,0.22) 52%, rgba(255,255,255,0.28) 100%)',
+    swatchShadow: 'inset 0 0 0 1px rgba(148,163,184,0.45)',
+  },
+];
+
 function ToggleRow({
   label,
   description,
@@ -196,26 +229,41 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               </div>
             </div>
 
-            {/* Glass Theme */}
-            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
+            {/* Glass Theme — full-width 5-option picker with material swatches */}
+            <div className="col-span-2 rounded-xl toprail-tile px-3 py-2.5 flex flex-col gap-2">
               <span className="text-[13px] font-semibold text-white">
                 {t('settings_view.glass_label')}
               </span>
-              <div className="grid grid-cols-3 gap-1">
-                {(['obsidian', 'frosted', 'clear'] as GlassTheme[]).map((theme) => (
-                  <button
-                    key={theme}
-                    type="button"
-                    onClick={() => void updateSettings({ glass_theme: theme })}
-                    className={`py-1 px-2 rounded-lg text-[12px] font-semibold transition-colors truncate ${
-                      settings.glass_theme === theme
-                        ? 'bg-[var(--toprail-accent)] text-slate-950'
-                        : 'bg-white/8 text-white/70 hover:text-white'
-                    }`}
-                  >
-                    {t(`settings_view.glass_${theme}`)}
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                {GLASS_THEME_OPTIONS.map(({ id: theme, swatchBackground, swatchShadow }) => {
+                  const active = settings.glass_theme === theme;
+                  return (
+                    <button
+                      key={theme}
+                      type="button"
+                      data-setting-glass-theme={theme}
+                      aria-pressed={active}
+                      onClick={() => void updateSettings({ glass_theme: theme })}
+                      className={`flex flex-col items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-[11.5px] font-semibold leading-snug text-center transition-all border ${
+                        active
+                          ? 'bg-[var(--toprail-accent)] text-slate-950 border-transparent shadow-sm'
+                          : 'bg-white/8 text-white/80 hover:bg-white/14 hover:text-white border-white/10'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="w-8 h-3.5 rounded-full shrink-0"
+                        style={{
+                          background: swatchBackground,
+                          boxShadow: swatchShadow,
+                        }}
+                      />
+                      <span className="whitespace-normal break-words">
+                        {t(`settings_view.glass_${theme}`)}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

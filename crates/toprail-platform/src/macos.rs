@@ -19,15 +19,15 @@ use objc2::rc::{autoreleasepool, Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{class, msg_send, sel, AnyThread, ClassType, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark, NSApplication,
-    NSApplicationActivationOptions, NSApplicationActivationPolicy,
-    NSApplicationDidChangeScreenParametersNotification, NSAutoresizingMaskOptions, NSBezierPath,
-    NSBitmapImageRep, NSColor, NSDeviceRGBColorSpace, NSEvent, NSEventMask, NSGraphicsContext,
-    NSImage, NSPanel, NSPasteboard, NSPasteboardTypeString, NSRunningApplication, NSScreen,
-    NSStatusWindowLevel, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-    NSVisualEffectView, NSWindow, NSWindowCollectionBehavior,
-    NSWindowDidChangeBackingPropertiesNotification, NSWindowDidChangeScreenNotification,
-    NSWindowOrderingMode, NSWindowStyleMask, NSWorkspace,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
+    NSAppearanceNameVibrantLight, NSApplication, NSApplicationActivationOptions,
+    NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification,
+    NSAutoresizingMaskOptions, NSBezierPath, NSBitmapImageRep, NSColor, NSDeviceRGBColorSpace,
+    NSEvent, NSEventMask, NSGraphicsContext, NSImage, NSPanel, NSPasteboard,
+    NSPasteboardTypeString, NSRunningApplication, NSScreen, NSStatusWindowLevel,
+    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
+    NSWindow, NSWindowCollectionBehavior, NSWindowDidChangeBackingPropertiesNotification,
+    NSWindowDidChangeScreenNotification, NSWindowOrderingMode, NSWindowStyleMask, NSWorkspace,
     NSWorkspaceActiveSpaceDidChangeNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
@@ -101,13 +101,39 @@ fn hud_panel_class() -> &'static AnyClass {
     })
 }
 
+fn uses_native_vibrancy(theme: GlassTheme) -> bool {
+    !matches!(theme, GlassTheme::Clear | GlassTheme::PureBlack)
+}
+
+fn uses_light_vibrancy_appearance(theme: GlassTheme) -> bool {
+    matches!(theme, GlassTheme::Light)
+}
+
+fn appearance_for_glass_theme(theme: GlassTheme) -> Option<Retained<NSAppearance>> {
+    let name = if uses_light_vibrancy_appearance(theme) {
+        unsafe { NSAppearanceNameVibrantLight }
+    } else {
+        unsafe { NSAppearanceNameVibrantDark }
+    };
+    NSAppearance::appearanceNamed(name)
+}
+
 fn material_for_glass_theme(theme: GlassTheme) -> NSVisualEffectMaterial {
     match theme {
         GlassTheme::Obsidian => NSVisualEffectMaterial::HUDWindow,
         GlassTheme::Frosted => NSVisualEffectMaterial::FullScreenUI,
-        // Clear disables native vibrancy entirely; the material is never shown.
-        GlassTheme::Clear => NSVisualEffectMaterial::HUDWindow,
+        GlassTheme::Light => NSVisualEffectMaterial::FullScreenUI,
+        // PureBlack & Clear disable native vibrancy entirely; the material is never shown.
+        GlassTheme::PureBlack | GlassTheme::Clear => NSVisualEffectMaterial::HUDWindow,
     }
+}
+
+fn apply_vibrancy_theme(vev: &NSVisualEffectView, theme: GlassTheme) {
+    vev.setMaterial(material_for_glass_theme(theme));
+    if let Some(appearance) = appearance_for_glass_theme(theme) {
+        vev.setAppearance(Some(&appearance));
+    }
+    vev.setNeedsDisplay(true);
 }
 
 struct MonitorHandle(usize);
@@ -357,10 +383,8 @@ impl MacOsWindowController {
         vev.setAutoresizingMask(NSAutoresizingMaskOptions::empty());
         vev.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
         vev.setState(NSVisualEffectState::Active);
-        vev.setMaterial(material_for_glass_theme(theme));
-        if let Some(dark) = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameVibrantDark }) {
-            vev.setAppearance(Some(&dark));
-        }
+        apply_vibrancy_theme(&vev, theme);
+        vev.setHidden(!uses_native_vibrancy(theme));
         vev.setWantsLayer(true);
         if let Some(layer) = vev.layer() {
             layer.setBorderWidth(0.0);
@@ -621,9 +645,9 @@ impl MacOsWindowController {
     ) {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
-        vev.setMaterial(material_for_glass_theme(theme));
+        apply_vibrancy_theme(vev, theme);
         if !rect.vibrancy_enabled
-            || theme == GlassTheme::Clear
+            || !uses_native_vibrancy(theme)
             || rect.width <= 1.0
             || rect.height <= 1.0
         {
@@ -1353,8 +1377,11 @@ impl PlatformWindowOps for MacOsWindowController {
             if let Some(overlay_ptr) = overlay_vev_ptr {
                 let vev: &NSVisualEffectView =
                     unsafe { &*(overlay_ptr as *const NSVisualEffectView) };
-                vev.setMaterial(material_for_glass_theme(theme));
-                vev.setHidden(theme == GlassTheme::Clear);
+                CATransaction::begin();
+                CATransaction::setDisableActions(true);
+                apply_vibrancy_theme(vev, theme);
+                vev.setHidden(!uses_native_vibrancy(theme));
+                CATransaction::commit();
             }
         }
         Ok(())
@@ -1400,8 +1427,10 @@ impl PlatformWindowOps for MacOsWindowController {
             let existing = self.inner.lock().ok().and_then(|g| g.overlay_vibrancy_ptr);
             if let Some(ptr) = existing {
                 let vev: &NSVisualEffectView = unsafe { &*(ptr as *const NSVisualEffectView) };
-                vev.setMaterial(material_for_glass_theme(theme));
-                vev.setHidden(theme == GlassTheme::Clear);
+                CATransaction::begin();
+                CATransaction::setDisableActions(true);
+                apply_vibrancy_theme(vev, theme);
+                vev.setHidden(!uses_native_vibrancy(theme));
                 Self::apply_vibrancy_mask_image(
                     vev,
                     bounds.size.width,
@@ -1412,6 +1441,7 @@ impl PlatformWindowOps for MacOsWindowController {
                     scale,
                     &mut overlay_mask_key,
                 );
+                CATransaction::commit();
                 Some(ptr)
             } else {
                 let vev = Self::create_vibrancy_view(mtm, bounds, theme);
@@ -1429,7 +1459,7 @@ impl PlatformWindowOps for MacOsWindowController {
                     scale,
                     &mut overlay_mask_key,
                 );
-                vev.setHidden(theme == GlassTheme::Clear);
+                vev.setHidden(!uses_native_vibrancy(theme));
                 content_view.addSubview_positioned_relativeTo(
                     &vev,
                     NSWindowOrderingMode::Below,
@@ -2212,6 +2242,53 @@ mod tests {
             material_for_glass_theme(GlassTheme::Frosted),
             NSVisualEffectMaterial::FullScreenUI
         );
+        assert_eq!(
+            material_for_glass_theme(GlassTheme::Light),
+            NSVisualEffectMaterial::FullScreenUI
+        );
+        assert_eq!(
+            material_for_glass_theme(GlassTheme::PureBlack),
+            NSVisualEffectMaterial::HUDWindow
+        );
+        assert_eq!(
+            material_for_glass_theme(GlassTheme::Clear),
+            NSVisualEffectMaterial::HUDWindow
+        );
+    }
+
+    #[test]
+    fn maps_glass_theme_to_native_vibrancy_and_appearance() {
+        assert!(uses_native_vibrancy(GlassTheme::Obsidian));
+        assert!(uses_native_vibrancy(GlassTheme::Frosted));
+        assert!(uses_native_vibrancy(GlassTheme::Light));
+        assert!(!uses_native_vibrancy(GlassTheme::PureBlack));
+        assert!(!uses_native_vibrancy(GlassTheme::Clear));
+
+        assert!(uses_light_vibrancy_appearance(GlassTheme::Light));
+        assert!(!uses_light_vibrancy_appearance(GlassTheme::Obsidian));
+        assert!(!uses_light_vibrancy_appearance(GlassTheme::Frosted));
+        assert!(!uses_light_vibrancy_appearance(GlassTheme::PureBlack));
+        assert!(!uses_light_vibrancy_appearance(GlassTheme::Clear));
+
+        let light_app = appearance_for_glass_theme(GlassTheme::Light)
+            .expect("NSAppearanceNameVibrantLight should resolve");
+        assert_eq!(
+            light_app.name().to_string(),
+            unsafe { NSAppearanceNameVibrantLight }.to_string()
+        );
+        for dark_theme in [
+            GlassTheme::Obsidian,
+            GlassTheme::Frosted,
+            GlassTheme::PureBlack,
+            GlassTheme::Clear,
+        ] {
+            let dark_app = appearance_for_glass_theme(dark_theme)
+                .expect("NSAppearanceNameVibrantDark should resolve");
+            assert_eq!(
+                dark_app.name().to_string(),
+                unsafe { NSAppearanceNameVibrantDark }.to_string()
+            );
+        }
     }
 
     #[test]

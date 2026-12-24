@@ -72,7 +72,7 @@ use crate::windowing::{
     FallbackMode, HoverCallback, HudEnvelope, InteractiveRegionState, MonitorChangedCallback,
     MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
 };
-use crate::windows_backdrop::{BackdropState, WindowsBackdropHost};
+use crate::windows_backdrop::{theme_uses_native_backdrop, BackdropState, WindowsBackdropHost};
 use crate::{PlatformError, WindowingCapability};
 
 const POLL_INTERVAL_MS: u64 = 12; // ~83 Hz for crisp, instant hover transitions
@@ -129,9 +129,15 @@ fn acrylic_gradient_for_theme(theme: GlassTheme) -> u32 {
     match theme {
         GlassTheme::Obsidian => abgr(0xB8, 12, 14, 20),
         GlassTheme::Frosted => abgr(0x78, 24, 28, 40),
-        // Clear never enables native Acrylic; this tint is only a defensive fallback.
+        GlassTheme::Light => abgr(0xCC, 244, 247, 252),
+        // Clear & PureBlack never enable native Acrylic; these tints are defensive fallbacks.
         GlassTheme::Clear => abgr(0x40, 8, 10, 14),
+        GlassTheme::PureBlack => abgr(0xF0, 4, 5, 8),
     }
+}
+
+fn theme_enables_native_vibrancy(theme: GlassTheme) -> bool {
+    theme_uses_native_backdrop(theme)
 }
 
 fn set_dwm_dark_mode(hwnd: HWND) {
@@ -231,7 +237,7 @@ fn sync_overlay_backdrop_from_hwnd(hwnd: HWND, host: &WindowsBackdropHost) {
         b.h_px = inner_h;
         b.radius_px = radius_px;
         b.square_top_corners = false;
-        b.visible = visible;
+        b.visible = visible && theme_enables_native_vibrancy(b.theme);
         b.hud_visible = visible;
     });
 }
@@ -387,7 +393,7 @@ fn set_window_composition_acrylic(hwnd: HWND, enabled: bool, theme: GlassTheme) 
     let Some(func) = resolve_set_window_composition_attribute() else {
         return;
     };
-    let mut policy = if enabled {
+    let mut policy = if enabled && theme_enables_native_vibrancy(theme) {
         AccentPolicy {
             accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
             accent_flags: ACCENT_FLAG_ENABLE_GRADIENT,
@@ -671,7 +677,7 @@ impl WindowsWindowController {
             b.h_px = rect.height as f32 * s;
             b.radius_px = rect.corner_radius as f32 * s;
             b.square_top_corners = rect.square_top_corners;
-            b.visible = rect.vibrancy_enabled;
+            b.visible = rect.vibrancy_enabled && theme_enables_native_vibrancy(theme);
             b.theme = theme;
         });
     }
@@ -698,7 +704,7 @@ impl WindowsWindowController {
             b.h_px = rect.height as f32 * s;
             b.radius_px = rect.corner_radius as f32 * s;
             b.square_top_corners = rect.square_top_corners;
-            b.visible = rect.vibrancy_enabled;
+            b.visible = rect.vibrancy_enabled && theme_enables_native_vibrancy(theme);
             b.theme = theme;
         });
     }
@@ -1186,7 +1192,8 @@ impl PlatformWindowOps for WindowsWindowController {
                 h_px: initial_rect.height as f32 * scale_f32,
                 radius_px: initial_rect.corner_radius as f32 * scale_f32,
                 square_top_corners: initial_rect.square_top_corners,
-                visible: initial_rect.vibrancy_enabled,
+                visible: initial_rect.vibrancy_enabled
+                    && theme_enables_native_vibrancy(glass_theme),
                 hud_visible,
                 theme: glass_theme,
                 bounds_gen: 1,
@@ -1244,7 +1251,10 @@ impl PlatformWindowOps for WindowsWindowController {
 
         Self::sync_backdrop_rect(backdrop.as_ref(), &rect, scale, theme);
         if let Some(ref ov_host) = overlay_backdrop {
-            ov_host.update(|b| b.theme = theme);
+            ov_host.update(|b| {
+                b.theme = theme;
+                b.visible = b.hud_visible && theme_enables_native_vibrancy(theme);
+            });
             if let Some(h) = overlay_hwnd_raw {
                 sync_overlay_backdrop_from_hwnd(h as HWND, ov_host);
             }
@@ -1300,7 +1310,7 @@ impl PlatformWindowOps for WindowsWindowController {
                 h_px: (h_px as f32 - pad_px * 2.0).max(1.0),
                 radius_px,
                 square_top_corners: false,
-                visible,
+                visible: visible && theme_enables_native_vibrancy(theme),
                 hud_visible: visible,
                 theme,
                 bounds_gen: 1,
@@ -2321,13 +2331,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn abgr_encodes_non_zero_alpha_for_both_glass_themes() {
+    fn abgr_encodes_non_zero_alpha_for_all_five_glass_themes() {
         let obsidian = acrylic_gradient_for_theme(GlassTheme::Obsidian);
         let frosted = acrylic_gradient_for_theme(GlassTheme::Frosted);
+        let light = acrylic_gradient_for_theme(GlassTheme::Light);
+        let clear = acrylic_gradient_for_theme(GlassTheme::Clear);
+        let pure_black = acrylic_gradient_for_theme(GlassTheme::PureBlack);
+
+        let all = [obsidian, frosted, light, clear, pure_black];
+        for gradient in all {
+            assert!(gradient >> 24 > 0, "Acrylic alpha must be non-zero");
+        }
+        assert_eq!(obsidian, abgr(0xB8, 12, 14, 20));
+        assert_eq!(obsidian, 0xB8_14_0E_0C);
+        assert_eq!(frosted, abgr(0x78, 24, 28, 40));
+        assert_eq!(light, abgr(0xCC, 244, 247, 252));
+        assert_eq!(clear, abgr(0x40, 8, 10, 14));
+        assert_eq!(pure_black, abgr(0xF0, 4, 5, 8));
         assert_ne!(obsidian, frosted);
-        assert!(obsidian >> 24 > 0, "Acrylic alpha must be non-zero");
-        assert!(frosted >> 24 > 0, "Acrylic alpha must be non-zero");
-        assert_eq!(abgr(0xB8, 12, 14, 20), 0xB8_14_0E_0C);
+        assert_ne!(light, frosted);
+        assert_ne!(pure_black, clear);
+    }
+
+    #[test]
+    fn native_vibrancy_enabled_only_for_blurred_glass_themes() {
+        assert!(theme_enables_native_vibrancy(GlassTheme::Obsidian));
+        assert!(theme_enables_native_vibrancy(GlassTheme::Frosted));
+        assert!(theme_enables_native_vibrancy(GlassTheme::Light));
+        assert!(!theme_enables_native_vibrancy(GlassTheme::Clear));
+        assert!(!theme_enables_native_vibrancy(GlassTheme::PureBlack));
     }
 
     #[test]

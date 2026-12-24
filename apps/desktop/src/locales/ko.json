@@ -510,6 +510,8 @@
     "glass_label": "글래스 테마",
     "glass_obsidian": "옵시디언 (딥)",
     "glass_frosted": "프로스트 (투명)",
+    "glass_light": "라이트 프로스트 (밝음)",
+    "glass_pure_black": "피치 블랙 (OLED)",
     "glass_clear": "투명 (블러 없음)",
     "overlay_mode_label": "팔레트 표시 방식",
     "overlay_centered": "중앙 스포트라이트 오버레이",

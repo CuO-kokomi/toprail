@@ -276,8 +276,10 @@ struct CompositionScene {
     rounded_geom: CompositionRoundedRectangleGeometry,
     obsidian_blur: CompositionEffectBrush,
     frosted_blur: CompositionEffectBrush,
+    light_blur: CompositionEffectBrush,
     obsidian_tint: CompositionColorBrush,
     frosted_tint: CompositionColorBrush,
+    light_tint: CompositionColorBrush,
     applied_bounds_gen: u64,
     applied_hud_visible: bool,
     applied_visible: bool,
@@ -310,6 +312,18 @@ fn build_blur_brush(
     Ok(brush)
 }
 
+/// Returns `true` when `theme` renders behind-window DirectComposition blur + tint.
+///
+/// `GlassTheme::Clear` and `GlassTheme::PureBlack` intentionally disable native backdrop blur
+/// so the frontend renders crystal-clear or true OLED pitch-black specular gloss without grey
+/// washout over bright white windows.
+pub(crate) fn theme_uses_native_backdrop(theme: GlassTheme) -> bool {
+    match theme {
+        GlassTheme::Obsidian | GlassTheme::Frosted | GlassTheme::Light => true,
+        GlassTheme::Clear | GlassTheme::PureBlack => false,
+    }
+}
+
 fn tint_color_for_theme(theme: GlassTheme) -> Color {
     match theme {
         // Mirrors macOS NSVisualEffectMaterial::HUDWindow dark obsidian luminance.
@@ -327,11 +341,26 @@ fn tint_color_for_theme(theme: GlassTheme) -> Color {
             G: 22,
             B: 32,
         },
+        // Airy translucent macOS Light Frost outer shell so behind-window wallpaper softly glows
+        // through around crisp milky-white inner cards.
+        GlassTheme::Light => Color {
+            A: 110,
+            R: 244,
+            G: 247,
+            B: 252,
+        },
         GlassTheme::Clear => Color {
             A: 0,
             R: 0,
             G: 0,
             B: 0,
+        },
+        // Defensive fallback; native backdrop is disabled for PureBlack.
+        GlassTheme::PureBlack => Color {
+            A: 0,
+            R: 4,
+            G: 5,
+            B: 8,
         },
     }
 }
@@ -348,10 +377,13 @@ impl CompositionScene {
         let host_backdrop = compositor.CreateHostBackdropBrush()?;
         let obsidian_blur = build_blur_brush(&compositor, &host_backdrop, 26.0, 1.45)?;
         let frosted_blur = build_blur_brush(&compositor, &host_backdrop, 34.0, 1.65)?;
+        let light_blur = build_blur_brush(&compositor, &host_backdrop, 32.0, 1.75)?;
         let obsidian_tint =
             compositor.CreateColorBrushWithColor(tint_color_for_theme(GlassTheme::Obsidian))?;
         let frosted_tint =
             compositor.CreateColorBrushWithColor(tint_color_for_theme(GlassTheme::Frosted))?;
+        let light_tint =
+            compositor.CreateColorBrushWithColor(tint_color_for_theme(GlassTheme::Light))?;
 
         let glass_container = compositor.CreateContainerVisual()?;
         glass_container.SetIsVisible(false)?;
@@ -383,8 +415,10 @@ impl CompositionScene {
             rounded_geom,
             obsidian_blur,
             frosted_blur,
+            light_blur,
             obsidian_tint,
             frosted_tint,
+            light_tint,
             applied_bounds_gen: 0,
             applied_hud_visible: false,
             applied_visible: false,
@@ -427,7 +461,7 @@ impl CompositionScene {
         // 2. Sync GPU composition visual geometry & theme (zero Win32 window calls).
         let should_show = state.hud_visible
             && state.visible
-            && state.theme != GlassTheme::Clear
+            && theme_uses_native_backdrop(state.theme)
             && state.w_px >= 1.0
             && state.h_px >= 1.0;
 
@@ -449,7 +483,11 @@ impl CompositionScene {
                     let _ = self.blur_visual.SetBrush(&self.frosted_blur);
                     let _ = self.tint_visual.SetBrush(&self.frosted_tint);
                 }
-                GlassTheme::Obsidian | GlassTheme::Clear => {
+                GlassTheme::Light => {
+                    let _ = self.blur_visual.SetBrush(&self.light_blur);
+                    let _ = self.tint_visual.SetBrush(&self.light_tint);
+                }
+                GlassTheme::Obsidian | GlassTheme::Clear | GlassTheme::PureBlack => {
                     let _ = self.blur_visual.SetBrush(&self.obsidian_blur);
                     let _ = self.tint_visual.SetBrush(&self.obsidian_tint);
                 }
@@ -771,5 +809,43 @@ impl WindowsBackdropHost {
 impl Drop for WindowsBackdropHost {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_uses_native_backdrop_matches_all_five_themes() {
+        assert!(theme_uses_native_backdrop(GlassTheme::Obsidian));
+        assert!(theme_uses_native_backdrop(GlassTheme::Frosted));
+        assert!(theme_uses_native_backdrop(GlassTheme::Light));
+        assert!(!theme_uses_native_backdrop(GlassTheme::Clear));
+        assert!(!theme_uses_native_backdrop(GlassTheme::PureBlack));
+    }
+
+    #[test]
+    fn tint_color_for_theme_covers_all_five_themes() {
+        let obsidian = tint_color_for_theme(GlassTheme::Obsidian);
+        let frosted = tint_color_for_theme(GlassTheme::Frosted);
+        let light = tint_color_for_theme(GlassTheme::Light);
+        let clear = tint_color_for_theme(GlassTheme::Clear);
+        let pure_black = tint_color_for_theme(GlassTheme::PureBlack);
+
+        assert_eq!(
+            (obsidian.A, obsidian.R, obsidian.G, obsidian.B),
+            (158, 11, 14, 20)
+        );
+        assert_eq!(
+            (frosted.A, frosted.R, frosted.G, frosted.B),
+            (104, 18, 22, 32)
+        );
+        assert_eq!((light.A, light.R, light.G, light.B), (110, 244, 247, 252));
+        assert_eq!((clear.A, clear.R, clear.G, clear.B), (0, 0, 0, 0));
+        assert_eq!(
+            (pure_black.A, pure_black.R, pure_black.G, pure_black.B),
+            (0, 4, 5, 8)
+        );
     }
 }

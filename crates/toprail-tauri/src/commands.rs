@@ -267,6 +267,8 @@ pub struct ContextMenuLabels {
     pub placement_floating_top: String,
     pub glass_obsidian: String,
     pub glass_frosted: String,
+    pub glass_light: String,
+    pub glass_pure_black: String,
     pub glass_clear: String,
     pub flush_corners_rounded: String,
     pub compact_collapsed_pill: String,
@@ -353,6 +355,13 @@ pub fn show_hud_context_menu(
             let frosted = CheckMenuItemBuilder::with_id("ctx_glass_frosted", &labels.glass_frosted)
                 .checked(glass_theme == GlassTheme::Frosted)
                 .build(&app_for_menu)?;
+            let light = CheckMenuItemBuilder::with_id("ctx_glass_light", &labels.glass_light)
+                .checked(glass_theme == GlassTheme::Light)
+                .build(&app_for_menu)?;
+            let pure_black =
+                CheckMenuItemBuilder::with_id("ctx_glass_pure_black", &labels.glass_pure_black)
+                    .checked(glass_theme == GlassTheme::PureBlack)
+                    .build(&app_for_menu)?;
             let clear_theme = CheckMenuItemBuilder::with_id("ctx_glass_clear", &labels.glass_clear)
                 .checked(glass_theme == GlassTheme::Clear)
                 .build(&app_for_menu)?;
@@ -361,7 +370,7 @@ pub fn show_hud_context_menu(
                 "ctx_glass_theme_submenu",
                 &labels.glass_theme_menu,
             )
-            .items(&[&obsidian, &frosted, &clear_theme])
+            .items(&[&obsidian, &frosted, &light, &pure_black, &clear_theme])
             .build()?;
 
             let collapsed_auto = CheckMenuItemBuilder::with_id(

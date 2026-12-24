@@ -510,6 +510,8 @@
     "glass_label": "玻璃質感主題",
     "glass_obsidian": "黑曜石（深邃）",
     "glass_frosted": "霧面玻璃（通透）",
+    "glass_light": "淺色毛玻璃（清透）",
+    "glass_pure_black": "純黑流光（OLED）",
     "glass_clear": "透明（無毛玻璃）",
     "overlay_mode_label": "指令面板呈現",
     "overlay_centered": "置中聚焦浮層",

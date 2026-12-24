@@ -359,7 +359,7 @@ export interface WidgetConfig {
 
 export type PlacementMode = 'flush_top' | 'floating_top';
 export type OverlayMode = 'centered_overlay' | 'inline_island';
-export type GlassTheme = 'obsidian' | 'frosted' | 'clear';
+export type GlassTheme = 'obsidian' | 'frosted' | 'light' | 'pure_black' | 'clear';
 export type CollapsedQuotaRingMode = 'five_hour' | 'bottleneck';
 export type CollapsedGlassStyle = 'auto' | 'solid' | 'glass';
 
@@ -714,6 +714,8 @@ export interface ContextMenuLabels {
   placement_floating_top: string;
   glass_obsidian: string;
   glass_frosted: string;
+  glass_light: string;
+  glass_pure_black: string;
   glass_clear: string;
   flush_corners_rounded: string;
   compact_collapsed_pill: string;

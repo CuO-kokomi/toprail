@@ -510,6 +510,8 @@
     "glass_label": "Glas-Design",
     "glass_obsidian": "Obsidian (Tiefdunkel)",
     "glass_frosted": "Mattglas (Transparent)",
+    "glass_light": "Helles Mattglas (Hell)",
+    "glass_pure_black": "Tiefschwarz (OLED)",
     "glass_clear": "Klar (transparent)",
     "overlay_mode_label": "Paletten-Ansicht",
     "overlay_centered": "Zentriertes Spotlight-Overlay",

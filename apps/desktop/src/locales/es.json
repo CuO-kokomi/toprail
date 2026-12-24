@@ -510,6 +510,8 @@
     "glass_label": "Tema cristal",
     "glass_obsidian": "Obsidiana (Oscuro)",
     "glass_frosted": "Esmerilado (Translúcido)",
+    "glass_light": "Escarcha clara (Luminoso)",
+    "glass_pure_black": "Negro puro (OLED)",
     "glass_clear": "Claro (transparente)",
     "overlay_mode_label": "Vista de la paleta",
     "overlay_centered": "Ventana Spotlight centrada",

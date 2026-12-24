@@ -510,6 +510,8 @@
     "glass_label": "ガラステーマ",
     "glass_obsidian": "オブシディアン（深色）",
     "glass_frosted": "フロスト（透過）",
+    "glass_light": "ライトフロスト（明色）",
+    "glass_pure_black": "ピッチブラック（OLED）",
     "glass_clear": "クリア（透明）",
     "overlay_mode_label": "パレット表示形式",
     "overlay_centered": "中央スポットライト表示",

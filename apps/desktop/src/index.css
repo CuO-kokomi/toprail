@@ -50,6 +50,53 @@
   --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
 }
 
+/* Light Frost theme: airy icy-white frosted glass with crisp milky-white cards (macOS VibrantLight feel). */
+[data-glass-theme="light"] {
+  color-scheme: light;
+  --toprail-glass-bg: rgba(240, 246, 252, 0.58);
+  --toprail-glass-pill: rgba(244, 248, 254, 0.72);
+  --toprail-glass-blur: 32px;
+  --toprail-card-bg: rgba(255, 255, 255, 0.74);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.88);
+  --toprail-tile-bg: rgba(15, 23, 42, 0.045);
+  --toprail-border: rgba(15, 23, 42, 0.08);
+  --toprail-border-strong: rgba(15, 23, 42, 0.14);
+  --toprail-rim-top: rgba(255, 255, 255, 0.85);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.52);
+  --toprail-rim-bottom: rgba(15, 23, 42, 0.12);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.95);
+  --toprail-card-rim-bottom: rgba(15, 23, 42, 0.07);
+  --toprail-accent: #0284c7;
+}
+
+/* Pitch Black theme: piano-gloss OLED pitch black with bright curved specular glass rim. */
+[data-glass-theme="pure_black"] {
+  color-scheme: dark;
+  --toprail-glass-bg: linear-gradient(
+    180deg,
+    rgba(18, 20, 26, 0.96) 0%,
+    rgba(5, 6, 9, 0.98) 22%,
+    rgba(2, 3, 5, 0.99) 100%
+  );
+  --toprail-glass-pill: linear-gradient(
+    180deg,
+    rgba(18, 20, 26, 0.96) 0%,
+    rgba(5, 6, 9, 0.98) 22%,
+    rgba(2, 3, 5, 0.99) 100%
+  );
+  --toprail-glass-blur: 0px;
+  --toprail-card-bg: rgba(32, 34, 42, 0.94);
+  --toprail-card-bg-hover: rgba(40, 42, 52, 0.96);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.08);
+  --toprail-border: rgba(255, 255, 255, 0.11);
+  --toprail-border-strong: rgba(255, 255, 255, 0.18);
+  --toprail-rim-top: rgba(255, 255, 255, 0.46);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.12);
+  --toprail-rim-bottom: rgba(255, 255, 255, 0.28);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.14);
+  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.09);
+}
+
 /* Clear theme: the original transparent look — no native blur, sheer dark tint only. */
 [data-glass-theme="clear"] {
   --toprail-glass-bg: rgba(8, 10, 14, 0.42);
@@ -95,6 +142,19 @@
   --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
 }
 
+[data-native-vibrancy="true"][data-glass-theme="light"] {
+  --toprail-glass-bg: rgba(244, 248, 255, 0.14);
+  --toprail-glass-pill: rgba(244, 248, 255, 0.34);
+  --toprail-card-bg: rgba(255, 255, 255, 0.74);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.88);
+  --toprail-tile-bg: rgba(15, 23, 42, 0.045);
+  --toprail-rim-top: rgba(255, 255, 255, 0.85);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.52);
+  --toprail-rim-bottom: rgba(15, 23, 42, 0.12);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.95);
+  --toprail-card-rim-bottom: rgba(15, 23, 42, 0.07);
+}
+
 /* Windows crisp CJK + Latin typography & DirectComposition glass refinement. */
 [data-platform="windows"] {
   font-family:
@@ -102,8 +162,8 @@
     sans-serif;
 }
 
-/* Fallback opaque tint if native vibrancy is ever disabled on Windows (non-Clear themes). */
-[data-platform="windows"][data-native-vibrancy="false"]:not([data-glass-theme="clear"]) {
+/* Fallback opaque tint if native vibrancy is ever disabled on Windows (non-Clear/Light/PureBlack). */
+[data-platform="windows"][data-native-vibrancy="false"]:not([data-glass-theme="clear"]):not([data-glass-theme="light"]):not([data-glass-theme="pure_black"]) {
   --toprail-glass-bg: rgba(14, 16, 22, 0.94);
 }
 
@@ -111,11 +171,21 @@
   --toprail-glass-bg: rgba(24, 28, 40, 0.9);
 }
 
+[data-platform="windows"][data-native-vibrancy="false"][data-glass-theme="light"] {
+  --toprail-glass-bg: rgba(242, 246, 252, 0.94);
+}
+
 /* Windows DirectComposition rounded Acrylic glass: subtle top specular highlight + crisp rim. */
-[data-platform="windows"][data-native-vibrancy="true"] {
+[data-platform="windows"][data-native-vibrancy="true"]:not([data-glass-theme="light"]) {
   --toprail-rim-top: rgba(255, 255, 255, 0.14);
   --toprail-rim-mid: rgba(255, 255, 255, 0.055);
   --toprail-rim-bottom: rgba(255, 255, 255, 0.015);
+}
+
+[data-platform="windows"][data-native-vibrancy="true"][data-glass-theme="light"] {
+  --toprail-rim-top: rgba(255, 255, 255, 0.9);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.56);
+  --toprail-rim-bottom: rgba(15, 23, 42, 0.14);
 }
 
 /* Windows Overlay window (`Toprail Palette`) uses the exact same DirectComposition 24px rounded
@@ -478,4 +548,661 @@ body,
     radial-gradient(ellipse 65% 50% at 80% 15%, rgba(45, 212, 191, 0.22), transparent 55%),
     radial-gradient(ellipse 70% 60% at 50% 95%, rgba(217, 119, 87, 0.2), transparent 60%),
     linear-gradient(160deg, #0b0f19 0%, #111827 52%, #090d16 100%);
+}
+
+/* ============================================================================
+ * Light Frost Theme (`[data-glass-theme="light"]`)
+ * Reference-grade macOS VibrantLight frosted glass + elevated milky-white cards
+ * + comprehensive dark-ink legibility across HUD, Overlay, popovers, and inputs.
+ * ============================================================================ */
+
+[data-glass-theme="light"].toprail-demo-backdrop,
+[data-glass-theme="light"] .toprail-demo-backdrop {
+  background:
+    radial-gradient(ellipse 75% 55% at 18% 12%, rgba(56, 189, 248, 0.42), transparent 62%),
+    radial-gradient(ellipse 70% 50% at 85% 20%, rgba(14, 165, 233, 0.34), transparent 58%),
+    radial-gradient(ellipse 80% 60% at 45% 92%, rgba(2, 132, 199, 0.32), transparent 65%),
+    linear-gradient(160deg, #bae6fd 0%, #7dd3fc 44%, #0284c7 100%);
+}
+
+[data-glass-theme="light"] .toprail-glass {
+  box-shadow:
+    0 16px 36px -10px rgba(15, 23, 42, 0.22),
+    0 4px 12px -4px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-native-vibrancy="true"][data-glass-theme="light"] .toprail-glass {
+  box-shadow:
+    0 16px 36px -10px rgba(15, 23, 42, 0.22),
+    0 2px 8px -2px rgba(15, 23, 42, 0.08);
+}
+
+[data-glass-theme="light"] .toprail-glass::before {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.52) 52%,
+    rgba(15, 23, 42, 0.14) 100%
+  );
+}
+
+/* Non-flush collapsed pill in Light Frost renders as sleek frosted ivory;
+ * flush-top solid notch pill stays deep black to merge seamlessly with MacBook notch. */
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="false"] {
+  background: var(--toprail-glass-pill);
+  box-shadow:
+    0 12px 28px -8px rgba(15, 23, 42, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 0 0 1px rgba(15, 23, 42, 0.1);
+}
+
+[data-glass-theme="light"] .toprail-popover-glass {
+  background: rgba(248, 250, 253, 0.94);
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  box-shadow:
+    0 18px 38px -10px rgba(15, 23, 42, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(15, 23, 42, 0.1);
+}
+
+/* Elevated crisp milky-white cards inside icy-white frosted glass panel */
+[data-glass-theme="light"] .toprail-card {
+  background: var(--toprail-card-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 3px rgba(15, 23, 42, 0.06),
+    0 0 0 1px rgba(15, 23, 42, 0.07);
+}
+
+[data-glass-theme="light"] .toprail-card:hover {
+  background: var(--toprail-card-bg-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 2px 6px rgba(15, 23, 42, 0.09),
+    0 0 0 1px rgba(15, 23, 42, 0.11);
+}
+
+/* Standalone tiles inside Overlay/Inline views elevate as milky-white cards;
+ * tiles nested inside `.toprail-card` or another `.toprail-tile` recess softly. */
+[data-glass-theme="light"] .toprail-tile {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 3px rgba(15, 23, 42, 0.05),
+    0 0 0 1px rgba(15, 23, 42, 0.07);
+}
+
+[data-glass-theme="light"] .toprail-card .toprail-tile,
+[data-glass-theme="light"] .toprail-tile .toprail-tile {
+  background: rgba(15, 23, 42, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.07);
+}
+
+[data-glass-theme="light"] .toprail-card .toprail-tile:hover,
+[data-glass-theme="light"] .toprail-tile .toprail-tile:hover {
+  background: rgba(15, 23, 42, 0.085);
+}
+
+/* Comprehensive dark-ink typography remapping for Light Frost */
+[data-glass-theme="light"] .text-white,
+[data-glass-theme="light"] .text-white\/95,
+[data-glass-theme="light"] .text-white\/92,
+[data-glass-theme="light"] .text-white\/90,
+[data-glass-theme="light"] .text-white\/88,
+[data-glass-theme="light"] .text-white\/85,
+[data-glass-theme="light"] .text-white\/80,
+[data-glass-theme="light"] .text-slate-100,
+[data-glass-theme="light"] .text-slate-200 {
+  color: #0f172a;
+}
+
+[data-glass-theme="light"] .text-white\/76,
+[data-glass-theme="light"] .text-white\/75,
+[data-glass-theme="light"] .text-white\/70,
+[data-glass-theme="light"] .text-white\/65,
+[data-glass-theme="light"] .text-white\/60,
+[data-glass-theme="light"] .text-white\/58,
+[data-glass-theme="light"] .text-white\/55,
+[data-glass-theme="light"] .text-slate-300 {
+  color: #334155;
+}
+
+[data-glass-theme="light"] .text-white\/50,
+[data-glass-theme="light"] .text-white\/45,
+[data-glass-theme="light"] .text-white\/40,
+[data-glass-theme="light"] .text-white\/35,
+[data-glass-theme="light"] .text-white\/30,
+[data-glass-theme="light"] .text-slate-400,
+[data-glass-theme="light"] .text-zinc-400 {
+  color: #64748b;
+}
+
+[data-glass-theme="light"] .hover\:text-white:hover,
+[data-glass-theme="light"] .hover\:text-white\/90:hover,
+[data-glass-theme="light"] .hover\:text-white\/85:hover {
+  color: #0f172a;
+}
+
+[data-glass-theme="light"] .placeholder\:text-white\/45::placeholder,
+[data-glass-theme="light"] .placeholder\:text-white\/40::placeholder,
+[data-glass-theme="light"] .placeholder\:text-white\/35::placeholder {
+  color: #64748b;
+}
+
+/* Saturated light-mode semantic accents for high contrast on icy-white cards */
+[data-glass-theme="light"] .text-emerald-100,
+[data-glass-theme="light"] .text-emerald-200,
+[data-glass-theme="light"] .text-emerald-200\/90,
+[data-glass-theme="light"] .text-emerald-300,
+[data-glass-theme="light"] .text-emerald-300\/80,
+[data-glass-theme="light"] .text-emerald-300\/85,
+[data-glass-theme="light"] .text-emerald-300\/90,
+[data-glass-theme="light"] .text-emerald-400,
+[data-glass-theme="light"] .hover\:text-emerald-400:hover {
+  color: #15803d;
+}
+
+[data-glass-theme="light"] .text-sky-200,
+[data-glass-theme="light"] .text-sky-300,
+[data-glass-theme="light"] .text-sky-300\/75,
+[data-glass-theme="light"] .text-sky-300\/80,
+[data-glass-theme="light"] .text-sky-300\/85,
+[data-glass-theme="light"] .text-sky-400,
+[data-glass-theme="light"] .text-cyan-300,
+[data-glass-theme="light"] .text-teal-200,
+[data-glass-theme="light"] .text-teal-300,
+[data-glass-theme="light"] .text-blue-400,
+[data-glass-theme="light"] .hover\:text-sky-300:hover {
+  color: #0369a1;
+}
+
+[data-glass-theme="light"] .text-amber-100,
+[data-glass-theme="light"] .text-amber-200,
+[data-glass-theme="light"] .text-amber-200\/80,
+[data-glass-theme="light"] .text-amber-300,
+[data-glass-theme="light"] .text-amber-300\/75,
+[data-glass-theme="light"] .text-amber-300\/80,
+[data-glass-theme="light"] .text-amber-400,
+[data-glass-theme="light"] .text-orange-300,
+[data-glass-theme="light"] .text-orange-400 {
+  color: #b45309;
+}
+
+[data-glass-theme="light"] .text-violet-200,
+[data-glass-theme="light"] .text-violet-300\/80,
+[data-glass-theme="light"] .text-violet-400,
+[data-glass-theme="light"] .text-purple-300,
+[data-glass-theme="light"] .text-purple-400,
+[data-glass-theme="light"] .text-indigo-100,
+[data-glass-theme="light"] .text-indigo-200,
+[data-glass-theme="light"] .text-indigo-200\/90,
+[data-glass-theme="light"] .text-indigo-300,
+[data-glass-theme="light"] .text-indigo-300\/90,
+[data-glass-theme="light"] .text-fuchsia-400,
+[data-glass-theme="light"] .hover\:text-indigo-200:hover {
+  color: #6d28d9;
+}
+
+[data-glass-theme="light"] .text-rose-200,
+[data-glass-theme="light"] .text-rose-300,
+[data-glass-theme="light"] .text-rose-400,
+[data-glass-theme="light"] .text-pink-200,
+[data-glass-theme="light"] .text-pink-300,
+[data-glass-theme="light"] .text-pink-400,
+[data-glass-theme="light"] .hover\:text-rose-200:hover,
+[data-glass-theme="light"] .hover\:text-rose-300:hover,
+[data-glass-theme="light"] .hover\:text-rose-400:hover {
+  color: #be123c;
+}
+
+/* Light-mode neutral surfaces, inputs, selects, borders, and popovers */
+[data-glass-theme="light"] .bg-white\/\[0\.04\],
+[data-glass-theme="light"] .bg-white\/\[0\.05\],
+[data-glass-theme="light"] .bg-white\/\[0\.06\],
+[data-glass-theme="light"] .bg-white\/\[0\.07\],
+[data-glass-theme="light"] .bg-white\/\[0\.08\],
+[data-glass-theme="light"] .bg-white\/\[0\.09\],
+[data-glass-theme="light"] .bg-white\/8 {
+  background-color: rgba(15, 23, 42, 0.048);
+}
+
+[data-glass-theme="light"] .bg-white\/10,
+[data-glass-theme="light"] .bg-white\/\[0\.11\],
+[data-glass-theme="light"] .bg-white\/12,
+[data-glass-theme="light"] .bg-white\/\[0\.12\],
+[data-glass-theme="light"] .bg-white\/14,
+[data-glass-theme="light"] .bg-white\/\[0\.14\],
+[data-glass-theme="light"] .bg-white\/15,
+[data-glass-theme="light"] .bg-white\/\[0\.15\],
+[data-glass-theme="light"] .bg-white\/16 {
+  background-color: rgba(15, 23, 42, 0.085);
+}
+
+[data-glass-theme="light"] .bg-white\/18,
+[data-glass-theme="light"] .bg-white\/20,
+[data-glass-theme="light"] .bg-white\/22,
+[data-glass-theme="light"] .bg-white\/25,
+[data-glass-theme="light"] .bg-white\/30 {
+  background-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-glass-theme="light"] .hover\:bg-white\/\[0\.08\]:hover,
+[data-glass-theme="light"] .hover\:bg-white\/\[0\.09\]:hover,
+[data-glass-theme="light"] .hover\:bg-white\/10:hover,
+[data-glass-theme="light"] .hover\:bg-white\/\[0\.11\]:hover,
+[data-glass-theme="light"] .hover\:bg-white\/12:hover,
+[data-glass-theme="light"] .hover\:bg-white\/\[0\.12\]:hover,
+[data-glass-theme="light"] .hover\:bg-white\/14:hover,
+[data-glass-theme="light"] .hover\:bg-white\/\[0\.14\]:hover,
+[data-glass-theme="light"] .hover\:bg-white\/15:hover,
+[data-glass-theme="light"] .hover\:bg-white\/\[0\.15\]:hover,
+[data-glass-theme="light"] .hover\:bg-white\/16:hover,
+[data-glass-theme="light"] .hover\:bg-white\/18:hover,
+[data-glass-theme="light"] .hover\:bg-white\/20:hover {
+  background-color: rgba(15, 23, 42, 0.13);
+}
+
+[data-glass-theme="light"] .border-white\/\[0\.07\],
+[data-glass-theme="light"] .border-white\/8,
+[data-glass-theme="light"] .border-white\/10,
+[data-glass-theme="light"] .border-white\/12,
+[data-glass-theme="light"] .border-white\/15 {
+  border-color: rgba(15, 23, 42, 0.11);
+}
+
+[data-glass-theme="light"] .border-white\/20,
+[data-glass-theme="light"] .border-white\/25,
+[data-glass-theme="light"] .border-white\/30,
+[data-glass-theme="light"] .border-white\/40 {
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
+[data-glass-theme="light"] .focus\:border-white\/30:focus {
+  border-color: rgba(15, 23, 42, 0.34);
+}
+
+[data-glass-theme="light"] .ring-white\/15,
+[data-glass-theme="light"] .ring-white\/20,
+[data-glass-theme="light"] .ring-white\/25 {
+  --tw-ring-color: rgba(15, 23, 42, 0.14);
+}
+
+/* Native form inputs, selects, options, and hover previews in Light Frost */
+[data-glass-theme="light"] select,
+[data-glass-theme="light"] input[type="text"],
+[data-glass-theme="light"] input[type="password"],
+[data-glass-theme="light"] textarea {
+  color: #0f172a;
+}
+
+[data-glass-theme="light"] select,
+[data-glass-theme="light"] input[type="text"],
+[data-glass-theme="light"] input[type="password"] {
+  background-color: rgba(255, 255, 255, 0.82);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-glass-theme="light"] option,
+[data-glass-theme="light"] .bg-slate-900 {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+[data-glass-theme="light"] .bg-slate-950\/92 {
+  background-color: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.18);
+}
+
+/* Quota ring & left-ear SVG background track in Light Frost */
+[data-glass-theme="light"] [data-quota-ring-circle="true"] svg circle:first-child,
+[data-glass-theme="light"] [data-left-ear-quota-badge="true"] svg circle:first-child {
+  stroke: rgba(15, 23, 42, 0.12);
+}
+
+/* Crisp right-ear equalizer bars & thinking dots on light frosted pill */
+[data-glass-theme="light"] [data-right-ear-state="thinking"] .toprail-ear-dot {
+  background-color: #7c3aed;
+}
+
+[data-glass-theme="light"] [data-right-ear-state="running_tool"] .toprail-ear-bar {
+  background-color: #16a34a;
+}
+
+/* Scrollbar styling for Light Frost */
+[data-glass-theme="light"] .toprail-scroll {
+  scrollbar-color: rgba(15, 23, 42, 0.22) transparent;
+}
+
+[data-glass-theme="light"] .toprail-scroll::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.22);
+}
+
+[data-glass-theme="light"] .toprail-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.38);
+}
+
+/* EXCEPTION 1: Preserve crisp #FFFFFF text on solid vibrant CTA buttons & active accent controls */
+[data-glass-theme="light"] .bg-\[var\(--toprail-accent\)\],
+[data-glass-theme="light"] .bg-\[var\(--toprail-accent\)\] .text-slate-950,
+[data-glass-theme="light"] .bg-\[var\(--toprail-accent\)\] .text-white {
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-indigo-400,
+[data-glass-theme="light"] .bg-indigo-500,
+[data-glass-theme="light"] .bg-indigo-600 {
+  background-color: #4f46e5;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-indigo-400:hover,
+[data-glass-theme="light"] .bg-indigo-500:hover {
+  background-color: #4338ca;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .from-indigo-400\/30 {
+  background-image: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+  border-color: rgba(79, 70, 229, 0.55);
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .from-indigo-400\/30:hover {
+  background-image: linear-gradient(180deg, #4f46e5 0%, #4338ca 100%);
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-emerald-400,
+[data-glass-theme="light"] .bg-emerald-400\/90,
+[data-glass-theme="light"] .bg-emerald-500,
+[data-glass-theme="light"] .bg-emerald-600 {
+  background-color: #16a34a;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-emerald-400:hover,
+[data-glass-theme="light"] .bg-emerald-400\/90:hover {
+  background-color: #15803d;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-rose-400,
+[data-glass-theme="light"] .bg-rose-500,
+[data-glass-theme="light"] .bg-rose-600,
+[data-glass-theme="light"] .hover\:bg-rose-500\/80:hover {
+  background-color: #e11d48;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-rose-400:hover,
+[data-glass-theme="light"] .bg-rose-500:hover {
+  background-color: #be123c;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-amber-400,
+[data-glass-theme="light"] .bg-amber-400\/90 {
+  background-color: #d97706;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-amber-400:hover,
+[data-glass-theme="light"] .bg-amber-400\/90:hover {
+  background-color: #b45309;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-pink-400,
+[data-glass-theme="light"] .bg-violet-500,
+[data-glass-theme="light"] .bg-violet-600,
+[data-glass-theme="light"] .bg-sky-500,
+[data-glass-theme="light"] .bg-sky-600,
+[data-glass-theme="light"] .bg-teal-500,
+[data-glass-theme="light"] .bg-teal-600 {
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .bg-pink-400 {
+  background-color: #db2777;
+}
+
+/* EXCEPTION 2: Keep flush-top solid notch pill dark with bright legible text to merge with MacBook notch */
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] {
+  background: #030406;
+  color: #ffffff;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] .text-white,
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] .text-white\/95 {
+  color: rgba(255, 255, 255, 0.96);
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] .text-white\/75,
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] .text-white\/60 {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] .text-amber-300 {
+  color: #fcd34d;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] .text-amber-200\/80 {
+  color: rgba(253, 230, 138, 0.85);
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] .border-white\/\[0\.07\] {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-left-ear-quota-badge="true"] {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-left-ear-quota-badge="true"] svg circle:first-child {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-state="thinking"] .toprail-ear-dot {
+  background-color: #c4b5fd;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-right-ear-state="running_tool"] .toprail-ear-bar {
+  background-color: #34d399;
+}
+
+/* ============================================================================
+ * Pitch Black Theme (`[data-glass-theme="pure_black"]`)
+ * Piano-gloss OLED pitch black with iconic bright curved specular glass rim,
+ * delicate top-edge glass gloss, satin carbon plates, and luminous OLED accents.
+ * ============================================================================ */
+
+[data-glass-theme="pure_black"] .toprail-glass,
+[data-glass-theme="pure_black"] .toprail-overlay-shell,
+[data-glass-theme="pure_black"] .toprail-pill-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(18, 20, 26, 0.96) 0%,
+    rgba(5, 6, 9, 0.98) 22%,
+    rgba(2, 3, 5, 0.99) 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  isolation: isolate;
+  box-shadow:
+    0 18px 42px -8px rgba(0, 0, 0, 0.78),
+    0 4px 14px -2px rgba(0, 0, 0, 0.55);
+}
+
+/* Expanded HUD bezel & Overlay shell: true deep pitch black (#06070B) for crisp separation from graphite cards */
+[data-glass-theme="pure_black"] .toprail-glass[data-hud-expanded="true"],
+[data-glass-theme="pure_black"] .toprail-overlay-shell {
+  background: linear-gradient(180deg, #0b0c11 0%, #06070b 14%, #05060a 100%);
+  box-shadow:
+    0 18px 40px -10px rgba(0, 0, 0, 0.62),
+    0 6px 16px -4px rgba(0, 0, 0, 0.42);
+}
+
+[data-glass-theme="pure_black"] .toprail-pill-glass[data-flush-top="true"] {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 11, 15, 0.99) 0%,
+    rgba(2, 3, 5, 0.99) 35%,
+    rgba(1, 2, 4, 1) 100%
+  );
+}
+
+/* Iconic bright curved specular glass rim */
+[data-glass-theme="pure_black"] .toprail-glass::before,
+[data-glass-theme="pure_black"] .toprail-overlay-shell::before,
+[data-glass-theme="pure_black"] .toprail-pill-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(255, 255, 255, 0.14) 36%,
+    rgba(255, 255, 255, 0.12) 68%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Suppress top crown rim cleanly when top corners are flush/square against the screen bezel */
+[data-glass-theme="pure_black"] [data-square-top-corners="true"].toprail-glass::before,
+[data-glass-theme="pure_black"] [data-square-top-corners="true"].toprail-pill-glass::before {
+  padding: 0 1px 1px 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+}
+
+/* Delicate overhead curved specular glass gloss sitting behind content */
+[data-glass-theme="pure_black"] .toprail-glass::after,
+[data-glass-theme="pure_black"] .toprail-overlay-shell::after,
+[data-glass-theme="pure_black"] .toprail-pill-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    92% 40% at 50% 0%,
+    rgba(255, 255, 255, 0.11),
+    transparent 70%
+  );
+  pointer-events: none;
+  z-index: -1;
+}
+
+[data-glass-theme="pure_black"] [data-square-top-corners="true"].toprail-glass::after,
+[data-glass-theme="pure_black"] [data-square-top-corners="true"].toprail-pill-glass::after {
+  opacity: 0;
+}
+
+[data-glass-theme="pure_black"] .toprail-popover-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(16, 18, 24, 0.98) 0%,
+    rgba(4, 5, 8, 0.99) 100%
+  );
+  box-shadow:
+    0 18px 40px -8px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+/* Distinct dark-graphite satin cards (#20222A) on true pitch-black bezel (#06070B) */
+[data-glass-theme="pure_black"] .toprail-card {
+  background: rgba(32, 34, 42, 0.94);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+}
+
+[data-glass-theme="pure_black"] .toprail-card:hover {
+  background: rgba(40, 42, 52, 0.96);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+/* Top-level Overlay/Inline tiles match graphite card plates; nested rows/tiles inside cards step up to #2B2E38 */
+[data-glass-theme="pure_black"] .toprail-tile {
+  background: rgba(32, 34, 42, 0.94);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+[data-glass-theme="pure_black"] .toprail-tile:hover {
+  background: rgba(40, 42, 52, 0.96);
+}
+
+[data-glass-theme="pure_black"] .toprail-card .toprail-tile,
+[data-glass-theme="pure_black"] .toprail-tile .toprail-tile {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+[data-glass-theme="pure_black"] .toprail-card .toprail-tile:hover,
+[data-glass-theme="pure_black"] .toprail-tile .toprail-tile:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+/* Luminous OLED accents & crisp pure white titles (zero muddy grey text-shadow) */
+[data-glass-theme="pure_black"] .text-white,
+[data-glass-theme="pure_black"] .text-white\/95 {
+  color: #ffffff;
+  text-shadow: none;
+}
+
+[data-glass-theme="pure_black"] [data-left-ear-quota-tier="emerald"] [data-left-ear-quota-arc="true"] {
+  filter: drop-shadow(0 0 3px rgba(52, 211, 153, 0.85));
+}
+
+[data-glass-theme="pure_black"] [data-left-ear-quota-tier="amber"] [data-left-ear-quota-arc="true"] {
+  filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.85));
+}
+
+[data-glass-theme="pure_black"] [data-left-ear-quota-tier="red"] [data-left-ear-quota-arc="true"] {
+  filter: drop-shadow(0 0 3.5px rgba(248, 113, 113, 0.92));
+}
+
+[data-glass-theme="pure_black"] [data-right-ear-state="running_tool"] {
+  box-shadow:
+    0 0 12px rgba(52, 211, 153, 0.56),
+    inset 0 0 0 1px rgba(52, 211, 153, 0.52);
+}
+
+[data-glass-theme="pure_black"] [data-right-ear-state="thinking"] {
+  box-shadow:
+    0 0 12px rgba(167, 139, 250, 0.58),
+    inset 0 0 0 1px rgba(167, 139, 250, 0.52);
+}
+
+[data-glass-theme="pure_black"] [data-right-ear-state="compacting"] {
+  box-shadow:
+    0 0 12px rgba(34, 211, 238, 0.54),
+    inset 0 0 0 1px rgba(34, 211, 238, 0.5);
+}
+
+[data-glass-theme="pure_black"] [data-right-ear-state="completed"] {
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.82);
 }

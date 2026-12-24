@@ -152,6 +152,12 @@ pub enum GlassTheme {
     #[default]
     Obsidian,
     Frosted,
+    /// Bright macOS Light Frost / light acrylic vibrancy.
+    #[serde(rename = "light")]
+    Light,
+    /// True OLED pitch-black gloss shell with native behind-window blur disabled.
+    #[serde(rename = "pure_black")]
+    PureBlack,
     /// Fully transparent shell: no native behind-window blur (no Mica/Acrylic/vibrancy).
     Clear,
 }
@@ -524,5 +530,26 @@ mod tests {
         assert!(roundtrip.compact_collapsed_pill);
         assert_eq!(roundtrip.floating_offset_x, Some(140.0));
         assert_eq!(roundtrip.floating_offset_y, Some(36.0));
+    }
+
+    #[test]
+    fn glass_theme_serde_roundtrip_and_default() {
+        assert_eq!(GlassTheme::default(), GlassTheme::Obsidian);
+        assert_eq!(AppSettings::default().glass_theme, GlassTheme::Obsidian);
+
+        let cases = [
+            (GlassTheme::Obsidian, "\"obsidian\""),
+            (GlassTheme::Frosted, "\"frosted\""),
+            (GlassTheme::Light, "\"light\""),
+            (GlassTheme::PureBlack, "\"pure_black\""),
+            (GlassTheme::Clear, "\"clear\""),
+        ];
+
+        for (variant, expected_json) in cases {
+            let encoded = serde_json::to_string(&variant).expect("encode GlassTheme");
+            assert_eq!(encoded, expected_json);
+            let decoded: GlassTheme = serde_json::from_str(&encoded).expect("decode GlassTheme");
+            assert_eq!(decoded, variant);
+        }
     }
 }

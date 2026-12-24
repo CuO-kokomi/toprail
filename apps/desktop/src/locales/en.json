@@ -510,6 +510,8 @@
     "glass_label": "Glass Theme",
     "glass_obsidian": "Obsidian (Deep)",
     "glass_frosted": "Frosted (Sheer)",
+    "glass_light": "Light Frost (Bright)",
+    "glass_pure_black": "Pitch Black (OLED)",
     "glass_clear": "Clear (Transparent)",
     "overlay_mode_label": "Palette Presentation",
     "overlay_centered": "Centered Spotlight Overlay",

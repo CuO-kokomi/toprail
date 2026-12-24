@@ -510,6 +510,8 @@
     "glass_label": "Стиль стекла",
     "glass_obsidian": "Обсидиан (глубокий)",
     "glass_frosted": "Матовое стекло",
+    "glass_light": "Светлый иней (светлый)",
+    "glass_pure_black": "Угольно-чёрный (OLED)",
     "glass_clear": "Прозрачная (без блюра)",
     "overlay_mode_label": "Режим палитры",
     "overlay_centered": "По центру экрана (Spotlight)",

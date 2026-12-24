@@ -52,7 +52,7 @@ import { formatElapsedCompact } from '@/lib/format';
 import { isHighRiskApproval } from '@/lib/approvalSafety';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { ActiveRect, ContextMenuLabels, OverlayTab, WidgetId } from '@/types/protocol';
+import type { ActiveRect, ContextMenuLabels, GlassTheme, OverlayTab, WidgetId } from '@/types/protocol';
 import { CostDashboardView } from '@/views/CostDashboardView';
 import { HookDoctorView } from '@/views/HookDoctorView';
 import { SessionManagerView } from '@/views/SessionManagerView';
@@ -534,7 +534,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       corner_radius: cornerRadius,
       top_ear_radius: topEarRadius,
       square_top_corners: squareTopCorners,
-      vibrancy_enabled: (expanded || useCollapsedGlass) && settings.glass_theme !== 'clear',
+      vibrancy_enabled:
+        (expanded || useCollapsedGlass) &&
+        settings.glass_theme !== 'clear' &&
+        settings.glass_theme !== 'pure_black',
     };
     const prev = lastReportedRectRef.current;
     if (
@@ -1365,6 +1368,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       placement_floating_top: t('settings_view.placement_floating_top'),
       glass_obsidian: t('settings_view.glass_obsidian'),
       glass_frosted: t('settings_view.glass_frosted'),
+      glass_light: t('settings_view.glass_light'),
+      glass_pure_black: t('settings_view.glass_pure_black'),
       glass_clear: t('settings_view.glass_clear'),
       flush_corners_rounded: t('context_menu.flush_corners_rounded'),
       compact_collapsed_pill: t('context_menu.compact_collapsed_pill'),
@@ -1501,7 +1506,35 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     t,
   ]);
 
-  const collapsedStatusColor = getSemanticKindColor(rightEarKind);
+  const isLightCollapsedPill =
+    settings.glass_theme === 'light' && (useCollapsedGlass || !isFlush);
+
+  const collapsedStatusColor = useMemo(() => {
+    if (!isLightCollapsedPill) {
+      return getSemanticKindColor(rightEarKind);
+    }
+    switch (rightEarKind) {
+      case 'running_tool':
+      case 'completed':
+        return '#15803d';
+      case 'thinking':
+        return '#6d28d9';
+      case 'compacting':
+        return '#0369a1';
+      case 'waiting_approval':
+        return '#c2410c';
+      case 'waiting_answer':
+        return '#be185d';
+      case 'waiting_user':
+        return '#b45309';
+      case 'error':
+        return '#be123c';
+      case 'disconnected':
+      case 'idle':
+      default:
+        return '#475569';
+    }
+  }, [isLightCollapsedPill, rightEarKind]);
 
   const peekDetailText = useMemo(() => {
     if (pendingApproval) {
@@ -2230,12 +2263,15 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
+                      const glassOrder: readonly GlassTheme[] = [
+                        'obsidian',
+                        'frosted',
+                        'light',
+                        'pure_black',
+                        'clear',
+                      ];
                       const nextGlass =
-                        settings.glass_theme === 'obsidian'
-                          ? 'frosted'
-                          : settings.glass_theme === 'frosted'
-                            ? 'clear'
-                            : 'obsidian';
+                        glassOrder[(glassOrder.indexOf(settings.glass_theme) + 1) % glassOrder.length];
                       void updateSettings({ glass_theme: nextGlass });
                     }}
                     className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"

@@ -168,10 +168,16 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                 }
             }
         }
-        "ctx_glass_obsidian" | "ctx_glass_frosted" | "ctx_glass_clear" => {
+        "ctx_glass_obsidian"
+        | "ctx_glass_frosted"
+        | "ctx_glass_light"
+        | "ctx_glass_pure_black"
+        | "ctx_glass_clear" => {
             let glass_theme = match id {
                 "ctx_glass_obsidian" => GlassTheme::Obsidian,
                 "ctx_glass_frosted" => GlassTheme::Frosted,
+                "ctx_glass_light" => GlassTheme::Light,
+                "ctx_glass_pure_black" => GlassTheme::PureBlack,
                 _ => GlassTheme::Clear,
             };
             if let Some(state) = app.try_state::<Arc<AppState>>() {

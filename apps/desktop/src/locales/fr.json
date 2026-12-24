@@ -510,6 +510,8 @@
     "glass_label": "Style de verre",
     "glass_obsidian": "Obsidienne (Sombre)",
     "glass_frosted": "Givré (Translucide)",
+    "glass_light": "Givré clair (Lumineux)",
+    "glass_pure_black": "Noir absolu (OLED)",
     "glass_clear": "Clair (transparent)",
     "overlay_mode_label": "Affichage palette",
     "overlay_centered": "Fenêtre Spotlight centrée",
