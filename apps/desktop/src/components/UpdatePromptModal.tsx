@@ -30,7 +30,8 @@ export function UpdatePromptModal({ onDismissOverlay }: UpdatePromptModalProps) 
     phase === 'downloading' ||
     phase === 'verifying' ||
     phase === 'installing' ||
-    phase === 'ready_to_restart';
+    phase === 'ready_to_restart' ||
+    (phase === 'error' && Boolean(updateStatus?.asset_url));
 
   if (!showablePhase || !latestVersion) {
     return null;
@@ -51,7 +52,7 @@ export function UpdatePromptModal({ onDismissOverlay }: UpdatePromptModalProps) 
     return null;
   }
 
-  const currentVersion = updateStatus?.current_version || '1.2.0';
+  const currentVersion = updateStatus?.current_version || '1.2.1';
   const releaseNotes = updateStatus?.release_notes?.trim() || null;
 
   const handleRemindLater = () => {
@@ -121,7 +122,11 @@ export function UpdatePromptModal({ onDismissOverlay }: UpdatePromptModalProps) 
         </div>
 
         {/* Subtitle / Release Notes */}
-        <p className="text-[12.5px] text-white/75 leading-relaxed">
+        <p
+          className={`text-[12.5px] leading-relaxed ${
+            phase === 'error' ? 'text-rose-300 font-medium' : 'text-white/75'
+          }`}
+        >
           {phase === 'downloading'
             ? t('settings_view.update_status_downloading', {
                 percent: Math.round(updateStatus?.progress_percent ?? 0),
@@ -132,7 +137,11 @@ export function UpdatePromptModal({ onDismissOverlay }: UpdatePromptModalProps) 
                 ? t('about_view.installing')
                 : phase === 'ready_to_restart'
                   ? t('settings_view.update_status_ready')
-                  : t('update_modal.subtitle')}
+                  : phase === 'error'
+                    ? t('about_view.check_failed', {
+                        error: updateStatus?.error ?? t('common.unknown'),
+                      })
+                    : t('update_modal.subtitle')}
         </p>
 
         {isBusy && (

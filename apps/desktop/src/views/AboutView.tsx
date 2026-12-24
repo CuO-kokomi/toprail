@@ -113,7 +113,7 @@ export function AboutView({ compact = false, onClose }: ViewProps) {
   }, []);
 
   const currentVersion =
-    tauriVersion || updateStatus?.current_version || packageJson.version || '1.2.0';
+    tauriVersion || updateStatus?.current_version || packageJson.version || '1.2.1';
   const phase = checkingLocal ? 'checking' : (updateStatus?.phase ?? 'idle');
   const isBusy =
     phase === 'checking' ||
@@ -288,7 +288,8 @@ export function AboutView({ compact = false, onClose }: ViewProps) {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {phase === 'available' && (
+              {(phase === 'available' ||
+                (phase === 'error' && Boolean(updateStatus?.latest_version && updateStatus?.asset_url))) && (
                 <button
                   type="button"
                   data-about-install-btn="true"
@@ -307,7 +308,8 @@ export function AboutView({ compact = false, onClose }: ViewProps) {
                 disabled={isBusy}
                 onClick={() => void handleCheckUpdates()}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer disabled:opacity-55 ${
-                  phase === 'available'
+                  phase === 'available' ||
+                  (phase === 'error' && Boolean(updateStatus?.latest_version && updateStatus?.asset_url))
                     ? 'bg-white/10 hover:bg-white/18 text-white/85'
                     : 'bg-[var(--toprail-accent)] hover:brightness-110 text-slate-950 font-bold'
                 }`}

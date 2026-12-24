@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.2.1] — 2026-12-25
+
+### Fixed
+- **System Proxy & SOCKS Support for Auto-Updater and HTTP Requests**: Enabled `system-proxy`, `socks`, `http2`, `gzip`, and `rustls-tls-native-roots` on `reqwest`, so GUI launches on macOS and Windows automatically honor OS HTTP/SOCKS5 proxies instead of dropping or timing out on direct GitHub connections.
+- **Auto-Updater Reliability, Retries & Rate-Limit Fallback**:
+  - Added 3-attempt retry with backoff and 45s read timeout for both release metadata checks and installer downloads (writing to `.part` files and verifying exact byte count + SHA-256).
+  - Added automatic fallback to GitHub's rate-limit-free `/releases/latest` redirect URL whenever `api.github.com` hits HTTP 403/429 rate limits or transient errors.
+- **No More Silently Swallowed Update Errors**: Removed error-swallowing `safeInvoke` fallback from `checkForUpdates` and `installAvailableUpdate` (which previously turned download/install failures into fake `up_to_date` states and snapped the Install button back to Check for Updates). Both **About** and the **Update Reminder Modal** now surface the exact error reason and keep the **Install / Retry** action available.
+- **Windows & macOS In-Place Installer Reliability**:
+  - **Windows**: Switched from raw `Command::new(setup.exe /S)` to a detached PowerShell updater script that waits for `Toprail.exe` to release file locks, runs `Start-Process` (handling UAC elevation cleanly instead of failing with OS error 740), and automatically relaunches Toprail after upgrade.
+  - **macOS**: Runs `hdiutil attach -nobrowse -noverify -quiet` inside `tokio::task::spawn_blocking` after clearing any stale mount and DMG quarantine flag.
+
+---
+
 ## [1.2.0] — 2026-12-24
 
 ### Added

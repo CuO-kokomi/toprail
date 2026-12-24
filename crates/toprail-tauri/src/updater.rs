@@ -23,8 +23,12 @@ use crate::state::AppState;
 pub const GITHUB_REPO: &str = "CuO-kokomi/toprail";
 pub const GITHUB_LATEST_RELEASE_API: &str =
     "https://api.github.com/repos/CuO-kokomi/toprail/releases/latest";
+pub const GITHUB_LATEST_RELEASE_WEB: &str = "https://github.com/CuO-kokomi/toprail/releases/latest";
 pub const GITHUB_RELEASES_PAGE: &str = "https://github.com/CuO-kokomi/toprail/releases";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+const CHECK_MAX_ATTEMPTS: usize = 3;
+const DOWNLOAD_MAX_ATTEMPTS: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -102,7 +106,20 @@ struct GithubAsset {
 fn build_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(format!("Toprail/{CURRENT_VERSION}"))
-        .timeout(Duration::from_secs(20))
+        .connect_timeout(Duration::from_secs(12))
+        .read_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(25))
+        .build()
+        .map_err(|e| format!("http_client_error: {e}"))
+}
+
+fn build_no_redirect_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent(format!("Toprail/{CURRENT_VERSION}"))
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(12))
+        .read_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(25))
         .build()
         .map_err(|e| format!("http_client_error: {e}"))
 }
@@ -110,7 +127,8 @@ fn build_http_client() -> Result<reqwest::Client, String> {
 fn build_download_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(format!("Toprail/{CURRENT_VERSION}"))
-        .connect_timeout(Duration::from_secs(20))
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(45))
         .timeout(Duration::from_secs(600))
         .build()
         .map_err(|e| format!("http_client_error: {e}"))
@@ -295,12 +313,17 @@ pub async fn check_for_updates(app: &AppHandle, state: &Arc<AppState>) -> Update
         }
         Err(err) => {
             tracing::warn!(error = %err, "GitHub release update check failed");
+            let prev = state
+                .update_status
+                .lock()
+                .map(|s| s.clone())
+                .unwrap_or_default();
             UpdateStatus {
                 current_version: CURRENT_VERSION.to_string(),
                 phase: UpdatePhase::Error,
                 last_checked_at: Some(checked_at),
                 error: Some(err),
-                ..UpdateStatus::default()
+                ..prev
             }
         }
     };
@@ -310,22 +333,135 @@ pub async fn check_for_updates(app: &AppHandle, state: &Arc<AppState>) -> Update
     next
 }
 
-async fn fetch_latest_release() -> Result<GithubRelease, String> {
-    let client = build_http_client()?;
+/// Extracts the release tag (e.g. `v1.2.0`) from a GitHub `/releases/tag/<tag>` redirect URL.
+fn parse_release_tag_from_redirect_url(location: &str) -> Option<String> {
+    let trimmed = location.trim();
+    let (_, after) = trimmed.rsplit_once("/releases/tag/")?;
+    let tag = after.split(['?', '#', '/']).next().unwrap_or("").trim();
+    if tag.is_empty() || parse_semver(tag).is_none() {
+        return None;
+    }
+    Some(tag.to_string())
+}
+
+/// Builds a deterministic [`GithubRelease`] from a verified tag when `api.github.com` is
+/// rate-limited (HTTP 403/429) or unreachable, using GitHub's official release asset URLs.
+fn synthesize_release_from_tag(tag_name: &str) -> GithubRelease {
+    let clean_ver = tag_name.trim().trim_start_matches(['v', 'V']);
+    let base = format!("https://github.com/{GITHUB_REPO}/releases/download/{tag_name}");
+    let names = [
+        format!("Toprail_{clean_ver}_aarch64.dmg"),
+        format!("Toprail_{clean_ver}_x64.dmg"),
+        format!("Toprail_{clean_ver}_x64-setup.exe"),
+        format!("Toprail_{clean_ver}_x64_en-US.msi"),
+        format!("Toprail_{clean_ver}_amd64.AppImage"),
+        format!("Toprail_{clean_ver}_amd64.deb"),
+        "SHA256SUMS.txt".to_string(),
+    ];
+    let assets = names
+        .into_iter()
+        .map(|name| GithubAsset {
+            browser_download_url: format!("{base}/{name}"),
+            name,
+        })
+        .collect();
+    GithubRelease {
+        tag_name: tag_name.to_string(),
+        html_url: format!("https://github.com/{GITHUB_REPO}/releases/tag/{tag_name}"),
+        body: None,
+        published_at: None,
+        assets,
+    }
+}
+
+async fn fetch_latest_release_via_redirect() -> Result<GithubRelease, String> {
+    let client = build_no_redirect_client()?;
     let resp = client
-        .get(GITHUB_LATEST_RELEASE_API)
-        .header("Accept", "application/vnd.github+json")
+        .head(GITHUB_LATEST_RELEASE_WEB)
         .send()
         .await
-        .map_err(|e| format!("network_error: {e}"))?;
+        .map_err(|e| format!("redirect_network_error: {e}"))?;
 
-    if !resp.status().is_success() {
-        return Err(format!("github_api_status_{}", resp.status().as_u16()));
+    if resp.status().is_redirection() {
+        if let Some(loc) = resp.headers().get(reqwest::header::LOCATION) {
+            if let Ok(loc_str) = loc.to_str() {
+                if let Some(tag) = parse_release_tag_from_redirect_url(loc_str) {
+                    return Ok(synthesize_release_from_tag(&tag));
+                }
+            }
+        }
     }
 
-    resp.json::<GithubRelease>()
+    // Fallback: follow redirects with GET in case a proxy strips HEAD Location.
+    let get_client = build_http_client()?;
+    let get_resp = get_client
+        .get(GITHUB_LATEST_RELEASE_WEB)
+        .send()
         .await
-        .map_err(|e| format!("invalid_release_json: {e}"))
+        .map_err(|e| format!("redirect_get_error: {e}"))?;
+    let final_url = get_resp.url().as_str().to_string();
+    if let Some(tag) = parse_release_tag_from_redirect_url(&final_url) {
+        return Ok(synthesize_release_from_tag(&tag));
+    }
+
+    Err(format!("redirect_status_{}", resp.status().as_u16()))
+}
+
+async fn fetch_latest_release() -> Result<GithubRelease, String> {
+    let client = build_http_client()?;
+    let mut last_err = String::new();
+
+    for attempt in 0..CHECK_MAX_ATTEMPTS {
+        if attempt > 0 {
+            let backoff_ms = 500u64 * (attempt as u64);
+            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+        }
+        match client
+            .get(GITHUB_LATEST_RELEASE_API)
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+        {
+            Ok(resp) => {
+                let status = resp.status();
+                if status.is_success() {
+                    match resp.json::<GithubRelease>().await {
+                        Ok(release) => return Ok(release),
+                        Err(e) => {
+                            last_err = format!("invalid_release_json: {e}");
+                        }
+                    }
+                } else {
+                    let code = status.as_u16();
+                    last_err = format!("github_api_status_{code}");
+                    // 403/429 (API rate limit) or 404 won't succeed on immediate retry;
+                    // switch straight to the rate-limit-free web redirect fallback.
+                    if code == 403 || code == 429 || code == 404 {
+                        break;
+                    }
+                }
+            }
+            Err(e) => {
+                last_err = format!("network_error: {e}");
+            }
+        }
+    }
+
+    tracing::info!(
+        api_error = %last_err,
+        "GitHub API release check failed; falling back to web /releases/latest redirect"
+    );
+    match fetch_latest_release_via_redirect().await {
+        Ok(release) => Ok(release),
+        Err(fallback_err) => {
+            tracing::warn!(
+                api_error = %last_err,
+                fallback_error = %fallback_err,
+                "both GitHub API and web redirect release checks failed"
+            );
+            Err(last_err)
+        }
+    }
 }
 
 /// Downloads, verifies (SHA-256), and installs the currently available GitHub Release update.
@@ -333,18 +469,32 @@ pub async fn install_available_update(
     app: &AppHandle,
     state: &Arc<AppState>,
 ) -> Result<UpdateStatus, String> {
-    // Ensure we have fresh metadata if not already in Available state.
+    // Allow direct retry from `Error` state when we already have a newer release asset URL.
     let mut current = state
         .update_status
         .lock()
         .map(|s| s.clone())
         .unwrap_or_default();
-    if current.phase != UpdatePhase::Available || current.asset_url.is_none() {
+    let has_cached_newer = current.asset_url.is_some()
+        && current
+            .latest_version
+            .as_deref()
+            .is_some_and(|v| is_newer_version(v, CURRENT_VERSION));
+
+    if (current.phase != UpdatePhase::Available
+        && !(current.phase == UpdatePhase::Error && has_cached_newer))
+        || current.asset_url.is_none()
+    {
         current = check_for_updates(app, state).await;
     }
 
-    if current.phase != UpdatePhase::Available {
-        return Err("no_update_available".to_string());
+    let has_valid_update = current.phase == UpdatePhase::Available
+        || (current.phase == UpdatePhase::Error && has_cached_newer);
+    if !has_valid_update {
+        return Err(current
+            .error
+            .clone()
+            .unwrap_or_else(|| "no_update_available".to_string()));
     }
     let Some(asset_url) = current.asset_url.clone() else {
         return Err("no_matching_platform_asset".to_string());
@@ -359,7 +509,11 @@ pub async fn install_available_update(
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
     {
-        return Err("update_already_in_progress".to_string());
+        return Ok(state
+            .update_status
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or(current));
     }
 
     let run_result = download_verify_and_apply(app, state, &current, &asset_name, &asset_url).await;
@@ -379,26 +533,14 @@ pub async fn install_available_update(
     }
 }
 
-async fn download_verify_and_apply(
+async fn download_asset_once(
+    client: &reqwest::Client,
     app: &AppHandle,
     state: &Arc<AppState>,
     base: &UpdateStatus,
-    asset_name: &str,
+    part_path: &Path,
     asset_url: &str,
-) -> Result<UpdateStatus, String> {
-    let client = build_download_client()?;
-
-    // Prepare temp download path
-    let update_dir = std::env::temp_dir().join("toprail-update");
-    tokio::fs::create_dir_all(&update_dir)
-        .await
-        .map_err(|e| format!("create_temp_dir_failed: {e}"))?;
-    let safe_name = Path::new(asset_name)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("toprail-update.bin");
-    let dest_path = update_dir.join(safe_name);
-
+) -> Result<(u64, Option<u64>, String), String> {
     let mut resp = client
         .get(asset_url)
         .send()
@@ -409,7 +551,7 @@ async fn download_verify_and_apply(
     }
 
     let total_bytes = resp.content_length();
-    let mut file = tokio::fs::File::create(&dest_path)
+    let mut file = tokio::fs::File::create(part_path)
         .await
         .map_err(|e| format!("create_file_failed: {e}"))?;
 
@@ -465,7 +607,75 @@ async fn download_verify_and_apply(
         .map_err(|e| format!("flush_file_failed: {e}"))?;
     drop(file);
 
-    // Optional SHA-256 verification against SHA256SUMS.txt
+    if let Some(expected_len) = total_bytes {
+        if downloaded != expected_len {
+            let _ = tokio::fs::remove_file(part_path).await;
+            return Err(format!(
+                "download_truncated: got {downloaded} of {expected_len} bytes"
+            ));
+        }
+    }
+
+    let digest = hasher.finalize();
+    let sha256_hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    Ok((downloaded, total_bytes, sha256_hex))
+}
+
+async fn download_verify_and_apply(
+    app: &AppHandle,
+    state: &Arc<AppState>,
+    base: &UpdateStatus,
+    asset_name: &str,
+    asset_url: &str,
+) -> Result<UpdateStatus, String> {
+    let client = build_download_client()?;
+
+    // Prepare temp download path
+    let update_dir = std::env::temp_dir().join("toprail-update");
+    tokio::fs::create_dir_all(&update_dir)
+        .await
+        .map_err(|e| format!("create_temp_dir_failed: {e}"))?;
+    let safe_name = Path::new(asset_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("toprail-update.bin");
+    let dest_path = update_dir.join(safe_name);
+    let part_path = update_dir.join(format!("{safe_name}.part"));
+
+    let mut download_outcome: Result<(u64, Option<u64>, String), String> =
+        Err("download_not_started".to_string());
+    for attempt in 0..DOWNLOAD_MAX_ATTEMPTS {
+        if attempt > 0 {
+            let backoff_ms = 800u64 * (attempt as u64);
+            tracing::warn!(
+                attempt = attempt + 1,
+                asset = %safe_name,
+                "retrying update download after transient error"
+            );
+            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+        }
+        let _ = tokio::fs::remove_file(&part_path).await;
+        match download_asset_once(&client, app, state, base, &part_path, asset_url).await {
+            Ok(ok) => {
+                download_outcome = Ok(ok);
+                break;
+            }
+            Err(err) => {
+                let _ = tokio::fs::remove_file(&part_path).await;
+                download_outcome = Err(err);
+            }
+        }
+    }
+
+    let (downloaded, total_bytes, actual_sha256) = download_outcome?;
+    if dest_path.exists() {
+        let _ = tokio::fs::remove_file(&dest_path).await;
+    }
+    tokio::fs::rename(&part_path, &dest_path)
+        .await
+        .map_err(|e| format!("finalize_download_failed: {e}"))?;
+
+    // Optional SHA-256 verification against SHA256SUMS.txt (with 2 attempts)
     if let Some(checksum_url) = base.checksum_url.as_deref() {
         set_and_emit_status(
             app,
@@ -479,17 +689,24 @@ async fn download_verify_and_apply(
                 ..base.clone()
             },
         );
-        if let Ok(sum_resp) = client.get(checksum_url).send().await {
-            if sum_resp.status().is_success() {
-                if let Ok(sum_text) = sum_resp.text().await {
-                    if let Some(expected) = parse_expected_sha256(&sum_text, safe_name) {
-                        let digest = hasher.finalize();
-                        let actual: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-                        if actual != expected {
-                            let _ = tokio::fs::remove_file(&dest_path).await;
-                            return Err("sha256_mismatch".to_string());
+        for attempt in 0..2 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            if let Ok(sum_resp) = client.get(checksum_url).send().await {
+                if sum_resp.status().is_success() {
+                    if let Ok(sum_text) = sum_resp.text().await {
+                        if let Some(expected) = parse_expected_sha256(&sum_text, safe_name) {
+                            if actual_sha256 != expected {
+                                let _ = tokio::fs::remove_file(&dest_path).await;
+                                return Err("sha256_mismatch".to_string());
+                            }
+                            tracing::info!(
+                                asset = %safe_name,
+                                "verified SHA-256 checksum for update"
+                            );
                         }
-                        tracing::info!(asset = %safe_name, "verified SHA-256 checksum for update");
+                        break;
                     }
                 }
             }
@@ -509,7 +726,11 @@ async fn download_verify_and_apply(
         },
     );
 
-    let should_quit = apply_downloaded_installer(&dest_path)?;
+    let dest_for_install = dest_path.clone();
+    let should_quit =
+        tokio::task::spawn_blocking(move || apply_downloaded_installer(&dest_for_install))
+            .await
+            .map_err(|e| format!("install_task_join_failed: {e}"))??;
     let final_status = UpdateStatus {
         phase: if should_quit {
             UpdatePhase::Installing
@@ -562,16 +783,31 @@ fn apply_downloaded_installer(dmg_path: &Path) -> Result<bool, String> {
 
     let pid = std::process::id();
     let mount_point = std::env::temp_dir().join(format!("toprail-dmg-{pid}"));
+    let _ = Command::new("hdiutil")
+        .args(["detach", "-force"])
+        .arg(&mount_point)
+        .output();
     let _ = std::fs::create_dir_all(&mount_point);
+    // Clear any quarantine flag on the downloaded DMG so hdiutil attaches quickly and cleanly.
+    let _ = Command::new("xattr")
+        .args(["-d", "com.apple.quarantine"])
+        .arg(dmg_path)
+        .output();
 
     let attach = Command::new("hdiutil")
-        .args(["attach", "-nobrowse", "-quiet", "-mountpoint"])
+        .args(["attach", "-nobrowse", "-noverify", "-quiet", "-mountpoint"])
         .arg(&mount_point)
         .arg(dmg_path)
-        .status()
+        .output()
         .map_err(|e| format!("hdiutil_attach_failed: {e}"))?;
-    if !attach.success() {
-        return Err("hdiutil_attach_nonzero".to_string());
+    if !attach.status.success() {
+        let stderr = String::from_utf8_lossy(&attach.stderr);
+        let detail = stderr.trim();
+        return Err(if detail.is_empty() {
+            "hdiutil_attach_nonzero".to_string()
+        } else {
+            format!("hdiutil_attach_failed: {detail}")
+        });
     }
 
     let source_app = std::fs::read_dir(&mount_point)
@@ -648,7 +884,10 @@ rm -f "$DMG_FILE" "$SELF_SCRIPT"
 
 #[cfg(target_os = "windows")]
 fn apply_downloaded_installer(installer_path: &Path) -> Result<bool, String> {
+    use std::os::windows::process::CommandExt;
     use std::process::Command;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     let lower = installer_path
         .file_name()
@@ -656,25 +895,90 @@ fn apply_downloaded_installer(installer_path: &Path) -> Result<bool, String> {
         .unwrap_or("")
         .to_ascii_lowercase();
 
-    if lower.ends_with(".exe") {
-        // NSIS installer: silent in-place update + relaunch.
-        Command::new(installer_path)
-            .arg("/S")
-            .spawn()
-            .map_err(|e| format!("launch_installer_failed: {e}"))?;
-        Ok(true)
-    } else if lower.ends_with(".msi") {
-        Command::new("msiexec")
-            .args(["/i"])
+    if lower.ends_with(".exe") || lower.ends_with(".msi") {
+        // Spawn a detached PowerShell updater that waits for Toprail.exe to release file locks,
+        // launches the installer via ShellExecute (`Start-Process`, handling UAC cleanly instead
+        // of failing with OS error 740), and automatically relaunches Toprail after upgrade.
+        let pid = std::process::id();
+        let current_exe = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let script_path = std::env::temp_dir().join(format!("toprail-apply-update-{pid}.ps1"));
+        let is_msi = lower.ends_with(".msi");
+        let script = r#"param(
+  [int]$OldPid,
+  [string]$Installer,
+  [string]$AppExe,
+  [string]$IsMsi,
+  [string]$SelfScript
+)
+
+for ($i = 0; $i -lt 80; $i++) {
+  if (-not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue)) { break }
+  Start-Sleep -Milliseconds 250
+}
+Start-Sleep -Milliseconds 400
+
+try {
+  if ($IsMsi -eq '1') {
+    $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', $Installer, '/passive') -Wait -PassThru
+  } else {
+    $proc = Start-Process -FilePath $Installer -ArgumentList '/S' -Wait -PassThru
+    if ($proc -and $proc.ExitCode -ne 0) {
+      Start-Process -FilePath $Installer -Wait
+    }
+  }
+} catch {
+  try { Start-Process -FilePath $Installer -Wait } catch {}
+}
+
+$candidates = @()
+if ($AppExe) { $candidates += $AppExe }
+if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Toprail\Toprail.exe') }
+if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles 'Toprail\Toprail.exe') }
+
+foreach ($exe in $candidates) {
+  if ($exe -and (Test-Path -LiteralPath $exe)) {
+    Start-Process -FilePath $exe
+    break
+  }
+}
+
+Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $SelfScript -Force -ErrorAction SilentlyContinue
+"#;
+        std::fs::write(&script_path, script)
+            .map_err(|e| format!("write_updater_script_failed: {e}"))?;
+
+        Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+            ])
+            .arg(&script_path)
+            .arg(pid.to_string())
             .arg(installer_path)
-            .arg("/passive")
+            .arg(&current_exe)
+            .arg(if is_msi { "1" } else { "0" })
+            .arg(&script_path)
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .spawn()
-            .map_err(|e| format!("launch_msi_failed: {e}"))?;
+            .map_err(|e| format!("spawn_updater_script_failed: {e}"))?;
         Ok(true)
     } else {
         Command::new("cmd")
             .args(["/C", "start", ""])
             .arg(installer_path)
+            .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| format!("open_installer_failed: {e}"))?;
         Ok(false)
@@ -744,5 +1048,108 @@ mod tests {
             Some(hash)
         );
         assert_eq!(parse_expected_sha256(&sums, "other.dmg"), None);
+    }
+
+    #[test]
+    fn redirect_url_parser_and_synthesized_release_cover_all_platforms() {
+        assert_eq!(
+            parse_release_tag_from_redirect_url(
+                "https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.0"
+            ),
+            Some("v1.2.0".to_string())
+        );
+        assert_eq!(
+            parse_release_tag_from_redirect_url("/CuO-kokomi/toprail/releases/tag/v1.2.1?foo=1"),
+            Some("v1.2.1".to_string())
+        );
+        assert_eq!(
+            parse_release_tag_from_redirect_url("https://github.com/CuO-kokomi/toprail/releases"),
+            None
+        );
+
+        let release = synthesize_release_from_tag("v1.2.0");
+        assert_eq!(release.tag_name, "v1.2.0");
+        assert_eq!(
+            select_asset_for_target(&release.assets, "macos", "aarch64").map(|a| a.name.as_str()),
+            Some("Toprail_1.2.0_aarch64.dmg")
+        );
+        assert_eq!(
+            select_asset_for_target(&release.assets, "windows", "x86_64").map(|a| a.name.as_str()),
+            Some("Toprail_1.2.0_x64-setup.exe")
+        );
+        assert_eq!(
+            select_asset_for_target(&release.assets, "linux", "x86_64").map(|a| a.name.as_str()),
+            Some("Toprail_1.2.0_amd64.AppImage")
+        );
+        assert_eq!(
+            find_checksum_asset(&release.assets).map(|a| a.name.as_str()),
+            Some("SHA256SUMS.txt")
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "live network check against GitHub Releases (api + redirect + download + sha256)"]
+    async fn live_github_release_api_redirect_and_sha256_smoke() {
+        let api_release = fetch_latest_release()
+            .await
+            .expect("fetch_latest_release via API or fallback");
+        eprintln!(
+            "API/fallback latest release: tag={} assets={}",
+            api_release.tag_name,
+            api_release.assets.len()
+        );
+        assert!(parse_semver(&api_release.tag_name).is_some());
+
+        let redirect_release = fetch_latest_release_via_redirect()
+            .await
+            .expect("fetch_latest_release_via_redirect");
+        eprintln!(
+            "Redirect latest release: tag={} assets={}",
+            redirect_release.tag_name,
+            redirect_release.assets.len()
+        );
+        assert_eq!(redirect_release.tag_name, api_release.tag_name);
+
+        let asset = select_platform_asset(&api_release.assets).expect("platform asset");
+        let sums = find_checksum_asset(&api_release.assets).expect("SHA256SUMS.txt");
+        let client = build_download_client().expect("download client");
+
+        let sums_text = client
+            .get(&sums.browser_download_url)
+            .send()
+            .await
+            .expect("fetch SHA256SUMS.txt")
+            .text()
+            .await
+            .expect("read SHA256SUMS.txt");
+        let expected_sha = parse_expected_sha256(&sums_text, &asset.name)
+            .expect("expected sha256 entry for platform asset");
+
+        let mut resp = client
+            .get(&asset.browser_download_url)
+            .send()
+            .await
+            .expect("download platform asset");
+        assert!(resp.status().is_success(), "status={}", resp.status());
+        let expected_len = resp.content_length();
+        let mut hasher = Sha256::new();
+        let mut total = 0u64;
+        while let Some(chunk) = resp.chunk().await.expect("read chunk") {
+            hasher.update(&chunk);
+            total += chunk.len() as u64;
+        }
+        if let Some(len) = expected_len {
+            assert_eq!(total, len, "downloaded byte count mismatch");
+        }
+        let actual_sha: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        eprintln!(
+            "Downloaded {} ({} bytes), sha256={} (verified!)",
+            asset.name, total, actual_sha
+        );
+        assert_eq!(actual_sha, expected_sha);
     }
 }

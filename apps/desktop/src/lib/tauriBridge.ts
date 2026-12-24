@@ -701,7 +701,7 @@ export const tauriBridge = {
 
   getUpdateStatus(): Promise<UpdateStatus> {
     return safeInvoke('get_update_status', undefined, () => ({
-      current_version: '1.2.0',
+      current_version: '1.2.1',
       phase: 'idle',
       latest_version: null,
       release_notes: null,
@@ -718,42 +718,48 @@ export const tauriBridge = {
     }));
   },
 
-  checkForUpdates(): Promise<UpdateStatus> {
-    return safeInvoke('check_for_updates', undefined, () => ({
-      current_version: '1.2.0',
-      phase: 'up_to_date',
-      latest_version: '1.2.0',
-      release_notes: null,
-      release_url: 'https://github.com/CuO-kokomi/toprail/releases',
-      published_at: null,
-      asset_name: null,
-      asset_url: null,
-      checksum_url: null,
-      downloaded_bytes: 0,
-      total_bytes: null,
-      progress_percent: null,
-      last_checked_at: new Date().toISOString(),
-      error: null,
-    }));
+  async checkForUpdates(): Promise<UpdateStatus> {
+    if (!isTauriRuntime()) {
+      return {
+        current_version: '1.2.1',
+        phase: 'up_to_date',
+        latest_version: '1.2.1',
+        release_notes: null,
+        release_url: 'https://github.com/CuO-kokomi/toprail/releases',
+        published_at: null,
+        asset_name: null,
+        asset_url: null,
+        checksum_url: null,
+        downloaded_bytes: 0,
+        total_bytes: null,
+        progress_percent: null,
+        last_checked_at: new Date().toISOString(),
+        error: null,
+      };
+    }
+    return invoke<UpdateStatus>('check_for_updates');
   },
 
-  installAvailableUpdate(): Promise<UpdateStatus> {
-    return safeInvoke('install_available_update', undefined, () => ({
-      current_version: '1.2.0',
-      phase: 'up_to_date',
-      latest_version: '1.2.0',
-      release_notes: null,
-      release_url: 'https://github.com/CuO-kokomi/toprail/releases',
-      published_at: null,
-      asset_name: null,
-      asset_url: null,
-      checksum_url: null,
-      downloaded_bytes: 0,
-      total_bytes: null,
-      progress_percent: null,
-      last_checked_at: new Date().toISOString(),
-      error: null,
-    }));
+  async installAvailableUpdate(): Promise<UpdateStatus> {
+    if (!isTauriRuntime()) {
+      return {
+        current_version: '1.2.1',
+        phase: 'up_to_date',
+        latest_version: '1.2.1',
+        release_notes: null,
+        release_url: 'https://github.com/CuO-kokomi/toprail/releases',
+        published_at: null,
+        asset_name: null,
+        asset_url: null,
+        checksum_url: null,
+        downloaded_bytes: 0,
+        total_bytes: null,
+        progress_percent: null,
+        last_checked_at: new Date().toISOString(),
+        error: null,
+      };
+    }
+    return invoke<UpdateStatus>('install_available_update');
   },
 
   // --------------------------------------------------------------------------

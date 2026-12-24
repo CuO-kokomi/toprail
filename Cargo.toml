@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 rust-version = "1.80"
 license = "MIT"
@@ -42,7 +42,7 @@ uuid = { version = "1.12", features = ["v4", "serde"] }
 axum = "0.8"
 http = "1.2"
 rand = "0.9"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots", "stream", "http2", "system-proxy", "socks", "gzip"] }
 sha2 = "0.11"
 subtle = "2.6"
 

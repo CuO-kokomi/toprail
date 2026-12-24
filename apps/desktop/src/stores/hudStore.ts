@@ -787,8 +787,30 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   applyClipboardUpdate: (clipboard) => set({ clipboard }),
 
   checkForUpdates: async () => {
-    const status = await tauriBridge.checkForUpdates();
-    set({ updateStatus: status });
+    try {
+      const status = await tauriBridge.checkForUpdates();
+      set({ updateStatus: status });
+    } catch (err) {
+      const prev = get().updateStatus;
+      set({
+        updateStatus: {
+          current_version: prev?.current_version ?? '1.2.1',
+          phase: 'error',
+          latest_version: prev?.latest_version ?? null,
+          release_notes: prev?.release_notes ?? null,
+          release_url: prev?.release_url ?? 'https://github.com/CuO-kokomi/toprail/releases',
+          published_at: prev?.published_at ?? null,
+          asset_name: prev?.asset_name ?? null,
+          asset_url: prev?.asset_url ?? null,
+          checksum_url: prev?.checksum_url ?? null,
+          downloaded_bytes: prev?.downloaded_bytes ?? 0,
+          total_bytes: prev?.total_bytes ?? null,
+          progress_percent: prev?.progress_percent ?? null,
+          last_checked_at: new Date().toISOString(),
+          error: err instanceof Error ? err.message : String(err),
+        },
+      });
+    }
   },
 
   installAvailableUpdate: async () => {
@@ -799,7 +821,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       const prev = get().updateStatus;
       set({
         updateStatus: {
-          current_version: prev?.current_version ?? '1.2.0',
+          current_version: prev?.current_version ?? '1.2.1',
           phase: 'error',
           latest_version: prev?.latest_version ?? null,
           release_notes: prev?.release_notes ?? null,
