@@ -6,9 +6,9 @@
 
 <div align="center">
 
-**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.1)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
+**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
 
-v1.2.1 · macOS · Windows · Linux · [MIT](LICENSE)
+v1.2.2 · macOS · Windows · Linux · [MIT](LICENSE)
 
 </div>
 
@@ -27,16 +27,16 @@ Halfway through typing `Hello, Toprail`, Claude Code asks to run `npm test`. Cli
 
 ## Download & Quick Start
 
-| Platform | [v1.2.1 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.1) |
+| Platform | [v1.2.2 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_x64_en-US.msi) |
-| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_amd64.deb) |
+| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64_en-US.msi) |
+| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.deb) |
 
 <details>
 <summary>Does macOS say “Toprail.app is damaged” on first launch?</summary>
 
-The v1.2.1 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.1) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
+The v1.2.2 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
 
 ```bash
 xattr -cr /Applications/Toprail.app

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.2.2] — 2026-12-25
+
+### Fixed
+- **Light Frost Icon Visibility & Contrast**:
+  - Inverted the pure-white monochrome **Codex** icon to crisp obsidian ink on Light Frost surfaces (while preserving white on dark notch pills and dark badges).
+  - Updated **OpenCode**, **Cursor**, and **Kiro** vector marks to theme-adaptive CSS variables so their outlines and geometry stay razor-sharp on milky-white Light Frost cards.
+  - Upgraded Light Frost agent accent colors (`Codex`, `Cursor`, etc.), bottom dock switcher pills, selected corner dots, context % text, Prompt Cache bars, hover status labels, Cost Dashboard warning bars, and all 11 Widget Manager / Settings icons to high-contrast light-mode tones.
+- **Light Frost Collapsed Pill Frosted Glass Blur**: Enabled native behind-window vibrancy (`NSVisualEffectView` on macOS, DirectComposition blur on Windows, plus CSS `backdrop-filter` fallback) and a creamy `rgba(246, 249, 255, 0.52)` frosted veil for Light Frost collapsed pills instead of sheer unblurred transparency.
+
+---
+
 ## [1.2.1] — 2026-12-25
 
 ### Fixed

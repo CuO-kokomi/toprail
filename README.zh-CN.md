@@ -6,9 +6,9 @@
 
 <div align="center">
 
-**[下载 v1.2.1](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.1)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
+**[下载 v1.2.2](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
 
-v1.2.1 · macOS · Windows · Linux · [MIT 开源](LICENSE)
+v1.2.2 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 </div>
 
@@ -27,16 +27,16 @@ v1.2.1 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 ## 下载与快速开始
 
-| 系统 | [v1.2.1 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.1) |
+| 系统 | [v1.2.2 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_x64_en-US.msi) |
-| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.1/Toprail_1.2.1_amd64.deb) |
+| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64_en-US.msi) |
+| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.deb) |
 
 <details>
 <summary>macOS 首次打开提示「Toprail.app 已损坏」？</summary>
 
-v1.2.1 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.1)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
+v1.2.2 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
 
 ```bash
 xattr -cr /Applications/Toprail.app
