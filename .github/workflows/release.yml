@@ -206,8 +206,8 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-          ARM_DMG=$(ls *aarch64*.dmg | head -n 1 || true)
-          X64_DMG=$(ls *x64*.dmg | head -n 1 || true)
+          ARM_DMG=$(find . -maxdepth 1 -type f -name '*aarch64*.dmg' -printf '%f\n' | head -n 1 || true)
+          X64_DMG=$(find . -maxdepth 1 -type f -name '*x64*.dmg' -printf '%f\n' | head -n 1 || true)
 
           if [[ -n "$ARM_DMG" && -n "$X64_DMG" ]]; then
             SHA_ARM=$(sha256sum "$ARM_DMG" | awk '{print $1}')
