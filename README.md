@@ -31,7 +31,7 @@ Halfway through typing `Hello, Toprail`, Claude Code asks to run `npm test`. Cli
 | :--- | :--- |
 | **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64.dmg) |
 | **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64_en-US.msi) |
-| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.deb) |
+| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_arm64.deb) |
 
 <details>
 <summary>Does macOS say “Toprail.app is damaged” on first launch?</summary>

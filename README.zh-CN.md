@@ -31,7 +31,7 @@ v1.2.2 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 | :--- | :--- |
 | **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64.dmg) |
 | **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64_en-US.msi) |
-| **Linux**<br>amd64 | [AppImage](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.AppImage) / [DEB](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.deb) |
+| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_arm64.deb) |
 
 <details>
 <summary>macOS 首次打开提示「Toprail.app 已损坏」？</summary>

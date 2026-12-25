@@ -207,14 +207,35 @@ fn select_asset_for_target<'a>(
                     .iter()
                     .find(|a| a.name.to_ascii_lowercase().ends_with(".msi"))
             }),
-        "linux" => assets
-            .iter()
-            .find(|a| a.name.to_ascii_lowercase().ends_with(".appimage"))
-            .or_else(|| {
-                assets
-                    .iter()
-                    .find(|a| a.name.to_ascii_lowercase().ends_with(".deb"))
-            }),
+        "linux" => {
+            let arch_tokens: &[&str] = if arch == "aarch64" {
+                &["arm64", "aarch64"]
+            } else {
+                &["amd64", "x86_64", "x64"]
+            };
+            assets
+                .iter()
+                .find(|a| {
+                    let lower = a.name.to_ascii_lowercase();
+                    lower.ends_with(".appimage") && arch_tokens.iter().any(|t| lower.contains(t))
+                })
+                .or_else(|| {
+                    assets.iter().find(|a| {
+                        let lower = a.name.to_ascii_lowercase();
+                        lower.ends_with(".deb") && arch_tokens.iter().any(|t| lower.contains(t))
+                    })
+                })
+                .or_else(|| {
+                    assets
+                        .iter()
+                        .find(|a| a.name.to_ascii_lowercase().ends_with(".appimage"))
+                })
+                .or_else(|| {
+                    assets
+                        .iter()
+                        .find(|a| a.name.to_ascii_lowercase().ends_with(".deb"))
+                })
+        }
         _ => None,
     }
 }
@@ -356,6 +377,7 @@ fn synthesize_release_from_tag(tag_name: &str) -> GithubRelease {
         format!("Toprail_{clean_ver}_x64_en-US.msi"),
         format!("Toprail_{clean_ver}_amd64.AppImage"),
         format!("Toprail_{clean_ver}_amd64.deb"),
+        format!("Toprail_{clean_ver}_arm64.deb"),
         "SHA256SUMS.txt".to_string(),
     ];
     let assets = names
@@ -1080,6 +1102,10 @@ mod tests {
         assert_eq!(
             select_asset_for_target(&release.assets, "linux", "x86_64").map(|a| a.name.as_str()),
             Some("Toprail_1.2.0_amd64.AppImage")
+        );
+        assert_eq!(
+            select_asset_for_target(&release.assets, "linux", "aarch64").map(|a| a.name.as_str()),
+            Some("Toprail_1.2.0_arm64.deb")
         );
         assert_eq!(
             find_checksum_asset(&release.assets).map(|a| a.name.as_str()),

@@ -10,6 +10,18 @@ on:
         description: "Release tag to build (e.g. v0.1.0)"
         required: false
         type: string
+      platform:
+        description: "Optional single platform to build (default: all)"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - macos-aarch64
+          - macos-x64
+          - windows-x64
+          - linux-x64
+          - linux-arm64
 
 permissions:
   contents: write
@@ -24,6 +36,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
+      matrix: ${{ steps.meta.outputs.matrix }}
     steps:
       - name: Configure git LF line endings on Windows
         if: runner.os == 'Windows'
@@ -40,8 +53,16 @@ jobs:
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
           VERSION="${TAG#v}"
+          PLATFORM="${{ inputs.platform || 'all' }}"
+          ALL_MATRIX='[{"label":"macos-aarch64","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"dmg"},{"label":"macos-x64","os":"macos-latest","target":"x86_64-apple-darwin","bundles":"dmg"},{"label":"windows-x64","os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"msi,nsis"},{"label":"linux-x64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","bundles":"appimage,deb"},{"label":"linux-arm64","os":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","bundles":"deb"}]'
+          if [[ "$PLATFORM" == "all" || -z "$PLATFORM" ]]; then
+            MATRIX="$ALL_MATRIX"
+          else
+            MATRIX=$(jq -c --arg p "$PLATFORM" '[.[] | select(.label == $p)]' <<< "$ALL_MATRIX")
+          fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
 
       - name: Run gitleaks secret scan
         uses: gitleaks/gitleaks-action@v2
@@ -62,23 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: macos-aarch64
-            os: macos-latest
-            target: aarch64-apple-darwin
-            bundles: dmg
-          - label: macos-x64
-            os: macos-latest
-            target: x86_64-apple-darwin
-            bundles: dmg
-          - label: windows-x64
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            bundles: msi,nsis
-          - label: linux-x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            bundles: appimage,deb
+        include: ${{ fromJson(needs.preflight.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Configure git LF line endings on Windows
