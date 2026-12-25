@@ -502,9 +502,9 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
                           agentId === 'antigravity' && w.id.startsWith('claude_')
                             ? getAgentAccentColor('claude_code')
                             : rem <= 15
-                              ? '#fb7185'
+                              ? 'var(--toprail-tone-danger)'
                               : rem <= 35
-                                ? '#fbbf24'
+                                ? 'var(--toprail-tone-warn)'
                                 : accent;
                         return (
                           <div key={w.id} className="flex flex-col gap-0.5">

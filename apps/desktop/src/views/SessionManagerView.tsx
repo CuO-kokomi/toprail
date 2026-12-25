@@ -124,8 +124,12 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
                 aria-label={agentName(id)}
                 className="w-7 h-7 rounded-full flex items-center justify-center transition-all border shrink-0"
                 style={{
-                  backgroundColor: active ? `${tint}35` : 'rgba(255,255,255,0.06)',
-                  borderColor: active ? `${tint}90` : 'transparent',
+                  backgroundColor: active
+                    ? `color-mix(in srgb, ${tint} 22%, transparent)`
+                    : 'var(--toprail-dock-pill-bg)',
+                  borderColor: active
+                    ? `color-mix(in srgb, ${tint} 58%, transparent)`
+                    : 'transparent',
                 }}
               >
                 <AgentBrandIcon agentId={id} size={13} dimmed={!active && agentFilter !== null} />

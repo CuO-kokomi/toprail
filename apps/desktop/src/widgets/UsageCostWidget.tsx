@@ -450,15 +450,19 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                   isScrollableDock ? 'w-[26px] shrink-0' : 'flex-1 min-w-0'
                 }`}
                 style={{
-                  backgroundColor: selected ? `${tint}36` : 'rgba(255,255,255,0.06)',
-                  borderColor: selected ? `${tint}90` : 'transparent',
+                  backgroundColor: selected
+                    ? `color-mix(in srgb, ${tint} 22%, transparent)`
+                    : 'var(--toprail-dock-pill-bg)',
+                  borderColor: selected
+                    ? `color-mix(in srgb, ${tint} 58%, transparent)`
+                    : 'transparent',
                 }}
               >
                 <AgentBrandIcon agentId={agentId} size={13} dimmed={!selected && !hasData} />
                 {hasData && (
                   <span
                     className="absolute top-0.5 end-1 w-1 h-1 rounded-full"
-                    style={{ backgroundColor: selected ? '#ffffff' : tint }}
+                    style={{ backgroundColor: selected ? 'var(--toprail-dot-selected)' : tint }}
                   />
                 )}
               </button>

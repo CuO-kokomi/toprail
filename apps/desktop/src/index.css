@@ -19,15 +19,39 @@
   --toprail-card-rim-bottom: rgba(255, 255, 255, 0.02);
   --toprail-accent: #2dd4bf;
 
-  /* Equal 5-agent semantic brand tokens */
+  /* Equal 8-agent semantic brand tokens (dark themes) */
   --agent-claude: #d97757;
   --agent-codex: #c7d2fe;
   --agent-opencode: #34d399;
   --agent-gemini: #60a5fa;
   --agent-antigravity: #818cf8;
+  --agent-workbuddy: #10b981;
+  --agent-cursor: #cbd5e1;
+  --agent-kiro: #a855f7;
+
+  /* Semantic inline tone & surface tokens (dark themes) */
+  --toprail-tone-ok: #34d399;
+  --toprail-tone-warn: #fbbf24;
+  --toprail-tone-danger: #f87171;
+  --toprail-ctx-normal: rgba(255, 255, 255, 0.78);
+  --toprail-ring-empty: rgba(255, 255, 255, 0.16);
+  --toprail-orb-idle-bg: rgba(148, 163, 184, 0.24);
+  --toprail-orb-idle-fg: rgba(255, 255, 255, 0.84);
+  --toprail-orb-active-fg: rgba(9, 11, 16, 0.9);
+  --toprail-dock-pill-bg: rgba(255, 255, 255, 0.06);
+  --toprail-dot-selected: #ffffff;
+  --toprail-hover-ink: #ffffff;
+  --toprail-state-running: #34d399;
+  --toprail-state-thinking: #a78bfa;
+  --toprail-state-compacting: #22d3ee;
+  --toprail-state-approval: #fb923c;
+  --toprail-state-question: #f472b6;
+  --toprail-state-waiting: #fbbf24;
+  --toprail-state-error: #f87171;
+  --toprail-state-idle: #94a3b8;
+  --toprail-state-disconnected: #64748b;
 
   /* Extended ecosystem agent tokens */
-  --agent-cursor: #a78bfa;
   --agent-copilot: #38bdf8;
   --agent-cline: #f472b6;
   --agent-roo: #fb923c;
@@ -54,7 +78,7 @@
 [data-glass-theme="light"] {
   color-scheme: light;
   --toprail-glass-bg: rgba(240, 246, 252, 0.58);
-  --toprail-glass-pill: rgba(244, 248, 254, 0.72);
+  --toprail-glass-pill: rgba(244, 248, 254, 0.74);
   --toprail-glass-blur: 32px;
   --toprail-card-bg: rgba(255, 255, 255, 0.74);
   --toprail-card-bg-hover: rgba(255, 255, 255, 0.88);
@@ -67,6 +91,55 @@
   --toprail-card-rim-top: rgba(255, 255, 255, 0.95);
   --toprail-card-rim-bottom: rgba(15, 23, 42, 0.07);
   --toprail-accent: #0284c7;
+
+  /* High-contrast agent brand accents for Light Frost */
+  --agent-claude: #c25938;
+  --agent-codex: #4f46e5;
+  --agent-opencode: #059669;
+  --agent-gemini: #2563eb;
+  --agent-antigravity: #4f46e5;
+  --agent-workbuddy: #059669;
+  --agent-cursor: #334155;
+  --agent-kiro: #7c3aed;
+
+  /* Crisp Light Frost monochrome/vector brand marks */
+  --agent-opencode-outer: #18181b;
+  --agent-opencode-inner: #94a3b8;
+  --agent-cursor-top1: #64748b;
+  --agent-cursor-top2: #334155;
+  --agent-cursor-left1: #334155;
+  --agent-cursor-left2: #0f172a;
+  --agent-cursor-right1: #475569;
+  --agent-cursor-right2: #1e293b;
+  --agent-cursor-wedge: #0f172a;
+  --agent-cursor-shade: #020617;
+  --agent-kiro-stop1: #c4b5fd;
+  --agent-kiro-stop2: #9333ea;
+  --agent-kiro-stop3: #6d28d9;
+  --agent-kiro-stroke: rgba(91, 33, 182, 0.45);
+  --agent-kiro-eye: #ffffff;
+
+  /* High-contrast semantic inline tones for Light Frost */
+  --toprail-tone-ok: #15803d;
+  --toprail-tone-warn: #b45309;
+  --toprail-tone-danger: #be123c;
+  --toprail-ctx-normal: #334155;
+  --toprail-ring-empty: rgba(15, 23, 42, 0.16);
+  --toprail-orb-idle-bg: rgba(15, 23, 42, 0.09);
+  --toprail-orb-idle-fg: #334155;
+  --toprail-orb-active-fg: #ffffff;
+  --toprail-dock-pill-bg: rgba(15, 23, 42, 0.065);
+  --toprail-dot-selected: #0f172a;
+  --toprail-hover-ink: #0f172a;
+  --toprail-state-running: #15803d;
+  --toprail-state-thinking: #6d28d9;
+  --toprail-state-compacting: #0e7490;
+  --toprail-state-approval: #c2410c;
+  --toprail-state-question: #be185d;
+  --toprail-state-waiting: #b45309;
+  --toprail-state-error: #be123c;
+  --toprail-state-idle: #475569;
+  --toprail-state-disconnected: #64748b;
 }
 
 /* Pitch Black theme: piano-gloss OLED pitch black with bright curved specular glass rim. */
@@ -144,7 +217,7 @@
 
 [data-native-vibrancy="true"][data-glass-theme="light"] {
   --toprail-glass-bg: rgba(244, 248, 255, 0.14);
-  --toprail-glass-pill: rgba(244, 248, 255, 0.34);
+  --toprail-glass-pill: rgba(246, 249, 255, 0.52);
   --toprail-card-bg: rgba(255, 255, 255, 0.74);
   --toprail-card-bg-hover: rgba(255, 255, 255, 0.88);
   --toprail-tile-bg: rgba(15, 23, 42, 0.045);
@@ -623,14 +696,78 @@ body,
   );
 }
 
-/* Non-flush collapsed pill in Light Frost renders as sleek frosted ivory;
+/* Non-flush collapsed pill & glass collapsed pill in Light Frost render as true frosted milky
+ * glass (real behind-window OS vibrancy + creamy frosted veil, plus CSS backdrop-filter fallback);
  * flush-top solid notch pill stays deep black to merge seamlessly with MacBook notch. */
-[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="false"] {
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="false"],
+[data-glass-theme="light"] .toprail-glass[data-hud-expanded="false"] {
   background: var(--toprail-glass-pill);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
   box-shadow:
-    0 12px 28px -8px rgba(15, 23, 42, 0.22),
+    0 12px 28px -8px rgba(15, 23, 42, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.92),
     inset 0 0 0 1px rgba(15, 23, 42, 0.1);
+}
+
+[data-native-vibrancy="true"][data-glass-theme="light"] .toprail-pill-glass[data-flush-top="false"],
+[data-native-vibrancy="true"][data-glass-theme="light"] .toprail-glass[data-hud-expanded="false"] {
+  background: var(--toprail-glass-pill);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Invert pure-white monochrome Codex icon to crisp obsidian ink on Light Frost surfaces */
+[data-glass-theme="light"] [data-agent-icon="codex"] {
+  filter: brightness(0) saturate(100%) opacity(0.88);
+}
+
+/* Keep dimmed dock icons clearly recognizable on Light Frost milky cards */
+[data-glass-theme="light"] [data-agent-status-dock="true"] [data-agent-icon].opacity-45,
+[data-glass-theme="light"] [data-usage-agent-dock="true"] [data-agent-icon].opacity-45 {
+  opacity: 0.65;
+}
+
+/* Restore crisp bright brand marks on explicitly dark surfaces inside Light Frost (notch pill & dark badges) */
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"] [data-agent-icon="codex"],
+[data-glass-theme="light"] [data-dark-surface="true"] [data-agent-icon="codex"] {
+  filter: none;
+}
+
+[data-glass-theme="light"] .toprail-pill-glass[data-flush-top="true"],
+[data-glass-theme="light"] [data-dark-surface="true"] {
+  --agent-opencode-outer: #f1ecec;
+  --agent-opencode-inner: #5a5858;
+  --agent-cursor-top1: #ffffff;
+  --agent-cursor-top2: #cbd5e1;
+  --agent-cursor-left1: #94a3b8;
+  --agent-cursor-left2: #475569;
+  --agent-cursor-right1: #e2e8f0;
+  --agent-cursor-right2: #64748b;
+  --agent-cursor-wedge: #ffffff;
+  --agent-cursor-shade: #1e293b;
+  --agent-kiro-stop1: #f5f3ff;
+  --agent-kiro-stop2: #ddd6fe;
+  --agent-kiro-stop3: #a855f7;
+  --agent-kiro-stroke: transparent;
+  --agent-kiro-eye: #3b0764;
+  --toprail-state-running: #34d399;
+  --toprail-state-thinking: #a78bfa;
+  --toprail-state-compacting: #22d3ee;
+  --toprail-state-approval: #fb923c;
+  --toprail-state-question: #f472b6;
+  --toprail-state-waiting: #fbbf24;
+  --toprail-state-error: #f87171;
+  --toprail-state-idle: #94a3b8;
+  --toprail-state-disconnected: #64748b;
+  --agent-claude: #d97757;
+  --agent-codex: #c7d2fe;
+  --agent-opencode: #34d399;
+  --agent-gemini: #60a5fa;
+  --agent-antigravity: #818cf8;
+  --agent-workbuddy: #10b981;
+  --agent-cursor: #cbd5e1;
+  --agent-kiro: #a855f7;
 }
 
 [data-glass-theme="light"] .toprail-popover-glass {

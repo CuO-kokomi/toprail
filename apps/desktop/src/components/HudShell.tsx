@@ -426,6 +426,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const useCollapsedGlass =
     collapsedGlassStyle === 'glass' ||
     (collapsedGlassStyle === 'auto' && isWindowsPlatform);
+  // Light Frost floating pill always uses frosted behind-window blur (never sheer unblurred alpha).
+  const isLightCollapsedPill =
+    settings.glass_theme === 'light' && (useCollapsedGlass || !isFlush);
   const hasCustomFloatingOffset =
     settings.floating_offset_x !== null || settings.floating_offset_y !== null;
 
@@ -541,7 +544,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       top_ear_radius: topEarRadius,
       square_top_corners: squareTopCorners,
       vibrancy_enabled:
-        (expanded || useCollapsedGlass) &&
+        (expanded || useCollapsedGlass || isLightCollapsedPill) &&
         settings.glass_theme !== 'clear' &&
         settings.glass_theme !== 'pure_black',
     };
@@ -571,6 +574,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     squareTopCorners,
     topEarRadius,
     useCollapsedGlass,
+    isLightCollapsedPill,
     wantsKeyboard,
   ]);
 
@@ -1540,9 +1544,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     pendingQuestion,
     t,
   ]);
-
-  const isLightCollapsedPill =
-    settings.glass_theme === 'light' && (useCollapsedGlass || !isFlush);
 
   const collapsedStatusColor = useMemo(() => {
     if (!isLightCollapsedPill) {

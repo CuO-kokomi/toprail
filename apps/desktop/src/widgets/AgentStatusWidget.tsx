@@ -253,7 +253,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                         </span>
                         <span
                           className="text-[10.5px] font-semibold tabular-nums whitespace-nowrap shrink-0"
-                          style={{ color: isHovered ? '#ffffff' : stateColor }}
+                          style={{ color: isHovered ? 'var(--toprail-hover-ink)' : stateColor }}
                         >
                           {rowRight}
                         </span>
@@ -339,7 +339,9 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
 
                     <div
                       className="flex items-center gap-1 text-[11px] font-semibold truncate"
-                      style={{ color: hoveredId === session.id ? '#ffffff' : stateColor }}
+                      style={{
+                        color: hoveredId === session.id ? 'var(--toprail-hover-ink)' : stateColor,
+                      }}
                     >
                       <span className="truncate">
                         {hoveredId === session.id
@@ -405,15 +407,19 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                     isScrollableDock ? 'w-[22px] shrink-0' : 'flex-1 min-w-0'
                   }`}
                   style={{
-                    backgroundColor: selected ? `${accent}36` : 'rgba(255,255,255,0.06)',
-                    borderColor: selected ? `${accent}90` : 'transparent',
+                    backgroundColor: selected
+                      ? `color-mix(in srgb, ${accent} 22%, transparent)`
+                      : 'var(--toprail-dock-pill-bg)',
+                    borderColor: selected
+                      ? `color-mix(in srgb, ${accent} 58%, transparent)`
+                      : 'transparent',
                   }}
                 >
                   <AgentBrandIcon agentId={agentId} size={11} dimmed={!selected && !hasLive} />
                   {hasLive && (
                     <span
                       className="absolute top-0.5 end-0.5 w-1 h-1 rounded-full"
-                      style={{ backgroundColor: selected ? '#ffffff' : accent }}
+                      style={{ backgroundColor: selected ? 'var(--toprail-dot-selected)' : accent }}
                     />
                   )}
                 </button>

@@ -7,18 +7,18 @@ import agentWorkbuddyPng from '@/assets/agents/agent-workbuddy.png';
 import type { AgentId } from '@/types/protocol';
 
 export const AGENT_ACCENT_HEX: Record<string, string> = {
-  claude_code: '#d97757',
-  codex: '#c7d2fe',
-  opencode: '#34d399',
-  gemini_cli: '#60a5fa',
-  antigravity: '#818cf8',
-  workbuddy: '#10b981',
-  cursor: '#cbd5e1',
-  kiro: '#a855f7',
+  claude_code: 'var(--agent-claude)',
+  codex: 'var(--agent-codex)',
+  opencode: 'var(--agent-opencode)',
+  gemini_cli: 'var(--agent-gemini)',
+  antigravity: 'var(--agent-antigravity)',
+  workbuddy: 'var(--agent-workbuddy)',
+  cursor: 'var(--agent-cursor)',
+  kiro: 'var(--agent-kiro)',
 };
 
 export function getAgentAccentColor(agentId: AgentId): string {
-  return AGENT_ACCENT_HEX[agentId] ?? '#2dd4bf';
+  return AGENT_ACCENT_HEX[agentId] ?? 'var(--toprail-accent)';
 }
 
 export const AGENT_SHORT_NAMES: Record<string, string> = {
@@ -66,6 +66,7 @@ export function AgentBrandIcon({
           src={agentClaudePng}
           alt=""
           aria-hidden="true"
+          data-agent-icon="claude_code"
           width={size}
           height={size}
           draggable={false}
@@ -80,6 +81,7 @@ export function AgentBrandIcon({
           src={agentCodexPng}
           alt=""
           aria-hidden="true"
+          data-agent-icon="codex"
           width={size}
           height={size}
           draggable={false}
@@ -96,15 +98,16 @@ export function AgentBrandIcon({
           viewBox="0 0 24 24"
           fill="none"
           aria-hidden="true"
+          data-agent-icon="opencode"
           className={`shrink-0 ${opacityClass} ${className}`}
         >
           {/* Official OpenCode (opencode.ai/brand) geometric two-tone block mark */}
-          <rect x="8" y="10" width="8" height="8" fill="#5A5858" />
+          <rect x="8" y="10" width="8" height="8" fill="var(--agent-opencode-inner, #5A5858)" />
           <path
             fillRule="evenodd"
             clipRule="evenodd"
             d="M16 6H8v12h8V6Zm4 16H4V2h16v20Z"
-            fill="#F1ECEC"
+            fill="var(--agent-opencode-outer, #F1ECEC)"
           />
         </svg>
       );
@@ -117,6 +120,7 @@ export function AgentBrandIcon({
           viewBox="0 0 24 24"
           fill="none"
           aria-hidden="true"
+          data-agent-icon="gemini_cli"
           className={`shrink-0 ${opacityClass} ${className}`}
         >
           <defs>
@@ -148,6 +152,7 @@ export function AgentBrandIcon({
           src={agentAntigravityPng}
           alt=""
           aria-hidden="true"
+          data-agent-icon="antigravity"
           width={size}
           height={size}
           draggable={false}
@@ -162,6 +167,7 @@ export function AgentBrandIcon({
           src={agentWorkbuddyPng}
           alt=""
           aria-hidden="true"
+          data-agent-icon="workbuddy"
           width={size}
           height={size}
           draggable={false}
@@ -178,6 +184,7 @@ export function AgentBrandIcon({
           viewBox="0 0 24 24"
           fill="none"
           aria-hidden="true"
+          data-agent-icon="cursor"
           className={`shrink-0 ${opacityClass} ${className}`}
         >
           <defs>
@@ -189,8 +196,8 @@ export function AgentBrandIcon({
               y2="12"
               gradientUnits="userSpaceOnUse"
             >
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="100%" stopColor="#CBD5E1" />
+              <stop offset="0%" stopColor="var(--agent-cursor-top1, #FFFFFF)" />
+              <stop offset="100%" stopColor="var(--agent-cursor-top2, #CBD5E1)" />
             </linearGradient>
             <linearGradient
               id={`cur-left-${uid}`}
@@ -200,8 +207,8 @@ export function AgentBrandIcon({
               y2="22"
               gradientUnits="userSpaceOnUse"
             >
-              <stop offset="0%" stopColor="#94A3B8" />
-              <stop offset="100%" stopColor="#475569" />
+              <stop offset="0%" stopColor="var(--agent-cursor-left1, #94A3B8)" />
+              <stop offset="100%" stopColor="var(--agent-cursor-left2, #475569)" />
             </linearGradient>
             <linearGradient
               id={`cur-right-${uid}`}
@@ -211,16 +218,24 @@ export function AgentBrandIcon({
               y2="22"
               gradientUnits="userSpaceOnUse"
             >
-              <stop offset="0%" stopColor="#E2E8F0" />
-              <stop offset="100%" stopColor="#64748B" />
+              <stop offset="0%" stopColor="var(--agent-cursor-right1, #E2E8F0)" />
+              <stop offset="100%" stopColor="var(--agent-cursor-right2, #64748B)" />
             </linearGradient>
           </defs>
           {/* Iconic Cursor 3D isometric cube with luminous pointer wedge */}
           <path d="M12 2L20.8 7V17L12 22L3.2 17V7L12 2Z" fill={`url(#cur-left-${uid})`} />
           <path d="M12 2L20.8 7L12 12L3.2 7L12 2Z" fill={`url(#cur-top-${uid})`} />
           <path d="M20.8 7V17L12 22V12L20.8 7Z" fill={`url(#cur-right-${uid})`} />
-          <path d="M12 12L20.8 7L12 22L12 12Z" fill="#FFFFFF" fillOpacity="0.9" />
-          <path d="M12 12L3.2 7L12 22V12Z" fill="#1E293B" fillOpacity="0.45" />
+          <path
+            d="M12 12L20.8 7L12 22L12 12Z"
+            fill="var(--agent-cursor-wedge, #FFFFFF)"
+            fillOpacity="0.9"
+          />
+          <path
+            d="M12 12L3.2 7L12 22V12Z"
+            fill="var(--agent-cursor-shade, #1E293B)"
+            fillOpacity="0.45"
+          />
         </svg>
       );
 
@@ -232,6 +247,7 @@ export function AgentBrandIcon({
           viewBox="0 0 24 24"
           fill="none"
           aria-hidden="true"
+          data-agent-icon="kiro"
           className={`shrink-0 ${opacityClass} ${className}`}
         >
           <defs>
@@ -243,18 +259,20 @@ export function AgentBrandIcon({
               y2="22"
               gradientUnits="userSpaceOnUse"
             >
-              <stop offset="0%" stopColor="#F5F3FF" />
-              <stop offset="55%" stopColor="#DDD6FE" />
-              <stop offset="100%" stopColor="#A855F7" />
+              <stop offset="0%" stopColor="var(--agent-kiro-stop1, #F5F3FF)" />
+              <stop offset="55%" stopColor="var(--agent-kiro-stop2, #DDD6FE)" />
+              <stop offset="100%" stopColor="var(--agent-kiro-stop3, #A855F7)" />
             </linearGradient>
           </defs>
           {/* Iconic Kiro playful ghost/spark mascot emblem */}
           <path
             d="M12 2.4C7.35 2.4 4.2 5.75 4.2 10.6V18.7C4.2 20.1 5.75 20.95 6.9 20.15L9.1 18.6C9.65 18.22 10.38 18.25 10.9 18.68L11.4 19.1C11.75 19.38 12.25 19.38 12.6 19.1L13.1 18.68C13.62 18.25 14.35 18.22 14.9 18.6L17.1 20.15C18.25 20.95 19.8 20.1 19.8 18.7V10.6C19.8 5.75 16.65 2.4 12 2.4Z"
             fill={`url(#kiro-body-${uid})`}
+            stroke="var(--agent-kiro-stroke, transparent)"
+            strokeWidth="0.9"
           />
-          <ellipse cx="9.6" cy="10.4" rx="1.35" ry="2.2" fill="#3B0764" />
-          <ellipse cx="14.4" cy="10.4" rx="1.35" ry="2.2" fill="#3B0764" />
+          <ellipse cx="9.6" cy="10.4" rx="1.35" ry="2.2" fill="var(--agent-kiro-eye, #3B0764)" />
+          <ellipse cx="14.4" cy="10.4" rx="1.35" ry="2.2" fill="var(--agent-kiro-eye, #3B0764)" />
           <circle cx="9.2" cy="9.5" r="0.45" fill="#FFFFFF" />
           <circle cx="14.0" cy="9.5" r="0.45" fill="#FFFFFF" />
         </svg>
@@ -288,6 +306,7 @@ export function AgentBadge({
 }) {
   return (
     <span
+      data-dark-surface="true"
       className={`inline-flex items-center justify-center rounded-full bg-black/60 ring-1 ring-white/15 shrink-0 ${className}`}
       style={{ width: size, height: size }}
     >

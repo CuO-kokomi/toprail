@@ -20,22 +20,22 @@ import type { WidgetId, WidgetTier } from '@/types/protocol';
 interface WidgetMeta {
   id: WidgetId;
   tier: WidgetTier;
-  accent: string;
+  accentClass: string;
   Icon: typeof Bot;
 }
 
 export const WIDGET_CATALOG: readonly WidgetMeta[] = [
-  { id: 'agent_status', tier: 'core', accent: '#2dd4bf', Icon: Bot },
-  { id: 'usage_cost', tier: 'core', accent: '#60a5fa', Icon: Activity },
-  { id: 'session_history', tier: 'core', accent: '#a78bfa', Icon: History },
-  { id: 'git_status', tier: 'companion', accent: '#fb923c', Icon: GitBranch },
-  { id: 'system_stats', tier: 'companion', accent: '#38bdf8', Icon: Cpu },
-  { id: 'port_monitor', tier: 'companion', accent: '#34d399', Icon: Network },
-  { id: 'docker', tier: 'companion', accent: '#60a5fa', Icon: Box },
-  { id: 'focus_timer', tier: 'companion', accent: '#f472b6', Icon: Timer },
-  { id: 'clipboard', tier: 'utility', accent: '#fbbf24', Icon: ClipboardList },
-  { id: 'translator', tier: 'utility', accent: '#818cf8', Icon: Languages },
-  { id: 'quick_launch', tier: 'utility', accent: '#4ade80', Icon: Rocket },
+  { id: 'agent_status', tier: 'core', accentClass: 'text-teal-300', Icon: Bot },
+  { id: 'usage_cost', tier: 'core', accentClass: 'text-sky-400', Icon: Activity },
+  { id: 'session_history', tier: 'core', accentClass: 'text-violet-400', Icon: History },
+  { id: 'git_status', tier: 'companion', accentClass: 'text-orange-400', Icon: GitBranch },
+  { id: 'system_stats', tier: 'companion', accentClass: 'text-sky-400', Icon: Cpu },
+  { id: 'port_monitor', tier: 'companion', accentClass: 'text-emerald-400', Icon: Network },
+  { id: 'docker', tier: 'companion', accentClass: 'text-blue-400', Icon: Box },
+  { id: 'focus_timer', tier: 'companion', accentClass: 'text-pink-400', Icon: Timer },
+  { id: 'clipboard', tier: 'utility', accentClass: 'text-amber-400', Icon: ClipboardList },
+  { id: 'translator', tier: 'utility', accentClass: 'text-indigo-300', Icon: Languages },
+  { id: 'quick_launch', tier: 'utility', accentClass: 'text-emerald-400', Icon: Rocket },
 ];
 
 export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
@@ -88,7 +88,7 @@ export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
               {t(`widget_tiers.${tier}`)}
             </span>
             <div className="flex flex-col gap-1.5">
-              {WIDGET_CATALOG.filter((item) => item.tier === tier).map(({ id, accent, Icon }) => {
+              {WIDGET_CATALOG.filter((item) => item.tier === tier).map(({ id, accentClass, Icon }) => {
                 const active = enabledSet.has(id);
                 const disabled = (active && activeCount <= 2) || (!active && activeCount >= 9);
                 return (
@@ -105,7 +105,7 @@ export function WidgetManagerDrawer({ onDone }: { onDone: () => void }) {
                     } ${disabled ? 'opacity-45 cursor-not-allowed' : ''}`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} />
+                      <Icon className={`w-3.5 h-3.5 shrink-0 ${accentClass}`} />
                       <span className="text-[12.5px] font-semibold truncate">
                         {t(`widgets.${id}`)}
                       </span>

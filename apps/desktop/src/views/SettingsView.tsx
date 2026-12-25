@@ -679,7 +679,7 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
             </button>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {WIDGET_CATALOG.map(({ id, accent, Icon }) => {
+            {WIDGET_CATALOG.map(({ id, accentClass, Icon }) => {
               const active = enabledSet.has(id);
               return (
                 <button
@@ -692,7 +692,7 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                       : 'bg-white/[0.04] border-white/8 text-white/55 hover:text-white'
                   }`}
                 >
-                  <Icon className="w-3 h-3" style={{ color: accent }} />
+                  <Icon className={`w-3 h-3 ${accentClass}`} />
                   <span>{t(`widgets.${id}`)}</span>
                   {active && <Check className="w-3 h-3 text-[var(--toprail-accent)]" />}
                 </button>

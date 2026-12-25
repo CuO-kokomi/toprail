@@ -142,8 +142,12 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
                       isScrollableDock ? 'w-[22px] shrink-0' : 'flex-1 min-w-0'
                     }`}
                     style={{
-                      backgroundColor: selected ? `${accent}36` : 'rgba(255,255,255,0.06)',
-                      borderColor: selected ? `${accent}90` : 'transparent',
+                      backgroundColor: selected
+                        ? `color-mix(in srgb, ${accent} 22%, transparent)`
+                        : 'var(--toprail-dock-pill-bg)',
+                      borderColor: selected
+                        ? `color-mix(in srgb, ${accent} 58%, transparent)`
+                        : 'transparent',
                     }}
                   >
                     <AgentBrandIcon

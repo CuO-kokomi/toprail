@@ -68,31 +68,31 @@ export function resolveRightEarKind(
 export function getSemanticKindColor(kind: RightEarSemanticKind): string {
   switch (kind) {
     case 'running_tool':
-      return '#34d399';
+      return 'var(--toprail-state-running, #34d399)';
     case 'thinking':
-      return '#a78bfa';
+      return 'var(--toprail-state-thinking, #a78bfa)';
     case 'compacting':
-      return '#22d3ee';
+      return 'var(--toprail-state-compacting, #22d3ee)';
     case 'waiting_approval':
-      return '#fb923c';
+      return 'var(--toprail-state-approval, #fb923c)';
     case 'waiting_answer':
-      return '#f472b6';
+      return 'var(--toprail-state-question, #f472b6)';
     case 'waiting_user':
-      return '#fbbf24';
+      return 'var(--toprail-state-waiting, #fbbf24)';
     case 'completed':
-      return '#34d399';
+      return 'var(--toprail-state-running, #34d399)';
     case 'error':
-      return '#f87171';
+      return 'var(--toprail-state-error, #f87171)';
     case 'disconnected':
-      return '#64748b';
+      return 'var(--toprail-state-disconnected, #64748b)';
     case 'idle':
     default:
-      return '#94a3b8';
+      return 'var(--toprail-state-idle, #94a3b8)';
   }
 }
 
 export function getSessionStateColor(state: SessionState | null): string {
-  if (!state) return '#94a3b8';
+  if (!state) return 'var(--toprail-state-idle, #94a3b8)';
   return getSemanticKindColor(state.kind);
 }
 
@@ -574,8 +574,8 @@ export function StatusOrb({
     <div
       className={`${sizeClass} rounded-full flex items-center justify-center ring-1 ring-white/20 shrink-0 transition-colors duration-200`}
       style={{
-        backgroundColor: isIdle ? 'rgba(148, 163, 184, 0.24)' : color,
-        color: isIdle ? 'rgba(255, 255, 255, 0.84)' : 'rgba(9, 11, 16, 0.9)',
+        backgroundColor: isIdle ? 'var(--toprail-orb-idle-bg, rgba(148, 163, 184, 0.24))' : color,
+        color: isIdle ? 'var(--toprail-orb-idle-fg, rgba(255, 255, 255, 0.84))' : 'var(--toprail-orb-active-fg, rgba(9, 11, 16, 0.9))',
       }}
     >
       {renderIcon()}
@@ -606,11 +606,11 @@ export function QuotaRing({
 
   const ringColor =
     remainingPercent === null
-      ? 'rgba(255,255,255,0.16)'
+      ? 'var(--toprail-ring-empty, rgba(255,255,255,0.16))'
       : clamped <= 10
-        ? '#f87171'
+        ? 'var(--toprail-tone-danger, #f87171)'
         : clamped <= 30
-          ? '#fbbf24'
+          ? 'var(--toprail-tone-warn, #fbbf24)'
           : tint;
 
   return (
@@ -685,7 +685,11 @@ export function PromptCacheBar({
 
   // Green (>50%), Amber (20-50%), Red (<20%)
   const barColor =
-    ratio > 0.5 ? '#34d399' : ratio > 0.2 ? '#fbbf24' : '#f87171';
+    ratio > 0.5
+      ? 'var(--toprail-tone-ok, #34d399)'
+      : ratio > 0.2
+        ? 'var(--toprail-tone-warn, #fbbf24)'
+        : 'var(--toprail-tone-danger, #f87171)';
   const statusLabel =
     remainingSecs === 0
       ? t('agent_status.cache_cold')
@@ -720,9 +724,9 @@ export function PromptCacheBar({
 }
 
 export function getContextPercentColor(percent: number): string {
-  if (percent > 85) return '#f87171';
-  if (percent > 60) return '#fbbf24';
-  return 'rgba(255, 255, 255, 0.78)';
+  if (percent > 85) return 'var(--toprail-tone-danger, #f87171)';
+  if (percent > 60) return 'var(--toprail-tone-warn, #fbbf24)';
+  return 'var(--toprail-ctx-normal, rgba(255, 255, 255, 0.78))';
 }
 
 export interface BottleneckQuota {
