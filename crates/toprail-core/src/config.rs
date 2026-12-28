@@ -340,10 +340,16 @@ pub enum CollapsedQuotaRingMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CollapsedGlassStyle {
+    // In 1.2.2 "glass" meant use the expanded material, not a separate theme.
     #[default]
+    #[serde(alias = "glass")]
     Auto,
-    Solid,
-    Glass,
+    #[serde(alias = "solid")]
+    PureBlack,
+    Light,
+    Obsidian,
+    Frosted,
+    Clear,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -376,7 +382,7 @@ pub struct AppSettings {
     /// `false` (default) keeps the pill square-topped so it merges with the screen edge.
     #[serde(default)]
     pub flush_collapsed_top_rounded: bool,
-    /// Background style for the collapsed pill (`auto` = Glass on Windows / Solid on macOS).
+    /// Auto follows the app theme; an explicit material only affects the collapsed HUD.
     #[serde(default)]
     pub collapsed_glass_style: CollapsedGlassStyle,
     /// Visual style for the collapsed pill's right-ear status icon (`minimal` = clean symbols with
@@ -463,7 +469,7 @@ impl Default for AppSettings {
             show_collapsed_quota_ring: true,
             collapsed_quota_ring_mode: CollapsedQuotaRingMode::FiveHour,
             flush_collapsed_top_rounded: false,
-            collapsed_glass_style: CollapsedGlassStyle::Glass,
+            collapsed_glass_style: CollapsedGlassStyle::Auto,
             right_ear_icon_style: RightEarIconStyle::Minimal,
             compact_collapsed_pill: true,
             floating_offset_x: None,
@@ -548,9 +554,20 @@ pub struct ActiveRect {
     pub square_top_corners: bool,
     #[serde(default)]
     pub vibrancy_enabled: bool,
+    /// Optional material for the collapsed HUD only. Never changes the palette window.
+    #[serde(default)]
+    pub collapsed_theme: Option<GlassTheme>,
 }
 
 impl ActiveRect {
+    pub fn hud_theme(&self, main: GlassTheme) -> GlassTheme {
+        if self.expanded {
+            main
+        } else {
+            self.collapsed_theme.unwrap_or(main)
+        }
+    }
+
     pub fn contains(&self, px: f64, py: f64) -> bool {
         px >= self.x && px <= (self.x + self.width) && py >= self.y && py <= (self.y + self.height)
     }
@@ -587,6 +604,13 @@ mod tests {
         assert_eq!(legacy.top_ear_radius, 0.0);
         assert!(!legacy.square_top_corners);
         assert!(!legacy.vibrancy_enabled);
+        let mut rect = legacy;
+        rect.expanded = false;
+        assert_eq!(rect.hud_theme(GlassTheme::Light), GlassTheme::Light);
+        rect.collapsed_theme = Some(GlassTheme::PureBlack);
+        assert_eq!(rect.hud_theme(GlassTheme::Light), GlassTheme::PureBlack);
+        rect.expanded = true;
+        assert_eq!(rect.hud_theme(GlassTheme::Light), GlassTheme::Light);
 
         let full = ActiveRect {
             x: 36.0,
@@ -599,6 +623,7 @@ mod tests {
             top_ear_radius: 12.0,
             square_top_corners: true,
             vibrancy_enabled: true,
+            collapsed_theme: None,
         };
         let encoded = serde_json::to_string(&full).expect("encode full ActiveRect");
         let decoded: ActiveRect = serde_json::from_str(&encoded).expect("decode full ActiveRect");
@@ -716,12 +741,21 @@ mod tests {
         let decoded: AppSettings =
             serde_json::from_value(legacy_value).expect("deserialize legacy AppSettings");
         assert_eq!(decoded.collapsed_glass_style, CollapsedGlassStyle::Auto);
+        for (old, expected) in [
+            ("glass", CollapsedGlassStyle::Auto),
+            ("solid", CollapsedGlassStyle::PureBlack),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<CollapsedGlassStyle>(serde_json::json!(old)).unwrap(),
+                expected
+            );
+        }
         assert!(!decoded.compact_collapsed_pill);
         assert_eq!(decoded.floating_offset_x, None);
         assert_eq!(decoded.floating_offset_y, None);
 
         let customized = AppSettings {
-            collapsed_glass_style: CollapsedGlassStyle::Glass,
+            collapsed_glass_style: CollapsedGlassStyle::Frosted,
             compact_collapsed_pill: true,
             floating_offset_x: Some(140.0),
             floating_offset_y: Some(36.0),
@@ -729,7 +763,10 @@ mod tests {
         };
         let encoded = serde_json::to_string(&customized).expect("encode customized");
         let roundtrip: AppSettings = serde_json::from_str(&encoded).expect("decode customized");
-        assert_eq!(roundtrip.collapsed_glass_style, CollapsedGlassStyle::Glass);
+        assert_eq!(
+            roundtrip.collapsed_glass_style,
+            CollapsedGlassStyle::Frosted
+        );
         assert!(roundtrip.compact_collapsed_pill);
         assert_eq!(roundtrip.floating_offset_x, Some(140.0));
         assert_eq!(roundtrip.floating_offset_y, Some(36.0));
@@ -781,7 +818,7 @@ mod tests {
         let defaults = AppSettings::default();
         assert_eq!(defaults.glass_theme, GlassTheme::Light);
         assert_eq!(defaults.placement, PlacementMode::FloatingTop);
-        assert_eq!(defaults.collapsed_glass_style, CollapsedGlassStyle::Glass);
+        assert_eq!(defaults.collapsed_glass_style, CollapsedGlassStyle::Auto);
         assert!(defaults.compact_collapsed_pill);
         assert!(!defaults.peek_on_status_change);
 

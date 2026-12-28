@@ -322,12 +322,12 @@ impl AgentAdapter for GeminiCliAdapter {
     }
 
     fn descriptor(&self) -> AgentDescriptor {
-        let binary_path = self
-            .binary_override
-            .clone()
-            .or_else(|| which::which("gemini").ok())
-            .map(|p| p.to_string_lossy().into_owned());
-        let has_local_state = self.settings_path().is_file() || self.tmp_dir().is_dir();
+        let binary_path = toprail_core::installation::detected_agent(
+            &self.id(),
+            self.binary_override.as_deref(),
+            which::which("gemini").ok(),
+        )
+        .map(|p| p.to_string_lossy().into_owned());
         AgentDescriptor {
             id: self.id(),
             icon_key: "gemini_cli".into(),
@@ -346,7 +346,7 @@ impl AgentAdapter for GeminiCliAdapter {
                 terminal_focus: true,
                 subagent_tracking: false,
             },
-            installed: binary_path.is_some() || has_local_state,
+            installed: binary_path.is_some(),
             integration_installed: self.is_integration_installed(),
             version: None,
             binary_path,

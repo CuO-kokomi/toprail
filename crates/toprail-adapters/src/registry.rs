@@ -155,7 +155,9 @@ impl AdapterRegistry {
     ) -> Vec<Result<InstallReport, CoreError>> {
         let mut reports = Vec::with_capacity(self.order.len());
         for adapter in self.all() {
-            reports.push(adapter.install_integration(ctx).await);
+            if adapter.descriptor().installed {
+                reports.push(adapter.install_integration(ctx).await);
+            }
         }
         reports
     }
@@ -181,6 +183,11 @@ impl AdapterRegistry {
         let adapter = self.get(agent_id).ok_or_else(|| CoreError::NotFound {
             resource: format!("adapter:{agent_id}"),
         })?;
+        if !adapter.descriptor().installed {
+            return Err(CoreError::NotFound {
+                resource: format!("agent:{agent_id}"),
+            });
+        }
         adapter.install_integration(ctx).await
     }
 
@@ -215,6 +222,67 @@ mod tests {
         ));
         std::fs::create_dir_all(&p).unwrap();
         p
+    }
+
+    #[tokio::test]
+    async fn residual_data_and_our_own_hook_never_prove_installation() {
+        let root = temp_root("residual");
+        let absent = Some(root.join("removed-bin"));
+        let mut reg = AdapterRegistry::default();
+        std::fs::create_dir_all(root.join("config")).unwrap();
+        std::fs::write(root.join("settings.json"), "{}").unwrap();
+        std::fs::write(root.join("hooks.json"), r#"{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"toprail-hook hook"}]}]}}"#).unwrap();
+        reg.register(Arc::new(
+            ClaudeCodeAdapter::with_paths(root.clone(), root.clone())
+                .with_binary_override(absent.clone()),
+        ));
+        reg.register(Arc::new(
+            CodexAdapter::with_paths(root.clone()).with_binary_override(absent.clone()),
+        ));
+        reg.register(Arc::new(
+            OpenCodeAdapter::with_paths(vec![], root.clone()).with_binary_override(absent.clone()),
+        ));
+        reg.register(Arc::new(
+            GeminiCliAdapter::with_paths(root.clone()).with_binary_override(absent.clone()),
+        ));
+        reg.register(Arc::new(
+            AntigravityAdapter::with_paths(root.clone(), root.clone())
+                .with_binary_override(absent.clone()),
+        ));
+        reg.register(Arc::new(
+            WorkBuddyAdapter::with_paths(root.clone()).with_binary_override(absent.clone()),
+        ));
+        reg.register(Arc::new(
+            CursorAdapter::with_paths(root.clone(), root.clone())
+                .with_binary_override(absent.clone()),
+        ));
+        reg.register(Arc::new(
+            KiroAdapter::with_paths(root.clone(), root.join("cli.db"), root.clone())
+                .with_binary_override(absent),
+        ));
+        let descriptors = reg.descriptors();
+        assert_eq!(descriptors.len(), 8);
+        assert!(descriptors
+            .iter()
+            .all(|d| !d.installed && d.binary_path.is_none()));
+        assert!(reg.detect_installed().is_empty());
+        // The user can still remove the leftover Hook without reinstalling the agent.
+        assert!(
+            descriptors
+                .iter()
+                .find(|d| d.id == AgentId::Codex)
+                .unwrap()
+                .integration_installed
+        );
+        let ctx = HookInstallContext {
+            hook_binary_path: root.join("toprail-hook"),
+            server_port: 0,
+            dry_run: false,
+            enable_statusline: true,
+        };
+        assert!(reg.install_all(&ctx).await.is_empty());
+        assert!(reg.install_for(&AgentId::Codex, &ctx).await.is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -331,17 +399,26 @@ mod tests {
         )
         .unwrap();
 
+        let bin = Some(std::env::current_exe().unwrap());
         let mut reg = AdapterRegistry::default();
-        reg.register(Arc::new(ClaudeCodeAdapter::with_paths(
-            claude_dir,
-            cfg.clone(),
-        )));
-        reg.register(Arc::new(CodexAdapter::with_paths(codex_dir)));
-        reg.register(Arc::new(OpenCodeAdapter::with_paths(vec![oc_db], oc_cfg)));
-        reg.register(Arc::new(GeminiCliAdapter::with_paths(gemini_home)));
-        reg.register(Arc::new(AntigravityAdapter::with_paths(agy_gemini, cfg)));
+        reg.register(Arc::new(
+            ClaudeCodeAdapter::with_paths(claude_dir, cfg.clone())
+                .with_binary_override(bin.clone()),
+        ));
+        reg.register(Arc::new(
+            CodexAdapter::with_paths(codex_dir).with_binary_override(bin.clone()),
+        ));
+        reg.register(Arc::new(
+            OpenCodeAdapter::with_paths(vec![oc_db], oc_cfg).with_binary_override(bin.clone()),
+        ));
+        reg.register(Arc::new(
+            GeminiCliAdapter::with_paths(gemini_home).with_binary_override(bin.clone()),
+        ));
+        reg.register(Arc::new(
+            AntigravityAdapter::with_paths(agy_gemini, cfg).with_binary_override(bin),
+        ));
 
-        // All 5 detected as installed via local dirs/files
+        // Installed agents have executable evidence independent of session fixtures.
         assert_eq!(reg.detect_installed().len(), 5);
 
         // Unified history aggregation spans all 5 agents ordered newest-first

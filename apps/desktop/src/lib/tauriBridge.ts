@@ -1,3 +1,4 @@
+import { version as appVersion } from '../../package.json';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
@@ -54,6 +55,11 @@ import type {
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+// Native failures must never turn into demo agents or a simulated install.
+async function doctorInvoke<T>(cmd: string, args: Record<string, unknown> | undefined, demo: () => T): Promise<T> {
+  return isTauriRuntime() ? invoke<T>(cmd, args) : demo();
 }
 
 async function safeInvoke<T>(
@@ -237,7 +243,7 @@ export const tauriBridge = {
   // --------------------------------------------------------------------------
 
   getAgentDescriptors(): Promise<AgentDescriptor[]> {
-    return safeInvoke('get_agent_descriptors', undefined, () =>
+    return doctorInvoke('get_agent_descriptors', undefined, () =>
       structuredClone(getDemoState().agents),
     );
   },
@@ -656,20 +662,20 @@ export const tauriBridge = {
   // --------------------------------------------------------------------------
 
   getDoctorReport(): Promise<DoctorReport> {
-    return safeInvoke('get_doctor_report', undefined, () =>
+    return doctorInvoke('get_doctor_report', undefined, () =>
       createDemoDoctorReport(getDemoState().windowing),
     );
   },
 
   previewAgentHook(agentId: AgentId): Promise<InstallReport> {
-    return safeInvoke('preview_agent_hook', { agentId }, () => {
+    return doctorInvoke('preview_agent_hook', { agentId }, () => {
       const agent = getDemoState().agents.find((a) => a.id === agentId);
       return createDemoInstallPreview(agentId, Boolean(agent?.integration_installed));
     });
   },
 
   installAgentHook(agentId: AgentId): Promise<InstallReport> {
-    return safeInvoke('install_agent_hook', { agentId }, () => {
+    return doctorInvoke('install_agent_hook', { agentId }, () => {
       const state = getDemoState();
       state.agents = state.agents.map((a) =>
         a.id === agentId ? { ...a, integration_installed: true } : a,
@@ -682,7 +688,7 @@ export const tauriBridge = {
   },
 
   uninstallAgentHook(agentId: AgentId): Promise<InstallReport> {
-    return safeInvoke('uninstall_agent_hook', { agentId }, () => {
+    return doctorInvoke('uninstall_agent_hook', { agentId }, () => {
       const state = getDemoState();
       state.agents = state.agents.map((a) =>
         a.id === agentId ? { ...a, integration_installed: false } : a,
@@ -701,7 +707,7 @@ export const tauriBridge = {
 
   getUpdateStatus(): Promise<UpdateStatus> {
     return safeInvoke('get_update_status', undefined, () => ({
-      current_version: '1.2.2',
+      current_version: appVersion,
       phase: 'idle',
       latest_version: null,
       release_notes: null,
@@ -721,9 +727,9 @@ export const tauriBridge = {
   async checkForUpdates(): Promise<UpdateStatus> {
     if (!isTauriRuntime()) {
       return {
-        current_version: '1.2.2',
+        current_version: appVersion,
         phase: 'up_to_date',
-        latest_version: '1.2.2',
+        latest_version: appVersion,
         release_notes: null,
         release_url: 'https://github.com/CuO-kokomi/toprail/releases',
         published_at: null,
@@ -743,9 +749,9 @@ export const tauriBridge = {
   async installAvailableUpdate(): Promise<UpdateStatus> {
     if (!isTauriRuntime()) {
       return {
-        current_version: '1.2.2',
+        current_version: appVersion,
         phase: 'up_to_date',
-        latest_version: '1.2.2',
+        latest_version: appVersion,
         release_notes: null,
         release_url: 'https://github.com/CuO-kokomi/toprail/releases',
         published_at: null,

@@ -8,6 +8,9 @@
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::sync::Mutex;
 
+use gtk::glib::translate::from_glib_none;
+use gtk::prelude::*;
+use gtk::{cairo, gdk, glib};
 use toprail_core::{ActiveRect, BuiltinAppRole, PlacementMode, SpawnSpec};
 use x11rb::connection::Connection;
 use x11rb::protocol::shape::{self, SK, SO};
@@ -27,14 +30,6 @@ const GTK_LAYER_SHELL_LAYER_TOP: c_int = 2;
 const GTK_LAYER_SHELL_EDGE_TOP: c_int = 2;
 const GTK_LAYER_SHELL_KEYBOARD_NONE: c_int = 0;
 const GTK_LAYER_SHELL_KEYBOARD_ON_DEMAND: c_int = 2;
-
-#[repr(C)]
-struct CairoRectangleInt {
-    x: c_int,
-    y: c_int,
-    width: c_int,
-    height: c_int,
-}
 
 struct GtkLayerShellApi {
     _lib: *mut c_void,
@@ -106,94 +101,69 @@ impl GtkLayerShellApi {
     }
 }
 
-/// Applies `gdk_window_input_shape_combine_region` on a GTK3 `GtkWidget*` via runtime symbols
-/// so Wayland (`wl_surface.set_input_region`) and GTK/X11 get exact per-rect click-through.
-unsafe fn apply_gtk_input_region(gtk_window: *mut c_void, rect: &ActiveRect) -> bool {
-    if gtk_window.is_null() {
-        return false;
-    }
-    let handle = libc::dlopen(std::ptr::null(), libc::RTLD_LAZY);
-    if handle.is_null() {
-        return false;
-    }
-    let sym_get_win = CString::new("gtk_widget_get_window").ok();
-    let sym_region_create = CString::new("cairo_region_create_rectangle").ok();
-    let sym_region_destroy = CString::new("cairo_region_destroy").ok();
-    let sym_combine = CString::new("gdk_window_input_shape_combine_region").ok();
-
-    let (Some(s1), Some(s2), Some(s3), Some(s4)) = (
-        sym_get_win,
-        sym_region_create,
-        sym_region_destroy,
-        sym_combine,
-    ) else {
-        return false;
-    };
-
-    let p_get_win = libc::dlsym(handle, s1.as_ptr());
-    let p_region_create = libc::dlsym(handle, s2.as_ptr());
-    let p_region_destroy = libc::dlsym(handle, s3.as_ptr());
-    let p_combine = libc::dlsym(handle, s4.as_ptr());
-    if p_get_win.is_null()
-        || p_region_create.is_null()
-        || p_region_destroy.is_null()
-        || p_combine.is_null()
-    {
-        return false;
-    }
-
-    let get_win: unsafe extern "C" fn(*mut c_void) -> *mut c_void = std::mem::transmute(p_get_win);
-    let create_region: unsafe extern "C" fn(*const CairoRectangleInt) -> *mut c_void =
-        std::mem::transmute(p_region_create);
-    let destroy_region: unsafe extern "C" fn(*mut c_void) = std::mem::transmute(p_region_destroy);
-    let combine: unsafe extern "C" fn(*mut c_void, *mut c_void, c_int, c_int) =
-        std::mem::transmute(p_combine);
-
-    let gdk_win = get_win(gtk_window);
-    if gdk_win.is_null() {
-        return false;
-    }
-    let cr = CairoRectangleInt {
-        x: rect.x.round() as c_int,
-        y: rect.y.round() as c_int,
-        width: rect.width.round().max(1.0) as c_int,
-        height: rect.height.round().max(1.0) as c_int,
-    };
-    let region = create_region(&cr);
-    if region.is_null() {
-        return false;
-    }
-    combine(gdk_win, region, 0, 0);
-    destroy_region(region);
-    true
+/// GNOME Wayland does not implement layer-shell. Prefer the XWayland display
+/// only if one is advertised, and respect any explicit backend set by the user.
+pub fn prefer_xwayland(desktop: &str, wayland: bool, x11: bool, explicit_backend: bool) -> bool {
+    wayland
+        && x11
+        && !explicit_backend
+        && desktop
+            .split(':')
+            .any(|d| d.eq_ignore_ascii_case("gnome") || d.eq_ignore_ascii_case("ubuntu"))
 }
 
+/// Never initialize GTK from the pre-Tauri constructor or a background worker.
+/// The actual display type is authoritative once the window exists.
 pub fn detect_capability() -> WindowingCapability {
-    let gdk_backend = std::env::var("GDK_BACKEND")
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some() && gdk_backend != "x11";
-    if is_wayland {
-        let desktop = std::env::var("XDG_CURRENT_DESKTOP")
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if desktop.contains("gnome") {
-            return WindowingCapability::TrayPopoverFallback;
-        }
-        if let Some(api) = unsafe { GtkLayerShellApi::load() } {
-            if unsafe { (api.is_supported)() != 0 } {
+    if gtk::is_initialized_main_thread() {
+        if let Some(display) = gdk::Display::default() {
+            if display.backend().is_x11() {
+                return WindowingCapability::LinuxX11Overlay;
+            }
+            if display.backend().is_wayland() && supported_layer_shell().is_some() {
                 return WindowingCapability::LinuxWaylandLayerShell;
             }
+            return WindowingCapability::TrayPopoverFallback;
         }
-        WindowingCapability::TrayPopoverFallback
-    } else {
-        WindowingCapability::LinuxX11Overlay
     }
+    if std::env::var_os("DISPLAY").is_some()
+        && (std::env::var_os("WAYLAND_DISPLAY").is_none()
+            || std::env::var("GDK_BACKEND").is_ok_and(|b| b.starts_with("x11")))
+    {
+        WindowingCapability::LinuxX11Overlay
+    } else {
+        WindowingCapability::TrayPopoverFallback
+    }
+}
+
+fn supported_layer_shell() -> Option<GtkLayerShellApi> {
+    let api = unsafe { GtkLayerShellApi::load() }?;
+    (unsafe { (api.is_supported)() } != 0).then_some(api)
+}
+
+fn primary_metrics(display: &gdk::Display) -> Option<MonitorMetrics> {
+    let monitor = display.primary_monitor().or_else(|| display.monitor(0))?;
+    let geo = monitor.geometry();
+    let work = monitor.workarea();
+    Some(MonitorMetrics {
+        id: "linux-primary".into(),
+        origin_x: geo.x() as f64,
+        origin_y: geo.y() as f64,
+        width_logical: geo.width().max(1) as f64,
+        height_logical: geo.height().max(1) as f64,
+        scale_factor: monitor.scale_factor().max(1) as f64,
+        has_hardware_notch: false,
+        top_safe_inset: (work.y() - geo.y()).max(0) as f64,
+        notch_width_logical: 0.0,
+        notch_height_logical: 0.0,
+    })
 }
 
 #[derive(Default)]
 struct LinuxWindowInner {
-    gtk_window: Option<usize>,
+    gtk_window: Option<glib::SendWeakRef<gtk::Window>>,
+    monitor: Option<MonitorMetrics>,
+    envelope: HudEnvelope,
     x11_window: Option<u32>,
     capability: Option<WindowingCapability>,
     fallback: FallbackMode,
@@ -201,6 +171,52 @@ struct LinuxWindowInner {
     floating_offset: Option<(f64, f64)>,
     layer_shell: Option<GtkLayerShellApi>,
     hover_cb: Option<HoverCallback>,
+}
+
+impl LinuxWindowInner {
+    fn window(&self) -> Option<gtk::Window> {
+        if !gtk::is_initialized_main_thread() {
+            return None;
+        }
+        self.gtk_window.as_ref()?.upgrade()
+    }
+
+    fn position(&self) {
+        let (Some(window), Some(monitor)) = (self.window(), self.monitor.as_ref()) else {
+            return;
+        };
+        let (x, y) = self.envelope.compute_top_origin_position_with_offset(
+            monitor,
+            self.placement,
+            self.floating_offset,
+        );
+        if self.capability == Some(WindowingCapability::LinuxX11Overlay) {
+            window.move_(x as i32, y as i32);
+        } else if let Some(api) = &self.layer_shell {
+            // Layer surfaces already account for the panel's exclusive zone.
+            let margin = if self.placement == PlacementMode::FlushTop {
+                0
+            } else {
+                (y - monitor.origin_y - monitor.top_safe_inset).max(0.0) as c_int
+            };
+            unsafe {
+                (api.set_margin)(window.as_ptr().cast(), GTK_LAYER_SHELL_EDGE_TOP, margin);
+            }
+        }
+    }
+
+    fn keyboard(&self, wants: bool) {
+        if let (Some(window), Some(api)) = (self.window(), &self.layer_shell) {
+            let mode = if wants {
+                GTK_LAYER_SHELL_KEYBOARD_ON_DEMAND
+            } else {
+                GTK_LAYER_SHELL_KEYBOARD_NONE
+            };
+            unsafe {
+                (api.set_keyboard_mode)(window.as_ptr().cast(), mode);
+            }
+        }
+    }
 }
 
 /// Linux Wayland (`gtk-layer-shell` + GNOME fallback) and X11 (`x11rb` EWMH + XShape) controller.
@@ -331,44 +347,64 @@ impl PlatformWindowOps for LinuxWindowController {
     fn configure_hud_window(
         &self,
         handle: NativeWindowHandle,
-        _envelope: HudEnvelope,
+        envelope: HudEnvelope,
         placement: PlacementMode,
     ) -> Result<MonitorMetrics, PlatformError> {
         let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
             detail: "window_lock_poisoned".into(),
         })?;
         guard.placement = placement;
+        guard.envelope = envelope;
+        if !gtk::is_initialized_main_thread() {
+            return Err(PlatformError::MainThreadRequired);
+        }
+        let display = gdk::Display::default().ok_or(PlatformError::Unsupported)?;
+        let metrics = primary_metrics(&display).ok_or(PlatformError::Unsupported)?;
+        guard.monitor = Some(metrics.clone());
 
         match handle {
             NativeWindowHandle::LinuxGtkWindow(ptr) if !ptr.is_null() => {
-                guard.gtk_window = Some(ptr as usize);
-                if let Some(api) = unsafe { GtkLayerShellApi::load() } {
-                    if unsafe { (api.is_supported)() != 0 } {
-                        unsafe {
-                            (api.init_for_window)(ptr);
-                            (api.set_layer)(ptr, GTK_LAYER_SHELL_LAYER_TOP);
-                            (api.set_anchor)(ptr, GTK_LAYER_SHELL_EDGE_TOP, 1);
-                            (api.set_exclusive_zone)(ptr, 0);
-                            let top_margin = match placement {
-                                PlacementMode::FlushTop => 0,
-                                PlacementMode::FloatingTop => {
-                                    HudEnvelope::FLOATING_TOP_GAP as c_int
-                                }
-                            };
-                            (api.set_margin)(ptr, GTK_LAYER_SHELL_EDGE_TOP, top_margin);
-                            (api.set_keyboard_mode)(ptr, GTK_LAYER_SHELL_KEYBOARD_NONE);
-                        }
-                        guard.layer_shell = Some(api);
-                        guard.capability = Some(WindowingCapability::LinuxWaylandLayerShell);
-                        guard.fallback = FallbackMode::None;
-                    } else {
-                        guard.capability = Some(WindowingCapability::TrayPopoverFallback);
-                        guard.fallback = FallbackMode::TrayPopover;
+                // Tauri passes a GtkApplicationWindow on *both* Wayland and X11.
+                let window: gtk::Window =
+                    unsafe { from_glib_none(ptr.cast::<gtk::ffi::GtkWindow>()) };
+                guard.gtk_window = Some(window.downgrade().into());
+                guard.layer_shell = None;
+                guard.x11_window = None;
+                window.set_focus_on_map(false);
+                window.set_skip_taskbar_hint(true);
+                window.set_skip_pager_hint(true);
+                let backend = window.display().backend();
+                if backend.is_x11() {
+                    // GDK writes the EWMH hints before mapping and scales the shape and
+                    // coordinates for HiDPI. No new X connection on each animation frame.
+                    window.set_type_hint(gdk::WindowTypeHint::Dock);
+                    window.set_keep_above(true);
+                    window.stick();
+                    guard.capability = Some(WindowingCapability::LinuxX11Overlay);
+                    guard.fallback = FallbackMode::None;
+                } else if let Some(api) = (backend.is_wayland() && !window.is_realized())
+                    .then(supported_layer_shell)
+                    .flatten()
+                {
+                    unsafe {
+                        (api.init_for_window)(ptr);
+                        (api.set_layer)(ptr, GTK_LAYER_SHELL_LAYER_TOP);
+                        (api.set_anchor)(ptr, GTK_LAYER_SHELL_EDGE_TOP, 1);
+                        (api.set_exclusive_zone)(ptr, 0);
+                        (api.set_keyboard_mode)(ptr, GTK_LAYER_SHELL_KEYBOARD_NONE);
                     }
+                    guard.layer_shell = Some(api);
+                    guard.capability = Some(WindowingCapability::LinuxWaylandLayerShell);
+                    guard.fallback = FallbackMode::None;
                 } else {
                     guard.capability = Some(WindowingCapability::TrayPopoverFallback);
                     guard.fallback = FallbackMode::TrayPopover;
                 }
+                let width = envelope.total_width().min(metrics.width_logical) as i32;
+                let height = envelope.total_height().min(metrics.height_logical) as i32;
+                window.set_default_size(width, height);
+                window.resize(width, height);
+                guard.position();
             }
             NativeWindowHandle::LinuxX11Window(win_id) if win_id != 0 => {
                 guard.x11_window = Some(win_id);
@@ -383,36 +419,22 @@ impl PlatformWindowOps for LinuxWindowController {
             }
         }
 
-        Ok(MonitorMetrics {
-            id: "linux-primary".into(),
-            origin_x: 0.0,
-            origin_y: 0.0,
-            width_logical: 1920.0,
-            height_logical: 1080.0,
-            scale_factor: 1.0,
-            has_hardware_notch: false,
-            top_safe_inset: 0.0,
-            notch_width_logical: 0.0,
-            notch_height_logical: 0.0,
-        })
+        Ok(metrics)
     }
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
         let guard = self.inner.lock().map_err(|_| PlatformError::Failed {
             detail: "window_lock_poisoned".into(),
         })?;
-        if let Some(ptr) = guard.gtk_window {
-            let _ = unsafe { apply_gtk_input_region(ptr as *mut c_void, &rect) };
-            if let Some(ref api) = guard.layer_shell {
-                let mode = if rect.wants_keyboard {
-                    GTK_LAYER_SHELL_KEYBOARD_ON_DEMAND
-                } else {
-                    GTK_LAYER_SHELL_KEYBOARD_NONE
-                };
-                unsafe {
-                    (api.set_keyboard_mode)(ptr as *mut c_void, mode);
-                }
-            }
+        if let Some(window) = guard.window() {
+            let area = cairo::RectangleInt::new(
+                rect.x.round() as i32,
+                rect.y.round() as i32,
+                rect.width.round().max(1.0) as i32,
+                rect.height.round().max(1.0) as i32,
+            );
+            window.input_shape_combine_region(Some(&cairo::Region::create_rectangle(&area)));
+            guard.keyboard(rect.wants_keyboard);
         }
         if let Some(win_id) = guard.x11_window {
             let _ = Self::apply_x11_input_shape(win_id, &rect);
@@ -424,16 +446,7 @@ impl PlatformWindowOps for LinuxWindowController {
         let guard = self.inner.lock().map_err(|_| PlatformError::Failed {
             detail: "window_lock_poisoned".into(),
         })?;
-        if let (Some(ptr), Some(ref api)) = (guard.gtk_window, &guard.layer_shell) {
-            let mode = if wants_keyboard {
-                GTK_LAYER_SHELL_KEYBOARD_ON_DEMAND
-            } else {
-                GTK_LAYER_SHELL_KEYBOARD_NONE
-            };
-            unsafe {
-                (api.set_keyboard_mode)(ptr as *mut c_void, mode);
-            }
-        }
+        guard.keyboard(wants_keyboard);
         Ok(())
     }
 
@@ -442,18 +455,7 @@ impl PlatformWindowOps for LinuxWindowController {
             detail: "window_lock_poisoned".into(),
         })?;
         guard.placement = placement;
-        let dy = guard.floating_offset.map(|(_, y)| y).unwrap_or(0.0);
-        if let (Some(ptr), Some(ref api)) = (guard.gtk_window, &guard.layer_shell) {
-            let margin = match placement {
-                PlacementMode::FlushTop => 0,
-                PlacementMode::FloatingTop => {
-                    (HudEnvelope::FLOATING_TOP_GAP + dy).max(0.0).round() as c_int
-                }
-            };
-            unsafe {
-                (api.set_margin)(ptr as *mut c_void, GTK_LAYER_SHELL_EDGE_TOP, margin);
-            }
-        }
+        guard.position();
         Ok(())
     }
 
@@ -463,13 +465,7 @@ impl PlatformWindowOps for LinuxWindowController {
         })?;
         guard.floating_offset = offset;
         if guard.placement == PlacementMode::FloatingTop {
-            let dy = offset.map(|(_, y)| y).unwrap_or(0.0);
-            if let (Some(ptr), Some(ref api)) = (guard.gtk_window, &guard.layer_shell) {
-                let margin = (HudEnvelope::FLOATING_TOP_GAP + dy).max(0.0).round() as c_int;
-                unsafe {
-                    (api.set_margin)(ptr as *mut c_void, GTK_LAYER_SHELL_EDGE_TOP, margin);
-                }
-            }
+            guard.position();
         }
         Ok(())
     }
@@ -488,7 +484,7 @@ impl PlatformWindowOps for LinuxWindowController {
     }
 
     fn current_monitor_metrics(&self) -> Option<MonitorMetrics> {
-        None
+        self.inner.lock().ok()?.monitor.clone()
     }
 }
 
@@ -813,3 +809,57 @@ pub fn resolve_builtin_role(role: BuiltinAppRole) -> Option<SpawnSpec> {
 
 #[allow(dead_code)]
 fn _assert_c_char(_: *const c_char) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gnome_prefers_xwayland_only_when_available_and_not_overridden() {
+        assert!(prefer_xwayland("ubuntu:GNOME", true, true, false));
+        assert!(prefer_xwayland("GNOME", true, true, false));
+        assert!(!prefer_xwayland("ubuntu:GNOME", true, false, false));
+        assert!(!prefer_xwayland("ubuntu:GNOME", true, true, true));
+        assert!(!prefer_xwayland("ubuntu:GNOME", false, true, false));
+        assert!(!prefer_xwayland("KDE", true, true, false));
+        assert!(!prefer_xwayland("sway", true, true, false));
+    }
+
+    #[test]
+    #[ignore = "requires an isolated X11 display; run explicitly under Xvfb in CI"]
+    fn gtk_x11_hud_is_mapped_at_the_top() {
+        gtk::init().expect("Xvfb");
+        let controller = LinuxWindowController::new();
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        window.set_decorated(false);
+        window.set_resizable(false);
+        let envelope = HudEnvelope::default();
+        let metrics = controller
+            .configure_hud_window(
+                NativeWindowHandle::LinuxGtkWindow(window.as_ptr().cast()),
+                envelope,
+                PlacementMode::FloatingTop,
+            )
+            .unwrap();
+        assert_eq!(
+            controller.capability(),
+            WindowingCapability::LinuxX11Overlay
+        );
+        assert_eq!(controller.fallback_mode(), FallbackMode::None);
+        assert_eq!(controller.current_monitor_metrics(), Some(metrics.clone()));
+        assert_eq!(window.type_hint(), gdk::WindowTypeHint::Dock);
+        assert!(window.skips_taskbar_hint());
+        window.show_now();
+        assert!(window.is_mapped());
+        assert_eq!(
+            window.size().0,
+            envelope.total_width().min(metrics.width_logical) as i32
+        );
+        let (x, y) = envelope.compute_top_origin_position(&metrics, PlacementMode::FloatingTop);
+        assert_eq!(window.position(), (x as i32, y as i32));
+        controller.set_placement(PlacementMode::FlushTop).unwrap();
+        window.display().sync();
+        assert_eq!(window.position().1, metrics.origin_y as i32);
+        window.close();
+    }
+}

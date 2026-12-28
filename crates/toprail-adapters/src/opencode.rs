@@ -627,10 +627,12 @@ impl AgentAdapter for OpenCodeAdapter {
     }
 
     fn descriptor(&self) -> AgentDescriptor {
-        let binary_path = self
-            .resolve_opencode_binary()
-            .map(|p| p.to_string_lossy().into_owned());
-        let has_local_state = !self.existing_db_paths().is_empty() || self.config_dir.exists();
+        let binary_path = toprail_core::installation::detected_agent(
+            &self.id(),
+            self.binary_override.as_deref(),
+            self.resolve_opencode_binary(),
+        )
+        .map(|p| p.to_string_lossy().into_owned());
         AgentDescriptor {
             id: self.id(),
             icon_key: "opencode".into(),
@@ -649,7 +651,7 @@ impl AgentAdapter for OpenCodeAdapter {
                 terminal_focus: true,
                 subagent_tracking: true,
             },
-            installed: binary_path.is_some() || has_local_state,
+            installed: binary_path.is_some(),
             integration_installed: self.plugin_path().is_file(),
             version: None,
             binary_path,

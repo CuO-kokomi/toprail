@@ -9,8 +9,8 @@ use toprail_core::{AgentId, SessionIndex};
 
 use crate::http_client::loopback_get;
 use crate::runtime::{
-    find_binary_in_path, inspect_runtime_permissions, load_runtime_info, resolve_config_dir,
-    resolve_home_dir, resolve_runtime_path,
+    inspect_runtime_permissions, load_runtime_info, resolve_config_dir, resolve_home_dir,
+    resolve_runtime_path,
 };
 
 const HEALTH_CONNECT_TIMEOUT: Duration = Duration::from_millis(300);
@@ -298,30 +298,20 @@ fn inspect_agent(
     home: Option<&Path>,
     check_path_binaries: bool,
 ) -> AgentDiagnostic {
-    let (config_dir, config_file, binary_name) = agent_paths(agent_id, home);
-    let binary_found = if check_path_binaries && !binary_name.is_empty() {
-        find_binary_in_path(binary_name).is_some()
-            || match agent_id {
-                AgentId::WorkBuddy => find_binary_in_path("codebuddy").is_some(),
-                AgentId::Cursor => find_binary_in_path("cursor-agent").is_some(),
-                AgentId::Kiro => find_binary_in_path("kiro").is_some(),
-                _ => false,
-            }
-    } else {
-        false
-    };
-
-    let secondary_installed = has_secondary_install(agent_id, home);
-    let config_dir_exists = config_dir.exists() || secondary_installed;
+    let (config_dir, config_file, _) = agent_paths(agent_id, home);
+    let binary_found = check_path_binaries
+        && toprail_core::installation::detected_agent(agent_id, None, None).is_some();
+    let config_dir_exists = config_dir.exists() || has_secondary_install(agent_id, home);
     let hooks_installed = match agent_id {
         AgentId::Antigravity => config_file.exists(),
         AgentId::OpenCode => config_file.is_file(),
         _ => file_contains_toprail_hook(&config_file),
     };
 
-    let status = match (agent_id, config_dir_exists || binary_found, hooks_installed) {
+    let status = match (agent_id, binary_found, hooks_installed) {
+        (_, false, true) => "config_only",
         (AgentId::Antigravity, true, _) => "passive_ready",
-        (_, _, true) => "ready",
+        (_, true, true) => "ready",
         (_, true, false) => "detected_not_hooked",
         (_, false, false) => "not_detected",
     }
@@ -524,11 +514,7 @@ fn write_human_table<W: Write>(report: &DoctorReport, out: &mut W) -> std::io::R
         "-----", "--------", "-----", "------"
     )?;
     for agent in &report.agents {
-        let detected = if agent.config_dir_exists || agent.binary_found {
-            "yes"
-        } else {
-            "no"
-        };
+        let detected = if agent.binary_found { "yes" } else { "no" };
         let hooks = if agent.hooks_installed { "yes" } else { "no" };
         writeln!(
             out,

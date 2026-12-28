@@ -169,7 +169,9 @@ pub struct AgentDescriptor {
     /// Semantic CSS variable/token name (e.g. `"agent-claude"`).
     pub accent_token: String,
     pub capabilities: AgentCapabilities,
+    /// A runnable binary or installed application bundle was detected.
     pub installed: bool,
+    /// A Hook configuration exists. Can outlive the agent; never implies a live connection.
     pub integration_installed: bool,
     pub version: Option<String>,
     pub binary_path: Option<String>,

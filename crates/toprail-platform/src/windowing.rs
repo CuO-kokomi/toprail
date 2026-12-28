@@ -256,6 +256,7 @@ impl Default for InteractiveRegionState {
                 top_ear_radius: 0.0,
                 square_top_corners: false,
                 vibrancy_enabled: false,
+                collapsed_theme: None,
             },
             cursor_inside: false,
         }
@@ -586,6 +587,7 @@ mod tests {
             top_ear_radius: 10.0,
             square_top_corners: true,
             vibrancy_enabled: false,
+            collapsed_theme: None,
         };
         assert!(hit_test_top_origin(252.0 + 400.0, 20.0, 252.0, 0.0, &rect));
         assert!(!hit_test_top_origin(252.0 + 400.0, 60.0, 252.0, 0.0, &rect));
@@ -605,6 +607,7 @@ mod tests {
             top_ear_radius: 10.0,
             square_top_corners: true,
             vibrancy_enabled: false,
+            collapsed_theme: None,
         };
         // Window frame bottom y = 586, height = 396 => top y = 982.
         // Cursor at y = 965 is 17px below top => inside [0..38].
@@ -640,6 +643,7 @@ mod tests {
             top_ear_radius: 12.0,
             square_top_corners: true,
             vibrancy_enabled: true,
+            collapsed_theme: None,
         };
         // Standard AppKit bottom-left origin: y = 396 - 0 - 234 = 162
         assert_eq!(

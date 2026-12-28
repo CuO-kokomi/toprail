@@ -204,10 +204,18 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
                 }
             }
         }
-        "ctx_collapsed_glass_auto" | "ctx_collapsed_glass_glass" | "ctx_collapsed_glass_solid" => {
+        "ctx_collapsed_glass_auto"
+        | "ctx_collapsed_glass_obsidian"
+        | "ctx_collapsed_glass_frosted"
+        | "ctx_collapsed_glass_light"
+        | "ctx_collapsed_glass_pure_black"
+        | "ctx_collapsed_glass_clear" => {
             let style = match id {
-                "ctx_collapsed_glass_glass" => CollapsedGlassStyle::Glass,
-                "ctx_collapsed_glass_solid" => CollapsedGlassStyle::Solid,
+                "ctx_collapsed_glass_obsidian" => CollapsedGlassStyle::Obsidian,
+                "ctx_collapsed_glass_frosted" => CollapsedGlassStyle::Frosted,
+                "ctx_collapsed_glass_light" => CollapsedGlassStyle::Light,
+                "ctx_collapsed_glass_pure_black" => CollapsedGlassStyle::PureBlack,
+                "ctx_collapsed_glass_clear" => CollapsedGlassStyle::Clear,
                 _ => CollapsedGlassStyle::Auto,
             };
             if let Some(state) = app.try_state::<Arc<AppState>>() {
@@ -662,6 +670,19 @@ pub fn configure_hud_window(app: &AppHandle, state: &AppState) {
                 }))
             {
                 tracing::warn!(error = %err, "unable to start native hover tracking");
+            }
+        }
+        #[cfg(target_os = "linux")]
+        {
+            if state.window_manager.capability()
+                == toprail_platform::WindowingCapability::TrayPopoverFallback
+            {
+                tracing::warn!(
+                    "Wayland compositor lacks layer-shell; use the tray palette or an X11 session"
+                );
+            }
+            if let Err(err) = win.show() {
+                tracing::warn!(error = %err, "could not show the Linux HUD");
             }
         }
     }
@@ -1198,7 +1219,7 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
             return;
         }
         let hook_bin = crate::state::resolve_hook_binary_path();
-        if !hook_bin.is_file() {
+        if !toprail_core::installation::executable_file(&hook_bin) {
             tracing::debug!(path = %hook_bin.display(), "toprail-hook binary not found; skipping auto-hook setup");
             return;
         }

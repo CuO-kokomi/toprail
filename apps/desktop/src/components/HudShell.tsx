@@ -1,3 +1,4 @@
+import { capsuleChoices, hasBlur, hudTheme, themes } from '@/lib/appearance';
 import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
@@ -55,7 +56,7 @@ import { formatElapsedCompact } from '@/lib/format';
 import { isHighRiskApproval } from '@/lib/approvalSafety';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { ActiveRect, ContextMenuLabels, GlassTheme, OverlayTab, WidgetId } from '@/types/protocol';
+import type { ActiveRect, ContextMenuLabels, OverlayTab, WidgetId } from '@/types/protocol';
 import { AboutView } from '@/views/AboutView';
 import { CostDashboardView } from '@/views/CostDashboardView';
 import { GuideView } from '@/views/GuideView';
@@ -121,7 +122,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     inlineMode,
     completionFlash,
     peekVisible,
-    windowingCapability,
     monitorMetrics,
     settings,
     fleet,
@@ -417,18 +417,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const inTauri = isTauriRuntime();
   const isFlush = settings.placement === 'flush_top';
   const topEarRadius = 0;
-  const isWindowsPlatform =
-    windowingCapability !== null
-      ? windowingCapability === 'windows_win32_topmost'
-      : typeof navigator !== 'undefined' &&
-        /win/i.test(navigator.platform || navigator.userAgent);
   const collapsedGlassStyle = settings.collapsed_glass_style ?? 'auto';
-  const useCollapsedGlass =
-    collapsedGlassStyle === 'glass' ||
-    (collapsedGlassStyle === 'auto' && isWindowsPlatform);
-  // Light Frost floating pill always uses frosted behind-window blur (never sheer unblurred alpha).
-  const isLightCollapsedPill =
-    settings.glass_theme === 'light' && (useCollapsedGlass || !isFlush);
+  const activeTheme = hudTheme(settings, expanded);
+  const useCollapsedGlass = activeTheme !== 'pure_black';
+  const isLightCollapsedPill = activeTheme === 'light';
   const hasCustomFloatingOffset =
     settings.floating_offset_x !== null || settings.floating_offset_y !== null;
 
@@ -543,10 +535,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       corner_radius: cornerRadius,
       top_ear_radius: topEarRadius,
       square_top_corners: squareTopCorners,
-      vibrancy_enabled:
-        (expanded || useCollapsedGlass || isLightCollapsedPill) &&
-        settings.glass_theme !== 'clear' &&
-        settings.glass_theme !== 'pure_black',
+      vibrancy_enabled: hasBlur(activeTheme),
+      collapsed_theme: !expanded && collapsedGlassStyle !== 'auto' ? collapsedGlassStyle : null,
     };
     const prev = lastReportedRectRef.current;
     if (
@@ -560,7 +550,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       prev.corner_radius === next.corner_radius &&
       prev.top_ear_radius === next.top_ear_radius &&
       prev.square_top_corners === next.square_top_corners &&
-      prev.vibrancy_enabled === next.vibrancy_enabled
+      prev.vibrancy_enabled === next.vibrancy_enabled &&
+      prev.collapsed_theme === next.collapsed_theme
     ) {
       return;
     }
@@ -570,11 +561,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     cornerRadius,
     expanded,
     reportActiveRect,
-    settings.glass_theme,
+    activeTheme,
+    collapsedGlassStyle,
     squareTopCorners,
     topEarRadius,
-    useCollapsedGlass,
-    isLightCollapsedPill,
     wantsKeyboard,
   ]);
 
@@ -1376,8 +1366,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       glass_theme_menu: t('settings_view.glass_label'),
       collapsed_glass_menu: t('settings_view.collapsed_glass_style_label'),
       collapsed_glass_auto: t('settings_view.collapsed_glass_style_auto'),
-      collapsed_glass_glass: t('settings_view.collapsed_glass_style_glass'),
-      collapsed_glass_solid: t('settings_view.collapsed_glass_style_solid'),
       placement_flush_top: t('settings_view.placement_flush_top'),
       placement_floating_top: t('settings_view.placement_floating_top'),
       glass_obsidian: t('settings_view.glass_obsidian'),
@@ -2314,15 +2302,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false);
-                      const glassOrder: readonly GlassTheme[] = [
-                        'obsidian',
-                        'frosted',
-                        'light',
-                        'pure_black',
-                        'clear',
-                      ];
-                      const nextGlass =
-                        glassOrder[(glassOrder.indexOf(settings.glass_theme) + 1) % glassOrder.length];
+                      const nextGlass = themes[(themes.indexOf(settings.glass_theme) + 1) % themes.length];
                       void updateSettings({ glass_theme: nextGlass });
                     }}
                     className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
@@ -2344,12 +2324,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     data-menu-toggle-collapsed-glass="true"
                     onClick={() => {
                       setMenuOpen(false);
-                      const nextStyle =
-                        collapsedGlassStyle === 'auto'
-                          ? 'glass'
-                          : collapsedGlassStyle === 'glass'
-                            ? 'solid'
-                            : 'auto';
+                      const nextStyle = capsuleChoices[(capsuleChoices.indexOf(collapsedGlassStyle) + 1) % capsuleChoices.length];
                       void updateSettings({ collapsed_glass_style: nextStyle });
                     }}
                     className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[12.5px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors text-start"
@@ -2361,7 +2336,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                       </span>
                     </span>
                     <span className="text-[11px] text-white/55 shrink-0">
-                      {t(`settings_view.collapsed_glass_style_${collapsedGlassStyle}`)}
+                      {collapsedGlassStyle === 'auto' ? t('settings_view.collapsed_glass_style_auto') : t('settings_view.glass_' + collapsedGlassStyle).split(/[（(]/)[0].trim()}
                     </span>
                   </button>
 

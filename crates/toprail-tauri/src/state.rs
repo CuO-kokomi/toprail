@@ -15,7 +15,6 @@ use toprail_core::{
     SessionIndex,
 };
 use toprail_platform::windowing::ToprailWindowManager;
-use toprail_platform::WindowingCapability;
 use toprail_server::pending::PendingBroker;
 use toprail_server::ServerHandle;
 use toprail_widgets::{
@@ -132,7 +131,6 @@ pub struct AppState {
     pub cost_summary: Mutex<CostSummary>,
     pub settings: Mutex<AppSettings>,
     pub window_manager: Arc<ToprailWindowManager>,
-    pub windowing_capability: WindowingCapability,
     pub git: Mutex<GitWidgetService>,
     pub system_stats: Arc<AsyncMutex<SystemStatsService>>,
     pub ports: Mutex<PortMonitorService>,
@@ -182,7 +180,6 @@ impl AppState {
             .unwrap_or_default();
 
         let window_manager = Arc::new(ToprailWindowManager::new());
-        let windowing_capability = window_manager.capability();
 
         Self {
             adapters: Arc::new(AdapterRegistry::with_defaults()),
@@ -207,7 +204,6 @@ impl AppState {
             cost_summary: Mutex::new(CostSummary::default()),
             settings: Mutex::new(settings),
             window_manager,
-            windowing_capability,
             git: Mutex::new(GitWidgetService::new()),
             system_stats: Arc::new(AsyncMutex::new(SystemStatsService::new())),
             ports: Mutex::new(PortMonitorService::new()),
@@ -402,7 +398,7 @@ pub fn resolve_hook_binary_path() -> PathBuf {
             };
             for candidate in candidates {
                 let sibling = dir.join(candidate);
-                if sibling.is_file() {
+                if toprail_core::installation::executable_file(&sibling) {
                     return sibling;
                 }
             }

@@ -108,4 +108,5 @@ windows-sys = { version = "0.59", features = [
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+gtk = "0.19"
 x11rb = { version = "0.13", features = ["shape"] }

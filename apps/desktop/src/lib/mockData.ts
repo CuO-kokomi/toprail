@@ -1,3 +1,4 @@
+import { initialLocale } from '@/i18n';
 import type {
   AgentDescriptor,
   AgentId,
@@ -69,7 +70,7 @@ export function createDefaultWidgets(): WidgetConfig[] {
 
 export function createDefaultSettings(): AppSettings {
   return {
-    locale: 'en',
+    locale: initialLocale,
     placement: 'floating_top',
     glass_theme: 'light',
     overlay_mode: 'centered_overlay',
@@ -78,7 +79,7 @@ export function createDefaultSettings(): AppSettings {
     show_collapsed_quota_ring: true,
     collapsed_quota_ring_mode: 'five_hour',
     flush_collapsed_top_rounded: false,
-    collapsed_glass_style: 'glass',
+    collapsed_glass_style: 'auto',
     right_ear_icon_style: 'minimal',
     compact_collapsed_pill: true,
     floating_offset_x: null,

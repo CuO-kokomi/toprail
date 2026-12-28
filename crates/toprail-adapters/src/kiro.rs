@@ -56,7 +56,6 @@ struct KiroCreds {
 #[derive(Debug, Clone)]
 pub struct KiroAdapter {
     kiro_dir: PathBuf,
-    app_support_dir: PathBuf,
     cli_db_path: PathBuf,
     sso_cache_dir: PathBuf,
     magpie_cache_paths: Vec<PathBuf>,
@@ -74,13 +73,11 @@ impl KiroAdapter {
     pub fn new() -> Self {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
         let kiro_dir = home.join(".kiro");
-        let app_support_dir = default_kiro_app_support_dir(&home);
         let cli_db_path = default_kiro_cli_db_path(&home);
         let sso_cache_dir = home.join(".aws").join("sso").join("cache");
         let _ = config_dir();
         Self {
             kiro_dir,
-            app_support_dir,
             cli_db_path,
             sso_cache_dir,
             magpie_cache_paths: default_magpie_quota_cache_paths(),
@@ -93,7 +90,6 @@ impl KiroAdapter {
     pub fn with_paths(kiro_dir: PathBuf, cli_db_path: PathBuf, sso_cache_dir: PathBuf) -> Self {
         Self {
             kiro_dir,
-            app_support_dir: PathBuf::new(),
             cli_db_path,
             sso_cache_dir,
             magpie_cache_paths: Vec::new(),
@@ -144,14 +140,6 @@ impl KiroAdapter {
             }
         }
         None
-    }
-
-    fn is_installed(&self) -> bool {
-        self.kiro_dir.exists()
-            || (!self.app_support_dir.as_os_str().is_empty() && self.app_support_dir.exists())
-            || self.cli_db_path.is_file()
-            || self.sso_cache_dir.join("kiro-auth-token.json").is_file()
-            || self.resolve_binary().is_some()
     }
 
     fn is_integration_installed(&self) -> bool {
@@ -220,7 +208,12 @@ impl AgentAdapter for KiroAdapter {
     }
 
     fn descriptor(&self) -> AgentDescriptor {
-        let binary = self.resolve_binary();
+        let binary_path = toprail_core::installation::detected_agent(
+            &self.id(),
+            self.binary_override.as_deref(),
+            self.resolve_binary(),
+        )
+        .map(|p| p.to_string_lossy().into_owned());
         AgentDescriptor {
             id: AgentId::Kiro,
             icon_key: "kiro".to_string(),
@@ -239,10 +232,10 @@ impl AgentAdapter for KiroAdapter {
                 terminal_focus: false,
                 subagent_tracking: false,
             },
-            installed: self.is_installed(),
+            installed: binary_path.is_some(),
             integration_installed: self.is_integration_installed(),
             version: None,
-            binary_path: binary.map(|p| p.display().to_string()),
+            binary_path,
         }
     }
 
@@ -526,26 +519,6 @@ impl AgentAdapter for KiroAdapter {
                 changes: Vec::new(),
             }),
         }
-    }
-}
-
-fn default_kiro_app_support_dir(home: &Path) -> PathBuf {
-    #[cfg(target_os = "macos")]
-    {
-        home.join("Library/Application Support/Kiro")
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::env::var("APPDATA")
-            .ok()
-            .filter(|v| !v.trim().is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join("AppData/Roaming"))
-            .join("Kiro")
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        home.join(".config/Kiro")
     }
 }
 
@@ -1084,7 +1057,8 @@ mod tests {
         .unwrap();
 
         let adapter = KiroAdapter::with_paths(kiro_dir.clone(), root.join("cli.db"), sso_dir)
-            .with_magpie_cache(vec![magpie_cache]);
+            .with_magpie_cache(vec![magpie_cache])
+            .with_binary_override(Some(std::env::current_exe().unwrap()));
         assert!(adapter.descriptor().installed);
 
         let history = adapter.scan_session_history(None).await;

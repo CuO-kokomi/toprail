@@ -670,6 +670,7 @@ impl WindowsWindowController {
         let Some(host) = backdrop else {
             return;
         };
+        let theme = rect.hud_theme(theme);
         let s = scale.clamp(1.0, 4.0) as f32;
         host.update(|b| {
             b.x_px = rect.x as f32 * s;
@@ -694,6 +695,7 @@ impl WindowsWindowController {
         let Some(host) = backdrop else {
             return;
         };
+        let theme = rect.hud_theme(theme);
         let s = scale.clamp(1.0, 4.0) as f32;
         host.update(|b| {
             b.hud_hwnd = hud_hwnd;
@@ -2429,6 +2431,7 @@ mod tests {
             top_ear_radius: 0.0,
             square_top_corners: false,
             vibrancy_enabled: true,
+            collapsed_theme: None,
         };
         assert!(cursor_inside_active_rect(300.0, 20.0, &expanded, 0.0));
         assert!(!cursor_inside_active_rect(240.0, 20.0, &expanded, 0.0));

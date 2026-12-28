@@ -37,6 +37,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
     costSummary,
     nowMs,
     doctorReport,
+    doctorError,
     refreshDoctor,
     installAgentHook,
     uninstallAgentHook,
@@ -87,7 +88,7 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
               }`}
             >
               {!agent.installed
-                ? t('doctor_view.status_missing_binary')
+                ? t(agent.integration_installed ? 'doctor_view.status_residual' : 'doctor_view.status_missing_binary')
                 : agent.integration_installed
                   ? t('doctor_view.status_installed')
                   : t('doctor_view.status_not_installed')}
@@ -171,6 +172,9 @@ export function HookDoctorView({ compact = false, onClose }: ViewProps) {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1 flex flex-col gap-3">
+        {doctorError && <div role="alert" className="rounded-xl bg-amber-400/10 text-amber-300 px-3 py-2 text-[12px]">
+          {t('doctor_view.refresh_failed')}
+        </div>}
         {/* System Diagnostics */}
         <div className="flex flex-col gap-1.5">
           <h3 className="text-[12px] font-bold uppercase tracking-wider text-white/45">

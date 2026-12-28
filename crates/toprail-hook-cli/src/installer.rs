@@ -53,6 +53,12 @@ pub fn run_install<W: Write>(opts: &InstallOptions, mut stdout: W) -> i32 {
     let mut reports = Vec::with_capacity(targets.len());
 
     for agent_id in targets {
+        // Explicit --agent remains available for unconventional installation paths.
+        if opts.agent.is_none()
+            && toprail_core::installation::detected_agent(&agent_id, None, None).is_none()
+        {
+            continue;
+        }
         let report = install_for_agent(&agent_id, opts);
         reports.push(report);
     }

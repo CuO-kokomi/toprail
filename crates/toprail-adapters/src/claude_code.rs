@@ -1059,12 +1059,12 @@ impl AgentAdapter for ClaudeCodeAdapter {
     }
 
     fn descriptor(&self) -> AgentDescriptor {
-        let binary_path = self
-            .binary_override
-            .clone()
-            .or_else(|| which::which("claude").ok())
-            .map(|p| p.to_string_lossy().into_owned());
-        let dir_exists = self.claude_dir.exists();
+        let binary_path = toprail_core::installation::detected_agent(
+            &self.id(),
+            self.binary_override.as_deref(),
+            which::which("claude").ok(),
+        )
+        .map(|p| p.to_string_lossy().into_owned());
         AgentDescriptor {
             id: self.id(),
             icon_key: "claude_code".into(),
@@ -1083,7 +1083,7 @@ impl AgentAdapter for ClaudeCodeAdapter {
                 terminal_focus: true,
                 subagent_tracking: true,
             },
-            installed: binary_path.is_some() || dir_exists,
+            installed: binary_path.is_some(),
             integration_installed: self.is_integration_installed(),
             version: None,
             binary_path,

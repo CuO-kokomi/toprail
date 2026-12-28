@@ -1,3 +1,4 @@
+import { version as appVersion } from '../../package.json';
 import { create } from 'zustand';
 import { loadAndSetLocale } from '@/i18n';
 import {
@@ -106,6 +107,7 @@ interface HudStoreState {
   translatorFocusSeq: number;
   quickLaunchSlots: QuickLaunchSlot[];
   doctorReport: DoctorReport | null;
+  doctorError: boolean;
   installPreview: InstallReport | null;
   updateStatus: UpdateStatus | null;
   updatePromptSnoozedVersion: string | null;
@@ -244,6 +246,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   translatorFocusSeq: 0,
   quickLaunchSlots: [],
   doctorReport: null,
+  doctorError: false,
   installPreview: null,
   updateStatus: null,
   updatePromptSnoozedVersion: null,
@@ -270,7 +273,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         updateStatus,
       ] = await Promise.all([
         tauriBridge.getAppSettings(),
-        tauriBridge.getAgentDescriptors(),
+        tauriBridge.getAgentDescriptors().catch(() => null),
         tauriBridge.getFleetState(),
         tauriBridge.getCostSummary(),
         tauriBridge.getWindowingCapability(),
@@ -284,7 +287,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         tauriBridge.getClipboardState(),
         tauriBridge.getTranslationHistory(),
         tauriBridge.getQuickLaunchSlots(),
-        tauriBridge.getDoctorReport(),
+        tauriBridge.getDoctorReport().catch(() => null),
         tauriBridge.getUpdateStatus(),
       ]);
 
@@ -294,7 +297,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       const preferredUsageAgent =
         fleet.dominant_agent_id ??
         Object.keys(costSummary.by_agent)[0] ??
-        agents[0]?.id ??
+        agents?.[0]?.id ??
         'claude_code';
 
       const normalizedSettings: AppSettings = {
@@ -306,7 +309,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         hydrated: true,
         isDemoMode: !tauriBridge.isTauri(),
         settings: normalizedSettings,
-        agents,
+        agents: agents ?? [],
+        doctorError: !agents || !doctorReport,
         fleet,
         costSummary,
         windowingCapability,
@@ -714,11 +718,15 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   },
 
   refreshDoctor: async () => {
-    const [doctorReport, agents] = await Promise.all([
-      tauriBridge.getDoctorReport(),
-      tauriBridge.getAgentDescriptors(),
-    ]);
-    set({ doctorReport, agents });
+    try {
+      const [doctorReport, agents] = await Promise.all([
+        tauriBridge.getDoctorReport(),
+        tauriBridge.getAgentDescriptors(),
+      ]);
+      set({ doctorReport, agents, doctorError: false });
+    } catch {
+      set({ doctorReport: null, agents: [], doctorError: true });
+    }
   },
 
   previewAgentHook: async (agentId) => {
@@ -729,15 +737,23 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   clearInstallPreview: () => set({ installPreview: null }),
 
   installAgentHook: async (agentId) => {
-    await tauriBridge.installAgentHook(agentId);
-    const agents = await tauriBridge.getAgentDescriptors();
-    set({ agents, installPreview: null });
+    try {
+      await tauriBridge.installAgentHook(agentId);
+      set({ installPreview: null });
+      await get().refreshDoctor();
+    } catch {
+      set({ doctorError: true });
+    }
   },
 
   uninstallAgentHook: async (agentId) => {
-    await tauriBridge.uninstallAgentHook(agentId);
-    const agents = await tauriBridge.getAgentDescriptors();
-    set({ agents, installPreview: null });
+    try {
+      await tauriBridge.uninstallAgentHook(agentId);
+      set({ installPreview: null });
+      await get().refreshDoctor();
+    } catch {
+      set({ doctorError: true });
+    }
   },
 
   applyFleetUpdate: (fleet) => {
@@ -794,7 +810,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       const prev = get().updateStatus;
       set({
         updateStatus: {
-          current_version: prev?.current_version ?? '1.2.2',
+          current_version: prev?.current_version ?? appVersion,
           phase: 'error',
           latest_version: prev?.latest_version ?? null,
           release_notes: prev?.release_notes ?? null,
@@ -821,7 +837,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       const prev = get().updateStatus;
       set({
         updateStatus: {
-          current_version: prev?.current_version ?? '1.2.2',
+          current_version: prev?.current_version ?? appVersion,
           phase: 'error',
           latest_version: prev?.latest_version ?? null,
           release_notes: prev?.release_notes ?? null,

@@ -6,9 +6,9 @@
 
 <div align="center">
 
-**[下载 v1.2.2](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
+**[下载 v1.2.3](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
 
-v1.2.2 · macOS · Windows · Linux · [MIT 开源](LICENSE)
+v1.2.3 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 </div>
 
@@ -27,16 +27,16 @@ v1.2.2 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 ## 下载与快速开始
 
-| 系统 | [v1.2.2 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2) |
+| 系统 | [v1.2.3 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64_en-US.msi) |
-| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_arm64.deb) |
+| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64_en-US.msi) |
+| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_arm64.deb) |
 
 <details>
 <summary>macOS 首次打开提示「Toprail.app 已损坏」？</summary>
 
-v1.2.2 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
+v1.2.3 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
 
 ```bash
 xattr -cr /Applications/Toprail.app
@@ -44,9 +44,10 @@ xattr -cr /Applications/Toprail.app
 
 </details>
 
-1. **启动 Toprail。** 默认采用「浅色毛玻璃 + 透底双图标极简胶囊」，首次启动自动跟随系统语言并接入已检测到的智能体。按 `⌘⇧K`（macOS）或 `Ctrl+Shift+K`（Windows / Linux）可打开命令面板或内置「使用说明」。
+1. **启动 Toprail。** 默认采用「浅色毛玻璃 + 透底双图标极简胶囊」，首次启动自动跟随系统语言并接入已检测到的智能体。按 `⇧⌘K`（macOS）或 `Ctrl+Shift+K`（Windows / Linux）可打开命令面板或内置「使用说明」。
 2. **管理接入。** 随时在「Hook 诊断」中查看连接状态或一键接入/卸载 Hook。
 3. **开始一次任务。** 鼠标移到双图标极简胶囊上会先横向拉开成标准栏，点击展开完整组件；收到审批时，点绿色勾允许、红色叉拒绝。
+4. **调整外观与快捷键。** 收起时默认跟随主主题，也可以在同一张主题卡片下指定独立材质。点快捷键后直接按组合键，按 Esc 取消。Hook 诊断的“已配置”指配置存在，不代表会话正在运行。
 
 <details>
 <summary>更习惯终端？用 CLI 预览、接入、检查或撤销</summary>
@@ -129,7 +130,7 @@ toprail doctor              # 检查 Hook 和本地连接
 
 | 功能 | macOS | Windows / Linux |
 | :--- | :--- | :--- |
-| 打开或收起命令面板 | `⌘⇧K` | `Ctrl+Shift+K` |
+| 打开或收起命令面板 | `⇧⌘K` | `Ctrl+Shift+K` |
 | 打开翻译并聚焦输入框 | `⌥A` | `Alt+A` |
 | 翻译选中文字 | `⌥D` | `Alt+D` |
 | 截图识别并翻译 | `⌥S` | `Alt+S` |
@@ -180,7 +181,7 @@ npm run tauri dev
 | [`toprail-platform`](crates/toprail-platform) | 原生窗口、合成、托盘与 OCR |
 | [`toprail-tauri`](crates/toprail-tauri) | Tauri v2 桌面外壳、快捷键、开机自启与 IPC |
 
-**macOS** 用 `NSPanel` 与 `NSVisualEffectView` 适配刘海、多显示器及缩放。**Windows 11** 用 DirectComposition 渲染圆角亚克力效果。**Linux** 支持 Wayland 的 `gtk-layer-shell` 和 X11 的 EWMH；在不支持 layer-shell 的 GNOME Wayland 下使用托盘弹窗和快捷键面板。
+**macOS** 用 `NSPanel` 与 `NSVisualEffectView` 适配刘海、多显示器及缩放。**Windows 11** 用 DirectComposition 渲染圆角亚克力效果。**Linux** 支持 Wayland 的 `gtk-layer-shell` 和 X11 的 EWMH；Ubuntu / GNOME Wayland 有 XWayland 时，Toprail 默认优先使用 X11；如果没有可用的顶部定位协议，请从托盘打开命令面板。可在「Hook 诊断 → 系统悬浮窗后端」核对实际后端。
 
 ### 多语言支持
 

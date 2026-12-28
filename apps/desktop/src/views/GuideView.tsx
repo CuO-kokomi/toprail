@@ -1,3 +1,4 @@
+import { formatShortcutDisplay } from '@/lib/shortcuts';
 import {
   BookOpen,
   Keyboard,
@@ -122,16 +123,6 @@ function MiniRingSwatch({ percent, color }: { percent: number; color: string }) 
       />
     </svg>
   );
-}
-
-function formatShortcutDisplay(raw: string): string {
-  const isMac =
-    typeof navigator !== 'undefined' &&
-    /mac/i.test(navigator.platform || navigator.userAgent);
-  return raw
-    .replace(/CommandOrControl/gi, isMac ? '⌘' : 'Ctrl')
-    .replace(/Shift/gi, isMac ? '⇧' : 'Shift')
-    .replace(/Alt/gi, isMac ? '⌥' : 'Alt');
 }
 
 export function GuideView({ compact = false, onClose }: ViewProps) {
@@ -700,7 +691,7 @@ export function GuideView({ compact = false, onClose }: ViewProps) {
           <div className={`grid gap-2 ${compact ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-4'}`}>
             {SUPPORTED_AGENTS.map((agentId) => {
               const info = agentMap.get(agentId);
-              const connected = Boolean(info?.integration_installed);
+              const connected = Boolean(info?.installed && info.integration_installed);
               const detected = Boolean(info?.installed);
               return (
                 <div

@@ -1030,11 +1030,12 @@ impl AgentAdapter for AntigravityAdapter {
     }
 
     fn descriptor(&self) -> AgentDescriptor {
-        let binary_path = self
-            .resolve_agy_binary()
-            .map(|p| p.to_string_lossy().into_owned());
-        let brain_exists = self.brain_dir().is_dir();
-        let hooks_dir_exists = self.gemini_dir.join("config").is_dir();
+        let binary_path = toprail_core::installation::detected_agent(
+            &self.id(),
+            self.binary_override.as_deref(),
+            self.resolve_agy_binary(),
+        )
+        .map(|p| p.to_string_lossy().into_owned());
         AgentDescriptor {
             id: self.id(),
             icon_key: "antigravity".into(),
@@ -1053,7 +1054,7 @@ impl AgentAdapter for AntigravityAdapter {
                 terminal_focus: true,
                 subagent_tracking: true,
             },
-            installed: binary_path.is_some() || brain_exists || hooks_dir_exists,
+            installed: binary_path.is_some(),
             integration_installed: self.is_integration_installed(),
             version: None,
             binary_path,

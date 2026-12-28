@@ -1,3 +1,4 @@
+import { formatShortcutDisplay } from '@/lib/shortcuts';
 import { useRef, useState } from 'react';
 import { ArrowUpRight, ClipboardPaste, Loader2, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -5,18 +6,6 @@ import { WidgetCard } from '@/components/WidgetCard';
 import { tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
 import type { WidgetChromeProps } from '@/widgets/AgentStatusWidget';
-
-function formatShortcutBadge(raw: string, isMac: boolean): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  if (!isMac) return trimmed;
-  return trimmed
-    .replace(/CommandOrControl\+/gi, '⌘')
-    .replace(/Command\+|Cmd\+|Meta\+/gi, '⌘')
-    .replace(/Control\+|Ctrl\+/gi, '⌃')
-    .replace(/Alt\+|Option\+/gi, '⌥')
-    .replace(/Shift\+/gi, '⇧');
-}
 
 export function TranslatorWidget(chrome: WidgetChromeProps) {
   const { t } = useTranslation();
@@ -28,9 +17,9 @@ export function TranslatorWidget(chrome: WidgetChromeProps) {
   const isMac =
     typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
   const shortcutHints = [
-    formatShortcutBadge(settings.translator_shortcut || 'Alt+A', isMac),
-    formatShortcutBadge(settings.selection_translate_shortcut || 'Alt+D', isMac),
-    formatShortcutBadge(settings.screenshot_translate_shortcut || 'Alt+S', isMac),
+    formatShortcutDisplay(settings.translator_shortcut || 'Alt+A', isMac),
+    formatShortcutDisplay(settings.selection_translate_shortcut || 'Alt+D', isMac),
+    formatShortcutDisplay(settings.screenshot_translate_shortcut || 'Alt+S', isMac),
   ].filter(Boolean);
   const shortcutLabel = shortcutHints.join(' / ') || (isMac ? '⌥A / ⌥D / ⌥S' : 'Alt+A');
 

@@ -237,7 +237,7 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
     if (activeList.length === 0) {
       const installed = inactiveList.filter((id) => {
         const desc = agents.find((a) => a.id === id);
-        return Boolean(desc?.installed || desc?.integration_installed);
+        return Boolean(desc?.installed);
       });
       const fallbackVisible = installed.length > 0 ? installed : inactiveList.slice(0, 4);
       const visibleSet = new Set(fallbackVisible);

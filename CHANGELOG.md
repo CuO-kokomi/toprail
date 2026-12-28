@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.2.3] — 2026-12-28
+
+- Linux: configure the actual GTK display before showing the HUD, position the X11 dock using monitor/work-area bounds, and prefer XWayland on GNOME when available. Hook Doctor reports the active backend.
+- Shortcuts: platform-correct labels, physical-key recording (including macOS Option), duplicate detection, Esc to cancel and individual resets.
+- Hook Doctor: distinguish installed applications, existing configuration and orphaned hooks. Native diagnostic failures no longer display demo agents. Batch wiring skips missing apps.
+- Appearance: link the capsule to the main theme by default, or choose any of the five materials independently. Old glass and solid settings migrate to linked and pitch black, respectively.
+- Split UI bundles, keep locale selection consistent, and add Ubuntu ARM64 and X11 HUD checks.
+
+---
+
 ## [1.2.2] — 2026-12-25
 
 ### Fixed

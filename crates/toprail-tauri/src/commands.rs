@@ -150,7 +150,7 @@ pub fn update_app_settings(
 
 #[tauri::command]
 pub fn get_windowing_capability(state: State<'_, Arc<AppState>>) -> WindowingCapability {
-    state.windowing_capability
+    state.window_manager.capability()
 }
 
 #[tauri::command]
@@ -264,8 +264,6 @@ pub struct ContextMenuLabels {
     pub glass_theme_menu: String,
     pub collapsed_glass_menu: String,
     pub collapsed_glass_auto: String,
-    pub collapsed_glass_glass: String,
-    pub collapsed_glass_solid: String,
     pub placement_flush_top: String,
     pub placement_floating_top: String,
     pub glass_obsidian: String,
@@ -375,24 +373,49 @@ pub fn show_hud_context_menu(
             )
             .checked(collapsed_glass_style == CollapsedGlassStyle::Auto)
             .build(&app_for_menu)?;
-            let collapsed_glass = CheckMenuItemBuilder::with_id(
-                "ctx_collapsed_glass_glass",
-                &labels.collapsed_glass_glass,
-            )
-            .checked(collapsed_glass_style == CollapsedGlassStyle::Glass)
-            .build(&app_for_menu)?;
-            let collapsed_solid = CheckMenuItemBuilder::with_id(
-                "ctx_collapsed_glass_solid",
-                &labels.collapsed_glass_solid,
-            )
-            .checked(collapsed_glass_style == CollapsedGlassStyle::Solid)
-            .build(&app_for_menu)?;
+            let pill_item = |id: &str, label: &str, style| {
+                CheckMenuItemBuilder::with_id(id, label)
+                    .checked(collapsed_glass_style == style)
+                    .build(&app_for_menu)
+            };
+            let pill_obsidian = pill_item(
+                "ctx_collapsed_glass_obsidian",
+                &labels.glass_obsidian,
+                CollapsedGlassStyle::Obsidian,
+            )?;
+            let pill_frosted = pill_item(
+                "ctx_collapsed_glass_frosted",
+                &labels.glass_frosted,
+                CollapsedGlassStyle::Frosted,
+            )?;
+            let pill_light = pill_item(
+                "ctx_collapsed_glass_light",
+                &labels.glass_light,
+                CollapsedGlassStyle::Light,
+            )?;
+            let pill_pure_black = pill_item(
+                "ctx_collapsed_glass_pure_black",
+                &labels.glass_pure_black,
+                CollapsedGlassStyle::PureBlack,
+            )?;
+            let pill_clear = pill_item(
+                "ctx_collapsed_glass_clear",
+                &labels.glass_clear,
+                CollapsedGlassStyle::Clear,
+            )?;
             let collapsed_glass_submenu = SubmenuBuilder::with_id(
                 &app_for_menu,
                 "ctx_collapsed_glass_submenu",
                 &labels.collapsed_glass_menu,
             )
-            .items(&[&collapsed_auto, &collapsed_glass, &collapsed_solid])
+            .items(&[
+                &collapsed_auto,
+                &pill_obsidian,
+                &pill_frosted,
+                &pill_light,
+                &pill_pure_black,
+                &pill_clear,
+            ])
             .build()?;
 
             // Section 3: Capsule & Position (flat direct check items)
@@ -1290,7 +1313,7 @@ pub async fn get_doctor_report(state: State<'_, Arc<AppState>>) -> Result<Doctor
 
         checks.push(DoctorCheckItem {
             id: "hook_binary".into(),
-            status: if hook_bin.is_file() {
+            status: if toprail_core::installation::executable_file(&hook_bin) {
                 DoctorCheckStatus::Pass
             } else {
                 DoctorCheckStatus::Warn
@@ -1312,8 +1335,22 @@ pub async fn get_doctor_report(state: State<'_, Arc<AppState>>) -> Result<Doctor
             latency_ms: None,
         });
 
-        let installed_agents = state_bg.adapters.detect_installed().len();
-        let total_agents = state_bg.adapters.descriptors().len();
+        let backend = state_bg.window_manager.capability();
+        checks.push(DoctorCheckItem {
+            id: "windowing_backend".into(),
+            status: if backend == WindowingCapability::TrayPopoverFallback {
+                DoctorCheckStatus::Warn
+            } else {
+                DoctorCheckStatus::Pass
+            },
+            detail_value: serde_json::to_value(backend)
+                .ok()
+                .and_then(|v| v.as_str().map(String::from)),
+            latency_ms: None,
+        });
+        let agents = state_bg.adapters.descriptors();
+        let installed_agents = agents.iter().filter(|d| d.installed).count();
+        let total_agents = agents.len();
         checks.push(DoctorCheckItem {
             id: "detected_agents".into(),
             status: if installed_agents > 0 {

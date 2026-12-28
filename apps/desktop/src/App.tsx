@@ -1,3 +1,4 @@
+import { hasBlur, hudTheme } from '@/lib/appearance';
 import { useEffect, useState } from 'react';
 import { DemoPreviewDock } from '@/components/DemoPreviewDock';
 import { HudShell } from '@/components/HudShell';
@@ -29,6 +30,7 @@ function parseHashRoute(hash: string): { shell: 'hud' | 'overlay'; tab?: Overlay
 export default function App() {
   const {
     settings,
+    expanded,
     windowingCapability,
     hydrate,
     tickNow,
@@ -135,6 +137,7 @@ export default function App() {
     return () => clearInterval(id);
   }, [refreshSystemStats]);
 
+  const activeTheme = hudTheme(settings, route.shell === 'overlay' || expanded);
   const inTauri = isTauriRuntime();
   const isMacPlatform =
     typeof navigator !== 'undefined' &&
@@ -148,8 +151,7 @@ export default function App() {
   // blur on all OSes so `pure_black` stays true glossy OLED black over white windows without washout.
   const usesNativeVibrancy =
     inTauri &&
-    settings.glass_theme !== 'clear' &&
-    settings.glass_theme !== 'pure_black' &&
+    hasBlur(activeTheme) &&
     (windowingCapability !== null
       ? windowingCapability === 'mac_os_ns_panel' ||
         windowingCapability === 'windows_win32_topmost'
@@ -157,13 +159,13 @@ export default function App() {
 
   // Reflect active glass theme & native behind-window vibrancy on document root for CSS tokens.
   useEffect(() => {
-    document.documentElement.dataset.glassTheme = settings.glass_theme;
+    document.documentElement.dataset.glassTheme = activeTheme;
     document.documentElement.dataset.nativeVibrancy = usesNativeVibrancy ? 'true' : 'false';
     // With no native blur to hide desktop text, the Windows fallback needs a denser tint than the
     // browser/Linux canvas (see index.css).
     document.documentElement.dataset.platform =
       inTauri && isWindowsPlatform ? 'windows' : 'other';
-  }, [inTauri, isWindowsPlatform, settings.glass_theme, usesNativeVibrancy]);
+  }, [inTauri, isWindowsPlatform, activeTheme, usesNativeVibrancy]);
 
   const switchDemoShell = (shell: 'hud' | 'overlay', tab?: OverlayTab) => {
     if (tab) {
@@ -177,7 +179,7 @@ export default function App() {
 
   return (
     <div
-      data-glass-theme={settings.glass_theme}
+      data-glass-theme={activeTheme}
       data-native-vibrancy={usesNativeVibrancy ? 'true' : 'false'}
       data-platform={inTauri && isWindowsPlatform ? 'windows' : 'other'}
       className={`w-full h-full ${inTauri ? 'bg-transparent' : 'toprail-demo-backdrop'}`}

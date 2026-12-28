@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { ShortcutEditor } from '@/components/ShortcutEditor';
 import {
   Check,
   Keyboard,
+  Link2,
+  Unlink,
   RotateCcw,
   ShieldCheck,
   X,
@@ -120,44 +122,8 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
     resetDefaultWidgets,
   } = useHudStore();
 
+  const capsule = settings.collapsed_glass_style ?? 'auto';
   const enabledSet = new Set(settings.active_widgets.filter((w) => w.enabled).map((w) => w.id));
-  const [translatorSc, setTranslatorSc] = useState(settings.translator_shortcut);
-  const [selectionSc, setSelectionSc] = useState(settings.selection_translate_shortcut);
-  const [screenshotSc, setScreenshotSc] = useState(settings.screenshot_translate_shortcut);
-  const [paletteSc, setPaletteSc] = useState(settings.palette_shortcut);
-
-  useEffect(() => {
-    setTranslatorSc(settings.translator_shortcut);
-    setSelectionSc(settings.selection_translate_shortcut);
-    setScreenshotSc(settings.screenshot_translate_shortcut);
-    setPaletteSc(settings.palette_shortcut);
-  }, [
-    settings.translator_shortcut,
-    settings.selection_translate_shortcut,
-    settings.screenshot_translate_shortcut,
-    settings.palette_shortcut,
-  ]);
-
-  const commitShortcuts = () => {
-    const nextTranslator = translatorSc.trim() || 'Alt+A';
-    const nextSelection = selectionSc.trim() || 'Alt+D';
-    const nextScreenshot = screenshotSc.trim() || 'Alt+S';
-    const nextPalette = paletteSc.trim() || 'CommandOrControl+Shift+K';
-    if (
-      nextTranslator !== settings.translator_shortcut ||
-      nextSelection !== settings.selection_translate_shortcut ||
-      nextScreenshot !== settings.screenshot_translate_shortcut ||
-      nextPalette !== settings.palette_shortcut
-    ) {
-      void updateSettings({
-        translator_shortcut: nextTranslator,
-        selection_translate_shortcut: nextSelection,
-        screenshot_translate_shortcut: nextScreenshot,
-        palette_shortcut: nextPalette,
-      });
-    }
-  };
-
   return (
     <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
       <div className="flex items-center justify-between gap-2 shrink-0">
@@ -224,41 +190,48 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
               </div>
             </div>
 
-            {/* Glass Theme — full-width 5-option picker with material swatches */}
-            <div className="col-span-2 rounded-xl toprail-tile px-3 py-2.5 flex flex-col gap-2">
-              <span className="text-[13px] font-semibold text-white">
-                {t('settings_view.glass_label')}
-              </span>
+            {/* Theme and its only exception live together, rather than in separate sections. */}
+            <div className="col-span-2 rounded-xl toprail-tile px-3 py-2.5 flex flex-col gap-2.5">
+              <span className="text-[13px] font-semibold text-white">{t('settings_view.glass_label')}</span>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                {GLASS_THEME_OPTIONS.map(({ id: theme, swatchBackground, swatchShadow }) => {
-                  const active = settings.glass_theme === theme;
+                {GLASS_THEME_OPTIONS.map(({ id, swatchBackground, swatchShadow }) => {
+                  const active = settings.glass_theme === id;
+                  const label = t('settings_view.glass_' + id);
                   return (
-                    <button
-                      key={theme}
-                      type="button"
-                      data-setting-glass-theme={theme}
-                      aria-pressed={active}
-                      onClick={() => void updateSettings({ glass_theme: theme })}
-                      className={`flex flex-col items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-[11.5px] font-semibold leading-snug text-center transition-all border ${
-                        active
-                          ? 'bg-[var(--toprail-accent)] text-slate-950 border-transparent shadow-sm'
-                          : 'bg-white/8 text-white/80 hover:bg-white/14 hover:text-white border-white/10'
-                      }`}
+                    <button type="button" key={id} data-setting-glass-theme={id}
+                      aria-pressed={active} title={label}
+                      onClick={() => void updateSettings({ glass_theme: id })}
+                      className={`relative flex flex-col items-center gap-1.5 p-2 rounded-xl text-[11.5px] font-semibold leading-tight transition-colors border ${active
+                        ? 'bg-[var(--toprail-accent)]/10 border-[var(--toprail-accent)] text-[var(--toprail-accent)]'
+                        : 'bg-white/8 text-white/80 hover:bg-white/14 border-white/10'}`}
                     >
-                      <span
-                        aria-hidden="true"
-                        className="w-8 h-3.5 rounded-full shrink-0"
-                        style={{
-                          background: swatchBackground,
-                          boxShadow: swatchShadow,
-                        }}
-                      />
-                      <span className="whitespace-normal break-words">
-                        {t(`settings_view.glass_${theme}`)}
+                      <span aria-hidden="true" className="w-14 h-5 rounded-full flex items-center justify-between px-2"
+                        style={{ background: swatchBackground, boxShadow: swatchShadow, color: id === 'light' ? '#12304A' : '#fff' }}>
+                        <span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-current border-b-transparent rotate-45" />
+                        <span className="flex items-center gap-0.5">
+                          {[0, 1, 2].map(n => <span key={n} className="size-[3px] rounded-full bg-current" />)}
+                        </span>
                       </span>
+                      <span className="whitespace-normal break-words">{label.split(/[（(]/)[0].trim()}</span>
+                      {active && <Check className="absolute top-1 end-1 size-3" />}
                     </button>
                   );
                 })}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                {capsule === 'auto' ? <Link2 aria-hidden className="size-4 text-[var(--toprail-accent)]" /> : <Unlink aria-hidden className="size-4 text-white/60" />}
+                <label htmlFor="capsule-theme" className="text-[12px] font-semibold text-white/85 flex-1">
+                  {t('settings_view.collapsed_glass_style_label')}
+                </label>
+                <select id="capsule-theme" data-setting-collapsed-glass={capsule}
+                  value={capsule}
+                  onChange={(e) => void updateSettings({ collapsed_glass_style: e.target.value as CollapsedGlassStyle })}
+                  className="max-w-[65%] rounded-lg bg-white/10 border border-white/15 px-2 py-1 text-[12px] font-semibold text-white">
+                  <option value="auto">{t('settings_view.collapsed_glass_style_auto')}</option>
+                  {GLASS_THEME_OPTIONS.map(({ id }) => (
+                    <option key={id} value={id}>{t('settings_view.glass_' + id)}</option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -328,30 +301,6 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                     </button>
                   );
                 })}
-              </div>
-            </div>
-
-            {/* Collapsed Pill Background Style */}
-            <div className="rounded-xl toprail-tile px-3 py-2 flex flex-col gap-1">
-              <span className="text-[13px] font-semibold text-white">
-                {t('settings_view.collapsed_glass_style_label')}
-              </span>
-              <div className="grid grid-cols-3 gap-1">
-                {(['auto', 'glass', 'solid'] as CollapsedGlassStyle[]).map((style) => (
-                  <button
-                    key={style}
-                    type="button"
-                    data-setting-collapsed-glass={style}
-                    onClick={() => void updateSettings({ collapsed_glass_style: style })}
-                    className={`py-1 px-2 rounded-lg text-[12px] font-semibold transition-colors truncate ${
-                      (settings.collapsed_glass_style ?? 'auto') === style
-                        ? 'bg-[var(--toprail-accent)] text-slate-950'
-                        : 'bg-white/8 text-white/70 hover:text-white'
-                    }`}
-                  >
-                    {t(`settings_view.collapsed_glass_style_${style}`)}
-                  </button>
-                ))}
               </div>
             </div>
 
@@ -530,83 +479,7 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                   <span>{t('settings_view.shortcuts_hint')}</span>
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11.5px] font-semibold text-white/55">
-                    {t('settings_view.shortcut_translator_label')}
-                  </span>
-                  <input
-                    type="text"
-                    value={translatorSc}
-                    onChange={(e) => setTranslatorSc(e.target.value)}
-                    onBlur={commitShortcuts}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder="Alt+A"
-                    className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[12.5px] font-mono text-white outline-none focus:border-white/30"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11.5px] font-semibold text-white/55">
-                    {t('settings_view.shortcut_selection_label')}
-                  </span>
-                  <input
-                    type="text"
-                    value={selectionSc}
-                    onChange={(e) => setSelectionSc(e.target.value)}
-                    onBlur={commitShortcuts}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder="Alt+D"
-                    className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[12.5px] font-mono text-white outline-none focus:border-white/30"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11.5px] font-semibold text-white/55">
-                    {t('settings_view.shortcut_screenshot_label')}
-                  </span>
-                  <input
-                    type="text"
-                    value={screenshotSc}
-                    onChange={(e) => setScreenshotSc(e.target.value)}
-                    onBlur={commitShortcuts}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder="Alt+S"
-                    className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[12.5px] font-mono text-white outline-none focus:border-white/30"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11.5px] font-semibold text-white/55">
-                    {t('settings_view.shortcut_palette_label')}
-                  </span>
-                  <input
-                    type="text"
-                    value={paletteSc}
-                    onChange={(e) => setPaletteSc(e.target.value)}
-                    onBlur={commitShortcuts}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder="CommandOrControl+Shift+K"
-                    className="bg-white/10 border border-white/12 rounded-lg px-2 py-1 text-[12.5px] font-mono text-white outline-none focus:border-white/30"
-                  />
-                </label>
-              </div>
+              <ShortcutEditor />
             </div>
           )}
         </section>

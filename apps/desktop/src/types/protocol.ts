@@ -378,7 +378,7 @@ export type PlacementMode = 'flush_top' | 'floating_top';
 export type OverlayMode = 'centered_overlay' | 'inline_island';
 export type GlassTheme = 'obsidian' | 'frosted' | 'light' | 'pure_black' | 'clear';
 export type CollapsedQuotaRingMode = 'five_hour' | 'bottleneck';
-export type CollapsedGlassStyle = 'auto' | 'solid' | 'glass';
+export type CollapsedGlassStyle = 'auto' | GlassTheme;
 export type RightEarIconStyle = 'minimal' | 'solid';
 
 export interface AppSettings {
@@ -429,6 +429,7 @@ export interface ActiveRect {
   top_ear_radius?: number;
   square_top_corners?: boolean;
   vibrancy_enabled?: boolean;
+  collapsed_theme?: GlassTheme | null;
 }
 
 export interface RuntimeConnectionInfo {
@@ -733,8 +734,6 @@ export interface ContextMenuLabels {
   glass_theme_menu: string;
   collapsed_glass_menu: string;
   collapsed_glass_auto: string;
-  collapsed_glass_glass: string;
-  collapsed_glass_solid: string;
   placement_flush_top: string;
   placement_floating_top: string;
   glass_obsidian: string;

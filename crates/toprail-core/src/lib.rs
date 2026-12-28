@@ -10,6 +10,7 @@ pub mod config;
 pub mod error;
 pub mod fts;
 pub mod history;
+pub mod installation;
 pub mod pricing;
 pub mod secret_scrubber;
 pub mod state_machine;

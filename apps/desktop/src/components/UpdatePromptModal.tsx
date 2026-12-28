@@ -1,3 +1,4 @@
+import { version as appVersion } from '../../package.json';
 import { Download, ExternalLink, Loader2, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import toprailAppIcon from '@/assets/toprail-app-icon.png';
@@ -52,7 +53,7 @@ export function UpdatePromptModal({ onDismissOverlay }: UpdatePromptModalProps) 
     return null;
   }
 
-  const currentVersion = updateStatus?.current_version || '1.2.2';
+  const currentVersion = updateStatus?.current_version || appVersion;
   const releaseNotes = updateStatus?.release_notes?.trim() || null;
 
   const handleRemindLater = () => {

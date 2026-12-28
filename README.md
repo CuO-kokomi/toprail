@@ -6,9 +6,9 @@
 
 <div align="center">
 
-**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
+**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
 
-v1.2.2 · macOS · Windows · Linux · [MIT](LICENSE)
+v1.2.3 · macOS · Windows · Linux · [MIT](LICENSE)
 
 </div>
 
@@ -27,16 +27,16 @@ Halfway through typing `Hello, Toprail`, Claude Code asks to run `npm test`. Cli
 
 ## Download & Quick Start
 
-| Platform | [v1.2.2 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2) |
+| Platform | [v1.2.3 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_x64_en-US.msi) |
-| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.2/Toprail_1.2.2_arm64.deb) |
+| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64_en-US.msi) |
+| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_arm64.deb) |
 
 <details>
 <summary>Does macOS say “Toprail.app is damaged” on first launch?</summary>
 
-The v1.2.2 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.2) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
+The v1.2.3 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
 
 ```bash
 xattr -cr /Applications/Toprail.app
@@ -44,9 +44,10 @@ xattr -cr /Applications/Toprail.app
 
 </details>
 
-1. **Launch Toprail.** Toprail opens in **Light Frost** glass with the compact dual-ring capsule and auto-detects your system language and installed agents. Press `⌘⇧K` (macOS) or `Ctrl+Shift+K` (Windows / Linux) to open the palette or the built-in **Guide**.
+1. **Launch Toprail.** Toprail opens in **Light Frost** glass with the compact dual-ring capsule and auto-detects your system language and installed agents. Press `⇧⌘K` (macOS) or `Ctrl+Shift+K` (Windows / Linux) to open the palette or the built-in **Guide**.
 2. **Connect your agents.** Detected hooks can be wired automatically on startup, or managed anytime from **Hook Doctor**.
 3. **Start a task.** Hover over the compact 2-icon pill to stretch it into the status bar, and click to expand the full widget strip. When a request appears, click the green check to allow it or the red cross to deny it.
+4. **Personalize.** The collapsed capsule follows the main theme unless you choose its own material. Click a shortcut to record a chord, or press Esc to cancel. A configured Hook is not a live session.
 
 <details>
 <summary>Prefer the terminal? Preview, install, check, or remove hooks</summary>
@@ -129,7 +130,7 @@ Turn on what you need and drag the widgets into order. Hidden widgets pause thei
 
 | Action | macOS | Windows / Linux |
 | :--- | :--- | :--- |
-| Toggle the palette | `⌘⇧K` | `Ctrl+Shift+K` |
+| Toggle the palette | `⇧⌘K` | `Ctrl+Shift+K` |
 | Open the translator with input focused | `⌥A` | `Alt+A` |
 | Translate selected text | `⌥D` | `Alt+D` |
 | Capture and translate text on screen | `⌥S` | `Alt+S` |
@@ -180,7 +181,7 @@ After stopping the development server, run `npm run tauri build` in `apps/deskto
 | [`toprail-platform`](crates/toprail-platform) | Native windows, compositing, system tray, and OCR |
 | [`toprail-tauri`](crates/toprail-tauri) | Tauri v2 desktop shell, shortcuts, autostart, and IPC |
 
-**macOS** uses `NSPanel` and `NSVisualEffectView` and adapts to the notch, multiple displays, and scaling changes. **Windows 11** uses DirectComposition for rounded acrylic surfaces. **Linux** supports `gtk-layer-shell` on Wayland and EWMH on X11. GNOME Wayland sessions without layer-shell support use a tray popover and the shortcut palette.
+**macOS** uses `NSPanel` and `NSVisualEffectView` and adapts to the notch, multiple displays, and scaling changes. **Windows 11** uses DirectComposition for rounded acrylic surfaces. **Linux** supports `gtk-layer-shell` on Wayland and EWMH on X11. On GNOME/Ubuntu Wayland, Toprail prefers XWayland when available and respects an explicit GDK_BACKEND. If top anchoring is unavailable, use the tray palette. Check the active window backend in Hook Doctor.
 
 ### Localization
 

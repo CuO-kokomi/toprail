@@ -166,7 +166,7 @@ export function scoreAgentUsefulness(agentId: AgentId, ctx: AgentPriorityContext
 
   // 5. Installed / detected via doctor/adapter descriptors
   const descriptor = ctx.agents.find((a) => a.id === agentId);
-  if (descriptor?.integration_installed) {
+  if (descriptor?.installed && descriptor.integration_installed) {
     score += 300;
   }
   if (descriptor?.installed) {
@@ -279,7 +279,7 @@ export function getSessionAgentFilterIds(sessions: readonly SessionHistoryEntry[
 }
 
 /**
- * Splits agent descriptors into `installed` (detected/connected/active) on top and
+ * Splits agent descriptors into `installed` (executable or app bundle present) on top and
  * `other` (uninstalled supported agents) below for Hook Doctor.
  */
 export function groupAgentsForDoctor(
@@ -290,9 +290,8 @@ export function groupAgentsForDoctor(
   const other: AgentDescriptor[] = [];
 
   for (const agent of agents) {
-    const hasLiveSession = ctx.fleet.sessions.some((s) => s.agent_id === agent.id);
-    const hasTelemetry = hasUsageTelemetry(ctx.costSummary?.by_agent[agent.id], ctx.nowMs);
-    if (agent.installed || agent.integration_installed || hasLiveSession || hasTelemetry) {
+    // History, quotas and orphaned hook files can all outlive the app.
+    if (agent.installed) {
       installed.push(agent);
     } else {
       other.push(agent);

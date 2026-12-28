@@ -481,12 +481,12 @@ impl AgentAdapter for CodexAdapter {
     }
 
     fn descriptor(&self) -> AgentDescriptor {
-        let binary_path = self
-            .binary_override
-            .clone()
-            .or_else(|| which::which("codex").ok())
-            .map(|p| p.to_string_lossy().into_owned());
-        let dir_exists = self.codex_dir.exists();
+        let binary_path = toprail_core::installation::detected_agent(
+            &self.id(),
+            self.binary_override.as_deref(),
+            which::which("codex").ok(),
+        )
+        .map(|p| p.to_string_lossy().into_owned());
         AgentDescriptor {
             id: self.id(),
             icon_key: "codex".into(),
@@ -505,7 +505,7 @@ impl AgentAdapter for CodexAdapter {
                 terminal_focus: true,
                 subagent_tracking: false,
             },
-            installed: binary_path.is_some() || dir_exists,
+            installed: binary_path.is_some(),
             integration_installed: self.is_integration_installed(),
             version: None,
             binary_path,

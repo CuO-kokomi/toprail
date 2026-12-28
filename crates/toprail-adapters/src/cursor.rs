@@ -135,13 +135,6 @@ impl CursorAdapter {
         None
     }
 
-    fn is_installed(&self) -> bool {
-        self.cursor_dir.exists()
-            || self.app_support_dir.exists()
-            || self.auth_files.iter().any(|p| p.is_file())
-            || self.resolve_binary().is_some()
-    }
-
     fn is_integration_installed(&self) -> bool {
         let Ok((_, root)) = read_json_object_or_empty(&self.hooks_path()) else {
             return false;
@@ -229,7 +222,12 @@ impl AgentAdapter for CursorAdapter {
     }
 
     fn descriptor(&self) -> AgentDescriptor {
-        let binary = self.resolve_binary();
+        let binary_path = toprail_core::installation::detected_agent(
+            &self.id(),
+            self.binary_override.as_deref(),
+            self.resolve_binary(),
+        )
+        .map(|p| p.to_string_lossy().into_owned());
         AgentDescriptor {
             id: AgentId::Cursor,
             icon_key: "cursor".to_string(),
@@ -248,10 +246,10 @@ impl AgentAdapter for CursorAdapter {
                 terminal_focus: false,
                 subagent_tracking: false,
             },
-            installed: self.is_installed(),
+            installed: binary_path.is_some(),
             integration_installed: self.is_integration_installed(),
             version: None,
-            binary_path: binary.map(|p| p.display().to_string()),
+            binary_path,
         }
     }
 
@@ -1160,7 +1158,8 @@ mod tests {
         .unwrap();
 
         let adapter = CursorAdapter::with_paths(cursor_dir.clone(), app_dir)
-            .with_magpie_cache(vec![magpie_cache]);
+            .with_magpie_cache(vec![magpie_cache])
+            .with_binary_override(Some(std::env::current_exe().unwrap()));
         assert!(adapter.descriptor().installed);
 
         let history = adapter.scan_session_history(None).await;

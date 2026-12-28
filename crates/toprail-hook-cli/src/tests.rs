@@ -559,7 +559,7 @@ fn doctor_json_reports_health_permissions_agents_and_sqlite_db() {
         .find(|a| a.agent_id == AgentId::ClaudeCode)
         .unwrap();
     assert!(claude.hooks_installed);
-    assert_eq!(claude.status, "ready");
+    assert_eq!(claude.status, "config_only");
 
     let codex = report
         .agents
@@ -568,14 +568,14 @@ fn doctor_json_reports_health_permissions_agents_and_sqlite_db() {
         .unwrap();
     assert!(codex.config_dir_exists);
     assert!(!codex.hooks_installed);
-    assert_eq!(codex.status, "detected_not_hooked");
+    assert_eq!(codex.status, "not_detected");
 
     let agy = report
         .agents
         .iter()
         .find(|a| a.agent_id == AgentId::Antigravity)
         .unwrap();
-    assert_eq!(agy.status, "passive_ready");
+    assert_eq!(agy.status, "config_only");
 
     // Also test human-readable table rendering
     let human_opts = DoctorOptions {

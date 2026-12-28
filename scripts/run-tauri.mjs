@@ -15,11 +15,18 @@ const args = process.argv.slice(2);
 if (args[0] === 'dev') {
   const hookBin = path.resolve(
     repoRoot,
-    'target',
+    process.env.CARGO_TARGET_DIR || 'target',
     'debug',
     process.platform === 'win32' ? 'toprail-hook.exe' : 'toprail-hook',
   );
-  if (!fs.existsSync(hookBin)) {
+  let hookReady = false;
+  try {
+    fs.accessSync(hookBin, fs.constants.X_OK);
+    hookReady = fs.statSync(hookBin).size > 0;
+  } catch {
+    // Missing or restored without its executable bit.
+  }
+  if (!hookReady) {
     try {
       execFileSync('cargo', ['build', '--package', 'toprail-hook-cli'], {
         cwd: repoRoot,

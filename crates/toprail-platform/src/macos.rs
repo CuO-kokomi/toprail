@@ -649,6 +649,7 @@ impl MacOsWindowController {
     ) {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
+        let theme = rect.hud_theme(theme);
         apply_vibrancy_theme(vev, theme);
         if !rect.vibrancy_enabled
             || !uses_native_vibrancy(theme)
@@ -2334,6 +2335,7 @@ mod tests {
             top_ear_radius: 0.0,
             square_top_corners: false,
             vibrancy_enabled: true,
+            collapsed_theme: None,
         };
 
         // Resolution shrinks below current rect width (e.g. external monitor -> 1024pt).

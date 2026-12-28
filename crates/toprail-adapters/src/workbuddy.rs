@@ -192,12 +192,6 @@ impl WorkBuddyAdapter {
         None
     }
 
-    fn is_installed(&self) -> bool {
-        self.config_dirs.iter().any(|d| d.exists())
-            || self.auth_files.iter().any(|(p, _, _)| p.is_file())
-            || self.resolve_binary().is_some()
-    }
-
     fn is_integration_installed(&self) -> bool {
         self.config_dirs.iter().any(|dir| {
             let path = dir.join("settings.json");
@@ -344,7 +338,12 @@ impl AgentAdapter for WorkBuddyAdapter {
     }
 
     fn descriptor(&self) -> AgentDescriptor {
-        let binary = self.resolve_binary();
+        let binary_path = toprail_core::installation::detected_agent(
+            &self.id(),
+            self.binary_override.as_deref(),
+            self.resolve_binary(),
+        )
+        .map(|p| p.to_string_lossy().into_owned());
         AgentDescriptor {
             id: AgentId::WorkBuddy,
             icon_key: "workbuddy".to_string(),
@@ -363,10 +362,10 @@ impl AgentAdapter for WorkBuddyAdapter {
                 terminal_focus: false,
                 subagent_tracking: false,
             },
-            installed: self.is_installed(),
+            installed: binary_path.is_some(),
             integration_installed: self.is_integration_installed(),
             version: None,
-            binary_path: binary.map(|p| p.display().to_string()),
+            binary_path,
         }
     }
 
@@ -1339,7 +1338,8 @@ mod tests {
         .unwrap();
 
         let adapter = WorkBuddyAdapter::with_paths(wb_dir.clone())
-            .with_auth_and_cache(Vec::new(), vec![magpie_cache]);
+            .with_auth_and_cache(Vec::new(), vec![magpie_cache])
+            .with_binary_override(Some(std::env::current_exe().unwrap()));
 
         assert!(adapter.descriptor().installed);
         assert!(!adapter.descriptor().integration_installed);

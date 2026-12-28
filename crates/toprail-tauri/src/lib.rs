@@ -28,6 +28,23 @@ pub fn run() {
     let state_for_setup = Arc::clone(&app_state);
     let state_for_exit = Arc::clone(&app_state);
 
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    let context = {
+        let mut context = context;
+        // Set the Wayland surface role / X11 dock hints before mapping the HUD.
+        if let Some(hud) = context
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|w| w.label == "hud")
+        {
+            hud.visible = false;
+        }
+        context
+    };
+
     let app = tauri::Builder::default()
         .manage(app_state)
         .plugin(tauri_plugin_opener::init())
@@ -121,7 +138,7 @@ pub fn run() {
             commands::install_agent_hook,
             commands::uninstall_agent_hook,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Toprail");
 
     app.run(move |_app_handle, event| {

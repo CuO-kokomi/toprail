@@ -57,7 +57,9 @@ function detectInitialLocale(): SupportedLocale {
   return matched ?? 'en';
 }
 
+let localeRequest = 0;
 export async function loadAndSetLocale(locale: string): Promise<void> {
+  const request = ++localeRequest;
   const normalized: SupportedLocale = (SUPPORTED_LOCALES as readonly string[]).includes(locale)
     ? (locale as SupportedLocale)
     : 'en';
@@ -75,7 +77,10 @@ export async function loadAndSetLocale(locale: string): Promise<void> {
     }
   }
 
+  // A late browser-locale import must not override hydrated settings or a newer choice.
+  if (request !== localeRequest) return;
   await i18n.changeLanguage(normalized);
+  if (request !== localeRequest) return;
   if (typeof document !== 'undefined') {
     document.documentElement.lang = normalized;
     document.documentElement.dir = 'ltr';
@@ -100,9 +105,9 @@ void i18n.use(initReactI18next).init({
   },
 });
 
-const initial = detectInitialLocale();
-if (initial !== 'en') {
-  void loadAndSetLocale(initial);
+export const initialLocale = detectInitialLocale();
+if (initialLocale !== 'en') {
+  void loadAndSetLocale(initialLocale);
 }
 
 export default i18n;
