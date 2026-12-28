@@ -10,6 +10,11 @@ on:
         description: "Release tag to build (e.g. v0.1.0)"
         required: false
         type: string
+      publish_existing_tag:
+        description: "Recover an unpublished tag from main after a release workflow fix (all platforms only)"
+        type: boolean
+        default: false
+        required: false
       platform:
         description: "Optional single platform to build (default: all)"
         required: false
@@ -24,7 +29,7 @@ on:
           - linux-arm64
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
+      source_sha: ${{ steps.meta.outputs.source_sha }}
       version: ${{ steps.meta.outputs.version }}
       matrix: ${{ steps.meta.outputs.matrix }}
     steps:
@@ -53,6 +59,7 @@ jobs:
         env:
           REQUESTED_TAG: ${{ inputs.tag }}
           PLATFORM: ${{ inputs.platform || 'all' }}
+          RECOVER: ${{ inputs.publish_existing_tag }}
         run: |
           set -euo pipefail
           VERSION=$(jq -er .version crates/toprail-tauri/tauri.conf.json)
@@ -62,6 +69,19 @@ jobs:
             echo "::error::Release tag and app versions must match (expected v$VERSION)."
             exit 1
           fi
+          # Recover after a workflow-only fix without moving the public tag or
+          # building a later revision of the application under that tag.
+          SOURCE_SHA="$GITHUB_SHA"
+          if [[ "$RECOVER" == "true" ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$PLATFORM" == all && "$REQUESTED_TAG" == "$TAG" ]] || exit 1
+            SOURCE_SHA=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+            git merge-base --is-ancestor "$SOURCE_SHA" "$GITHUB_SHA"
+            git diff --quiet "$SOURCE_SHA" "$GITHUB_SHA" -- . ':(exclude).github/workflows/release.yml' || {
+              echo "::error::Only the release workflow may differ from the original tag."
+              exit 1
+            }
+          fi
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
           ALL_MATRIX='[{"label":"macos-aarch64","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"dmg"},{"label":"macos-x64","os":"macos-latest","target":"x86_64-apple-darwin","bundles":"dmg"},{"label":"windows-x64","os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"msi,nsis"},{"label":"linux-x64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","bundles":"appimage,deb"},{"label":"linux-arm64","os":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","bundles":"deb"}]'
           if [[ "$PLATFORM" == "all" || -z "$PLATFORM" ]]; then
             MATRIX="$ALL_MATRIX"
@@ -105,6 +125,8 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
 
       - name: Install Linux Tauri v2 dependencies
         if: runner.os == 'Linux'
@@ -177,7 +199,7 @@ jobs:
           if [[ "${{ matrix.label }}" == "macos-aarch64" ]]; then arch=arm64; fi
           for bin in "$exe" toprail-hook; do
             test -x "$contents/MacOS/$bin"
-            lipo -verify_arch "$arch" "$contents/MacOS/$bin"
+            lipo "$contents/MacOS/$bin" -verify_arch "$arch"
           done
           if [[ "$(uname -m)" == "$arch" ]]; then
             "$contents/MacOS/toprail-hook" --version | grep -Fx "toprail ${{ needs.preflight.outputs.version }}"
@@ -225,6 +247,8 @@ jobs:
   publish:
     name: Checksums, Homebrew Cask & GitHub Release
     needs: [preflight, build]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Configure git LF line endings on Windows
@@ -233,6 +257,8 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.source_sha }}
 
       - name: Download all release artifacts
         uses: actions/download-artifact@v4
@@ -274,6 +300,20 @@ jobs:
           else
             echo "::warning::Skipping Homebrew Cask render because one or both macOS DMGs were absent."
           fi
+
+      - name: Recover an unpublished release without changing the tag or replacing assets
+        if: inputs.publish_existing_tag && github.ref == 'refs/heads/main' && inputs.platform == 'all'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$(git rev-parse HEAD)"
+          prerelease=false
+          if [[ "$TAG" == *-* ]]; then prerelease=true; fi
+          gh release create "$TAG" --verify-tag --generate-notes --title "Toprail $TAG" \
+            --prerelease="$prerelease" dist-release/*
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') && (inputs.platform == 'all' || !inputs.platform)
