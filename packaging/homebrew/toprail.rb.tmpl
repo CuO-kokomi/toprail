@@ -5,18 +5,17 @@ cask "toprail" do
   sha256 arm:   "{{SHA256_ARM64}}",
          intel: "{{SHA256_X64}}"
 
-  url "https://github.com/CuO-kokomi/toprail/releases/download/v#{version}/Toprail_#{version}_#{arch}.dmg",
-      verified: "github.com/CuO-kokomi/toprail/"
+  url "https://github.com/CuO-kokomi/toprail/releases/download/v#{version}/Toprail_#{version}_#{arch}.dmg"
   name "Toprail"
   desc "Cross-platform top-edge Dynamic Island HUD for commanding AI coding agents"
-  homepage "https://toprail.dev"
+  homepage "https://github.com/CuO-kokomi/toprail"
 
   livecheck do
     url :url
     strategy :github_latest
   end
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Toprail.app"
   # The bundled sidecar implements both the CLI and hook entry points.

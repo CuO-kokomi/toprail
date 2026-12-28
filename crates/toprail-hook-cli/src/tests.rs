@@ -606,6 +606,31 @@ fn doctor_json_reports_health_permissions_agents_and_sqlite_db() {
 }
 
 #[test]
+fn explicit_all_only_previews_detected_agents_like_the_default_batch() {
+    let tmp = make_temp_dir("installer-batch");
+    let preview = |agent: Option<&str>| {
+        let opts = InstallOptions {
+            agent: agent.map(str::to_owned),
+            dry_run: true,
+            json: true,
+            hook_binary_path: tmp.join("toprail-hook"),
+            config_dir: tmp.join("config"),
+            home_dir: Some(tmp.join("home")),
+        };
+        let mut output = Vec::new();
+        assert_eq!(crate::installer::run_install(&opts, &mut output), 0);
+        serde_json::from_slice::<Vec<Value>>(&output).unwrap()
+    };
+    let default = preview(None);
+    for agent in ["all", "ALL", " All ", ""] {
+        assert_eq!(preview(Some(agent)), default);
+    }
+    assert_eq!(preview(Some("kiro")).len(), 1);
+    assert!(!tmp.join("home").exists());
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
 fn install_and_uninstall_preserve_existing_user_hooks_and_statusline() {
     let tmp = make_temp_dir("installer");
     let home_dir = tmp.join("home");

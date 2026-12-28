@@ -39,7 +39,8 @@ impl InstallOptions {
 /// Resolves target agents from `--agent <id|all>` (omitted or `"all"` selects all 8 first-class agents).
 pub fn resolve_target_agents(agent_arg: Option<&str>) -> Vec<AgentId> {
     match agent_arg.map(str::trim) {
-        None | Some("") | Some("all") | Some("ALL") => AgentId::ALL.to_vec(),
+        None | Some("") => AgentId::ALL.to_vec(),
+        Some(name) if name.eq_ignore_ascii_case("all") => AgentId::ALL.to_vec(),
         Some(raw) => {
             let id = AgentId::from_str(raw).unwrap_or_else(|_| AgentId::Custom(raw.to_string()));
             vec![id]
@@ -50,13 +51,13 @@ pub fn resolve_target_agents(agent_arg: Option<&str>) -> Vec<AgentId> {
 /// Safely installs merge-preserving Toprail hooks for one or all detected agents.
 pub fn run_install<W: Write>(opts: &InstallOptions, mut stdout: W) -> i32 {
     let targets = resolve_target_agents(opts.agent.as_deref());
+    let batch = targets.len() > 1;
     let mut reports = Vec::with_capacity(targets.len());
 
     for agent_id in targets {
-        // Explicit --agent remains available for unconventional installation paths.
-        if opts.agent.is_none()
-            && toprail_core::installation::detected_agent(&agent_id, None, None).is_none()
-        {
+        // Only an explicit single agent may have an unconventional installation path.
+        // "--agent all" must be as conservative as the default batch.
+        if batch && toprail_core::installation::detected_agent(&agent_id, None, None).is_none() {
             continue;
         }
         let report = install_for_agent(&agent_id, opts);
