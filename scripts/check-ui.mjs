@@ -12,6 +12,8 @@ test('platform accelerators: labels do not leak into stored strings', () => {
   assert.equal(show('Alt+A', true, true), '⌥ Option + A');
   assert.equal(show('Ctrl+Shift+KeyB', true), '⌃⇧B');
   assert.equal(show('cmdorctrl+Shift+K', true), show('Shift+Cmd+K', true));
+  assert.equal(show('CommandOrCtrl+shift+keyk', true), '⇧⌘K');
+  assert.equal(show('CmdOrControl+Shift+k', false), 'Ctrl+Shift+K');
   assert.equal(shortcutFromKey({ code: 'KeyA', key: 'å', altKey: true }, true), 'Alt+A');
   assert.equal(shortcutFromKey({ code: 'KeyK', metaKey: true, shiftKey: true }, true), 'Command+Shift+K');
   assert.equal(shortcutFromKey({ code: 'KeyK', ctrlKey: true, shiftKey: true }, false), 'Ctrl+Shift+K');

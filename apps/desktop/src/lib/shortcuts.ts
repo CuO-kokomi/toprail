@@ -12,18 +12,22 @@ export function isMacOS(): boolean {
 }
 
 const macModifier: Record<string, string> = {
-  commandorcontrol: '⌘', cmdorctrl: '⌘', command: '⌘', cmd: '⌘', meta: '⌘', super: '⌘',
+  commandorcontrol: '⌘', cmdorctrl: '⌘', commandorctrl: '⌘', cmdorcontrol: '⌘',
+  command: '⌘', cmd: '⌘', meta: '⌘', super: '⌘',
   alt: '⌥', option: '⌥', shift: '⇧', ctrl: '⌃', control: '⌃',
 };
 const pcModifier: Record<string, string> = {
-  commandorcontrol: 'Ctrl', cmdorctrl: 'Ctrl', control: 'Ctrl', ctrl: 'Ctrl',
+  commandorcontrol: 'Ctrl', cmdorctrl: 'Ctrl', commandorctrl: 'Ctrl', cmdorcontrol: 'Ctrl',
+  control: 'Ctrl', ctrl: 'Ctrl',
   option: 'Alt', alt: 'Alt', shift: 'Shift', meta: 'Super', super: 'Super', command: 'Super', cmd: 'Super',
 };
 const macLabels: Record<string, string> = { '⌘': 'Command', '⌥': 'Option', '⇧': 'Shift', '⌃': 'Control' };
 
 export function formatShortcutDisplay(raw: string, mac = isMacOS(), verbose = false): string {
   const parts = raw.split('+').map((p) => p.trim()).filter(Boolean);
-  const key = (parts.pop() ?? '').replace(/^Key([A-Z])$/, '$1').replace(/^Digit(\d)$/, '$1');
+  const key = (parts.pop() ?? '')
+    .replace(/^(?:Key)?([A-Z])$/i, (_, letter: string) => letter.toUpperCase())
+    .replace(/^Digit(\d)$/i, '$1');
   const dict = mac ? macModifier : pcModifier;
   const mods = parts.map((p) => dict[p.toLowerCase()] ?? p);
   const order = mac ? ['⌃', '⌥', '⇧', '⌘'] : ['Ctrl', 'Alt', 'Shift', 'Super'];

@@ -50,8 +50,13 @@ export function ShortcutEditor() {
                   aria-pressed={active}
                   title={hint}
                   className="flex-1 min-w-0 rounded-lg bg-white/10 border border-white/15 px-2 py-1.5 text-start text-[12px] font-semibold text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[var(--toprail-accent)] aria-pressed:border-[var(--toprail-accent)]"
-                  onClick={() => { setError(''); edit(active ? null : name); }}
-                  onBlur={() => edit(null)}
+                  onClick={(e) => {
+                    // Do not rely on a mouse click focusing a button in WKWebView.
+                    if (!active) e.currentTarget.focus({ preventScroll: true });
+                    setError('');
+                    edit(active ? null : name);
+                  }}
+                  onBlur={() => { edit(null); setError(''); }}
                   onKeyDown={(e) => {
                     if (!active || e.key === 'Tab') return;
                     e.preventDefault();
