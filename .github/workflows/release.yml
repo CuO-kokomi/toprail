@@ -50,10 +50,18 @@ jobs:
       - name: Resolve release metadata
         id: meta
         shell: bash
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ inputs.platform || 'all' }}
         run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
-          VERSION="${TAG#v}"
-          PLATFORM="${{ inputs.platform || 'all' }}"
+          set -euo pipefail
+          VERSION=$(jq -er .version crates/toprail-tauri/tauri.conf.json)
+          TAG="${REQUESTED_TAG:-v$VERSION}"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then TAG="$GITHUB_REF_NAME"; fi
+          if [[ "$TAG" != "v$VERSION" || "$(jq -r .version apps/desktop/package.json)" != "$VERSION" ]]; then
+            echo "::error::Release tag and app versions must match (expected v$VERSION)."
+            exit 1
+          fi
           ALL_MATRIX='[{"label":"macos-aarch64","os":"macos-latest","target":"aarch64-apple-darwin","bundles":"dmg"},{"label":"macos-x64","os":"macos-latest","target":"x86_64-apple-darwin","bundles":"dmg"},{"label":"windows-x64","os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"msi,nsis"},{"label":"linux-x64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","bundles":"appimage,deb"},{"label":"linux-arm64","os":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","bundles":"deb"}]'
           if [[ "$PLATFORM" == "all" || -z "$PLATFORM" ]]; then
             MATRIX="$ALL_MATRIX"
@@ -153,6 +161,26 @@ jobs:
         shell: bash
         run: tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" --config '{"bundle":{"externalBin":["binaries/toprail-hook"]}}'
 
+      - name: Check the macOS app and bundled CLI before publishing
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" target/"${{ matrix.target }}"/release/bundle/dmg/Toprail*.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          contents="$mount/Toprail.app/Contents"
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$contents/Info.plist")
+          arch=x86_64
+          if [[ "${{ matrix.label }}" == "macos-aarch64" ]]; then arch=arm64; fi
+          for bin in "$exe" toprail-hook; do
+            test -x "$contents/MacOS/$bin"
+            lipo -verify_arch "$arch" "$contents/MacOS/$bin"
+          done
+          if [[ "$(uname -m)" == "$arch" ]]; then
+            "$contents/MacOS/toprail-hook" --version | grep -Fx "toprail ${{ needs.preflight.outputs.version }}"
+          fi
+
       - name: Smoke-test the actual Linux DEB before publishing
         if: runner.os == 'Linux'
         shell: bash
@@ -223,13 +251,13 @@ jobs:
               test -s "Toprail_${VERSION}_$suffix" || { echo "::error::Missing installer: $suffix"; exit 1; }
             done
           fi
-          sha256sum * > SHA256SUMS.txt
+          sha256sum Toprail_* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-          ARM_DMG=$(find . -maxdepth 1 -type f -name '*aarch64*.dmg' -printf '%f\n' | head -n 1 || true)
-          X64_DMG=$(find . -maxdepth 1 -type f -name '*x64*.dmg' -printf '%f\n' | head -n 1 || true)
+          ARM_DMG="Toprail_${VERSION}_aarch64.dmg"
+          X64_DMG="Toprail_${VERSION}_x64.dmg"
 
-          if [[ -n "$ARM_DMG" && -n "$X64_DMG" ]]; then
+          if [[ -s "$ARM_DMG" && -s "$X64_DMG" ]]; then
             SHA_ARM=$(sha256sum "$ARM_DMG" | awk '{print $1}')
             SHA_X64=$(sha256sum "$X64_DMG" | awk '{print $1}')
             sed \
@@ -237,6 +265,8 @@ jobs:
               -e "s|{{SHA256_ARM64}}|${SHA_ARM}|g" \
               -e "s|{{SHA256_X64}}|${SHA_X64}|g" \
               ../packaging/homebrew/toprail.rb.tmpl > toprail.rb
+            ruby -c toprail.rb
+            grep -Fq "https://github.com/$GITHUB_REPOSITORY/releases/download/" toprail.rb
             echo "Rendered Homebrew Cask:"
             cat toprail.rb
           else
@@ -244,7 +274,7 @@ jobs:
           fi
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && (inputs.platform == 'all' || !inputs.platform)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.preflight.outputs.tag }}
