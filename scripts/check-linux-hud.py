@@ -53,6 +53,9 @@ def main():
                    XDG_DATA_HOME=home + "/data", XDG_CACHE_HOME=home + "/cache",
                    XDG_CURRENT_DESKTOP="ubuntu:GNOME", XDG_SESSION_TYPE="wayland",
                    GDK_SCALE="1", RUST_LOG="toprail=info")
+        # WebKit helpers can still write Mesa's disk cache while the temporary
+        # home is being removed. Keep rendering enabled; skip disk caching only.
+        env["MESA_SHADER_CACHE_DISABLE"] = "true"
         # Emulate the XWayland path. No native Wayland compositor is claimed here.
         env.pop("GDK_BACKEND", None)
         env.pop("WAYLAND_DISPLAY", None)
