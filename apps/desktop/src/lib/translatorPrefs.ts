@@ -49,6 +49,16 @@ export const LANG_OPTIONS = [
 
 export const LOCAL_CLI_PRESETS = ['local_claude', 'local_codex'] as const;
 
+// Native CLI errors may be wrapped in a Rust I/O or Tauri error prefix.
+// Only localize recognized failures; never render stderr from an agent.
+export function cliTranslationIssue(error: string) {
+  if (error.includes('agent not installed:')) return 'translator.cli_missing';
+  if (error.includes('local_cli_node_missing')) return 'translator.cli_node_missing';
+  if (error.includes('local_cli_login_required')) return 'translator.cli_sign_in';
+  if (/local_cli_exit_127\b/.test(error)) return 'translator.cli_dependency';
+  return 'translator.cli_failed';
+}
+
 export const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434/v1';
 
 export const OPENAI_COMPAT_PRESETS: ReadonlyArray<{

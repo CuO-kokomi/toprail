@@ -1909,6 +1909,10 @@ fn map_libre_lang(code: &str) -> String {
 // Opt-In Local Agent CLI Engine (Drain-in-Background Cancellation — NEVER SIGKILL!)
 // ============================================================================
 
+mod cli_runtime;
+
+use cli_runtime::CliRuntime;
+
 /// Supported local agent CLIs for opt-in subscription-backed translation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2052,7 +2056,7 @@ pub fn build_cli_invocation(
 pub struct DrainChildGuard {
     child: Option<Child>,
     stdout: Option<BufReader<ChildStdout>>,
-    stderr: Option<ChildStderr>,
+    diagnostic: Option<tokio::task::JoinHandle<Option<&'static str>>>,
 }
 
 impl DrainChildGuard {
@@ -2064,7 +2068,7 @@ impl DrainChildGuard {
         Self {
             child: Some(child),
             stdout,
-            stderr,
+            diagnostic: stderr.map(|pipe| tokio::spawn(cli_runtime::diagnostic(pipe))),
         }
     }
 
@@ -2076,15 +2080,29 @@ impl DrainChildGuard {
         self.stdout = Some(stdout);
     }
 
-    /// Completes normally by waiting for the process to exit and reading stderr if it failed.
-    pub async fn finish(mut self) -> Result<std::process::ExitStatus, CoreError> {
-        let mut child = self
-            .child
-            .take()
-            .ok_or_else(|| CoreError::Io(std::io::Error::other("child_already_drained")))?;
+    /// Preserve the public exit-status API for callers that do not need diagnostics.
+    pub async fn finish(self) -> Result<std::process::ExitStatus, CoreError> {
+        self.finish_with_diagnostic()
+            .await
+            .map(|(status, _)| status)
+    }
+
+    async fn finish_with_diagnostic(
+        mut self,
+    ) -> Result<(std::process::ExitStatus, Option<&'static str>), CoreError> {
         drop(self.stdout.take());
-        drop(self.stderr.take());
-        child.wait().await.map_err(CoreError::Io)
+        let status = self
+            .child
+            .as_mut()
+            .ok_or_else(|| std::io::Error::other("child_already_drained"))?
+            .wait()
+            .await?;
+        self.child.take();
+        let issue = match self.diagnostic.take() {
+            Some(reader) if !status.success() => reader.await.ok().flatten(),
+            _ => None,
+        };
+        Ok((status, issue))
     }
 
     /// Detaches the subprocess into a background draining task (never kills it).
@@ -2097,15 +2115,12 @@ impl DrainChildGuard {
             return;
         };
         let stdout = self.stdout.take();
-        let stderr = self.stderr.take();
+        // The independent stderr task keeps draining when its handle is dropped.
 
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
                 if let Some(mut out) = stdout {
                     let _ = tokio::io::copy(&mut out, &mut tokio::io::sink()).await;
-                }
-                if let Some(mut err) = stderr {
-                    let _ = tokio::io::copy(&mut err, &mut tokio::io::sink()).await;
                 }
                 let _ = child.wait().await;
             });
@@ -2160,57 +2175,6 @@ impl LocalAgentCliEngine {
         self.cancel_flag = Some(flag);
         self
     }
-
-    fn locate_binary(cli: LocalCliKind) -> Option<PathBuf> {
-        let name = cli.binary_name();
-        if let Ok(found) = which::which(name) {
-            return Some(found);
-        }
-        #[cfg(windows)]
-        {
-            for ext in ["exe", "cmd"] {
-                if let Ok(found) = which::which(format!("{name}.{ext}")) {
-                    return Some(found);
-                }
-            }
-        }
-        // Fallback probe of common user install locations when GUI PATH is minimal.
-        let home = std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map(PathBuf::from)?;
-        #[allow(unused_mut)]
-        let mut candidates = vec![
-            home.join(".local/bin").join(name),
-            home.join(".npm-global/bin").join(name),
-            home.join(".claude/local").join(name),
-            PathBuf::from("/opt/homebrew/bin").join(name),
-            PathBuf::from("/usr/local/bin").join(name),
-        ];
-        #[cfg(windows)]
-        {
-            for ext in ["exe", "cmd"] {
-                let win_name = format!("{name}.{ext}");
-                candidates.push(home.join(".local/bin").join(&win_name));
-                candidates.push(home.join(".claude/local").join(&win_name));
-                if let Ok(appdata) = std::env::var("APPDATA") {
-                    if !appdata.trim().is_empty() {
-                        candidates.push(PathBuf::from(&appdata).join("npm").join(&win_name));
-                    }
-                }
-                if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
-                    if !local_appdata.trim().is_empty() {
-                        candidates.push(
-                            PathBuf::from(&local_appdata)
-                                .join("Programs")
-                                .join(name)
-                                .join(&win_name),
-                        );
-                    }
-                }
-            }
-        }
-        candidates.into_iter().find(|p| p.is_file())
-    }
 }
 
 #[async_trait]
@@ -2237,21 +2201,31 @@ impl TranslateEngine for LocalAgentCliEngine {
 
         let cli =
             LocalCliKind::from_preset_id(req.preset_id.as_deref()).unwrap_or(self.default_cli);
-        let binary_path = Self::locate_binary(cli).ok_or_else(|| CoreError::AgentNotInstalled {
-            agent: cli.binary_name().into(),
-        })?;
+        let runtime = CliRuntime::discover(cli)?;
+        self.run_cli(cli, runtime, req, on_chunk).await
+    }
+}
 
-        let _ = std::fs::create_dir_all(&self.work_dir);
+impl LocalAgentCliEngine {
+    async fn run_cli(
+        &self,
+        cli: LocalCliKind,
+        runtime: CliRuntime,
+        req: &TranslationRequest,
+        on_chunk: Option<ChunkCallback>,
+    ) -> Result<TranslationResult, CoreError> {
+        std::fs::create_dir_all(&self.work_dir)?;
         let invocation = build_cli_invocation(
             cli,
-            binary_path.to_string_lossy().to_string(),
+            runtime.binary.to_string_lossy().into_owned(),
             &req.text,
             &req.target_lang,
             req.model.as_deref(),
         );
 
-        let mut cmd = Command::new(&invocation.binary);
-        cmd.args(&invocation.args)
+        let mut cmd = Command::new(&runtime.binary);
+        cmd.env("PATH", &runtime.path)
+            .args(&invocation.args)
             .current_dir(&self.work_dir)
             .stdin(if invocation.stdin_payload.is_some() {
                 Stdio::piped()
@@ -2274,17 +2248,21 @@ impl TranslateEngine for LocalAgentCliEngine {
         }
 
         let mut child = cmd.spawn().map_err(CoreError::Io)?;
-
-        if let Some(payload) = invocation.stdin_payload {
-            if let Some(mut stdin) = child.stdin.take() {
-                stdin.write_all(payload.as_bytes()).await?;
-                let _ = stdin.shutdown().await;
-            }
-        }
-
+        let stdin = child.stdin.take();
         let stdout = child.stdout.take().map(BufReader::new);
         let stderr = child.stderr.take();
         let mut guard = DrainChildGuard::new(child, stdout, stderr);
+
+        if let (Some(payload), Some(mut stdin)) = (invocation.stdin_payload, stdin) {
+            // A missing interpreter can exit before reading stdin. Preserve the
+            // more useful exit status instead of surfacing a broken pipe.
+            if let Err(err) = stdin.write_all(payload.as_bytes()).await {
+                if err.kind() != std::io::ErrorKind::BrokenPipe {
+                    return Err(err.into());
+                }
+            }
+            let _ = stdin.shutdown().await;
+        }
 
         let mut accumulated = String::new();
         if let Some(mut reader) = guard.take_stdout() {
@@ -2329,18 +2307,22 @@ impl TranslateEngine for LocalAgentCliEngine {
             }
         }
 
-        let status = guard.finish().await?;
-        if !status.success() && accumulated.trim().is_empty() {
-            return Err(CoreError::Io(std::io::Error::other(format!(
-                "local_cli_exit_{}",
-                status.code().unwrap_or(-1)
-            ))));
+        let (status, issue) = guard.finish_with_diagnostic().await?;
+        if !status.success() {
+            let detail = issue
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("local_cli_exit_{}", status.code().unwrap_or(-1)));
+            return Err(std::io::Error::other(detail).into());
+        }
+        let translated_text = clean_translation_output(&accumulated);
+        if translated_text.is_empty() {
+            return Err(std::io::Error::other("local_cli_empty_output").into());
         }
 
         Ok(TranslationResult {
             id: Uuid::new_v4().to_string(),
             source_text: req.text.clone(),
-            translated_text: clean_translation_output(&accumulated),
+            translated_text,
             detected_source_lang: req.source_lang.clone(),
             target_lang: req.target_lang.clone(),
             engine: TranslationEngineKind::LocalAgentCli,

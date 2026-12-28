@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Shortcuts: platform-correct labels, physical-key recording (including macOS Option), duplicate detection, Esc to cancel and individual resets.
 - Hook Doctor: distinguish installed applications, existing configuration and orphaned hooks. Native diagnostic failures no longer display demo agents. Batch wiring skips missing apps.
 - Appearance: link the capsule to the main theme by default, or choose any of the five materials independently. Old glass and solid settings migrate to linked and pitch black, respectively.
+- Translation: fix exit 127 for npm-based local Codex launched from a desktop session, drain CLI diagnostics concurrently and show localized recovery actions.
 - Split UI bundles, keep locale selection consistent, and add Ubuntu ARM64 and X11 HUD checks.
 
 ---

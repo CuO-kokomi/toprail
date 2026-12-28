@@ -4,6 +4,16 @@ import assert from 'node:assert/strict';
 import { defaultShortcuts, formatShortcutDisplay as show, shortcutFromKey } from '../apps/desktop/src/lib/shortcuts.ts';
 import { hudTheme, themes, capsuleChoices, hasBlur } from '../apps/desktop/src/lib/appearance.ts';
 import { groupAgentsForDoctor, scoreAgentUsefulness } from '../apps/desktop/src/lib/agentPriority.ts';
+import { cliTranslationIssue } from '../apps/desktop/src/lib/translatorPrefs.ts';
+
+test('CLI translation shows an actionable message, including for legacy exit 127', () => {
+  assert.equal(cliTranslationIssue('io error: local_cli_exit_127'), 'translator.cli_dependency');
+  assert.equal(cliTranslationIssue('io error: local_cli_node_missing'), 'translator.cli_node_missing');
+  assert.equal(cliTranslationIssue('agent not installed: codex'), 'translator.cli_missing');
+  assert.equal(cliTranslationIssue('io error: local_cli_login_required'), 'translator.cli_sign_in');
+  assert.equal(cliTranslationIssue('io error: local_cli_exit_1270'), 'translator.cli_failed');
+  assert.equal(cliTranslationIssue('unknown private message'), 'translator.cli_failed');
+});
 
 test('platform accelerators: labels do not leak into stored strings', () => {
   const values = Object.values(defaultShortcuts);

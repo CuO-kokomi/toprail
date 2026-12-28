@@ -6,7 +6,7 @@
 
 - Rust 工作区七个 crate，Tauri v2 + React 19。安装包由标签构建；本地只存放 Mac DMG。Windows x64、Linux amd64/arm64 从 GitHub Releases 下载。版本是否已发布及 CI 结果以对应标签和提交为准。
 - 切勿使用旧的 dist-windows 产物。恢复缓存后如遇构建脚本执行权限错误，先确认 target 是 Cargo 产物目录，再清理缓存并重建，不要批量给文件添加执行权限。
-- 10 种语言、633 条文案。UI 测试覆盖快捷键、所有主题组合和 Hook 诊断分组。
+- 10 种语言、639 条文案。UI 测试覆盖快捷键、所有主题组合、Hook 诊断分组和本地翻译报错。
 
 ## 2. 仓库结构与技术栈
 
@@ -24,7 +24,7 @@
 ├── apps/desktop/                      # React 19 + TypeScript + Vite + Tailwind CSS v4 + Zustand + Motion + i18next
 │   ├── src/components/HudShell.tsx    # 顶部灵动岛核心交互（收起/极简胶囊/拖拽/展开/原生菜单联动）
 │   ├── src/views/SettingsView.tsx     # 设置页（含外观、胶囊、快捷键、软件更新卡片）
-│   ├── src/locales/*.json             # 10 国语言包（633 keys）
+│   ├── src/locales/*.json             # 10 国语言包（639 keys）
 │   └── src/stores/hudStore.ts         # 前端统一状态库
 ├── docs/media/                        # 中英文发布片、WebVTT、审批动图与 README 配图
 ├── packaging/homebrew/                # Homebrew Cask 模板（toprail.rb.tmpl）
@@ -41,6 +41,7 @@
 - 快捷键：设置中录入的是物理键组合，macOS 显示 Option / Command 等标签。配置文件保留跨平台的注册字符串；不把显示符号写回后端。
 - 检测：toprail-core/src/installation.rs 提供可执行文件或应用包检测，配置残留可卸载，历史记录不等于应用仍存在。浏览器预览使用模拟数据，桌面诊断失败应显示错误。
 - Linux：GTK 在映射前设置窗口属性，X11 使用真实显示器尺寸和工作区，GNOME + XWayland 优先走 X11；用户显式指定 GDK_BACKEND 时尊重用户选择。查看 Hook 诊断中的系统悬浮窗后端。CI 的 Xvfb 路径不是原生 GNOME Wayland 真机测试。
+- 本地翻译：CLI 定位与启动共用子进程 PATH，以便 npm 安装的 Codex 能在 Finder 启动时找到 Node.js。标准错误异步排空，仅分类固定错误码，不回显用户原文。
 
 ### GitHub Releases 自动更新器
 - 实现位于 `crates/toprail-tauri/src/updater.rs` + `runtime.rs` 后台循环。

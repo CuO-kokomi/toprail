@@ -41,6 +41,7 @@ import {
   setProviderBaseUrl,
   setProviderModel,
   TRANSLATOR_GROUPS,
+  cliTranslationIssue,
   type StoredTranslatorPrefs,
   type TranslatorGroupId,
   type TranslatorProviderOption,
@@ -1070,17 +1071,30 @@ export function TranslatorView({ compact = false, onClose }: ViewProps) {
             {translationError ? (
               <div
                 data-translator-error="true"
+                role="alert"
                 className="flex flex-col gap-2 rounded-lg bg-amber-400/10 border border-amber-400/25 p-2 text-[12.5px] text-amber-200"
               >
                 <div className="flex items-start gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
                   <span className="break-words">
-                    {isInvalidBaseUrlError
-                      ? t('translator.invalid_base_url_hint')
-                      : translationError}
+                    {engine === 'local_agent_cli'
+                      ? t(cliTranslationIssue(translationError), { agent: getChipLabel(activeProvider) })
+                      : isInvalidBaseUrlError
+                        ? t('translator.invalid_base_url_hint')
+                        : translationError}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {engine === 'local_agent_cli' && (
+                    <button
+                      type="button"
+                      disabled={translating || !sourceText.trim()}
+                      onClick={() => void runTranslate()}
+                      className="px-2 py-0.5 rounded-full bg-indigo-400/25 hover:bg-indigo-400/35 text-indigo-100 text-[11.5px] font-semibold disabled:opacity-50"
+                    >
+                      {t('translator.cli_retry', { agent: getChipLabel(activeProvider) })}
+                    </button>
+                  )}
                   {isInvalidBaseUrlError && (
                     <button
                       type="button"
