@@ -9,61 +9,24 @@ import {
   WifiOff,
   Wrench,
 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { AgentBrandIcon } from '@/components/AgentIcons';
 import { formatClockSecs, formatCompactNumber } from '@/lib/format';
 import type {
   AgentId,
-  AgentSession,
-  AgentUsageSnapshot,
-  CollapsedQuotaRingMode,
   PromptCacheWindow,
-  QuotaWindow,
   RightEarIconStyle,
   SessionState,
 } from '@/types/protocol';
 
-export type RightEarSemanticKind =
-  | 'thinking'
-  | 'running_tool'
-  | 'compacting'
-  | 'waiting_approval'
-  | 'waiting_answer'
-  | 'completed'
-  | 'waiting_user'
-  | 'error'
-  | 'idle'
-  | 'disconnected';
-
-/**
- * Mirrors `toprail_core::state_machine::is_session_compacting`:
- * adapters represent context compaction via active tool names `compact`, `compacting`, or `pre_compress`.
- */
-export function isSessionCompacting(session: AgentSession | null): boolean {
-  if (!session) return false;
-  if (session.state.kind !== 'thinking' && session.state.kind !== 'running_tool') {
-    return false;
-  }
-  const name = session.active_tool?.name.toLowerCase();
-  return name === 'compact' || name === 'compacting' || name === 'pre_compress';
-}
-
-export function resolveRightEarKind(
-  session: AgentSession | null,
-  options?: {
-    completionFlash?: boolean;
-    hasPendingApproval?: boolean;
-    hasPendingQuestion?: boolean;
-  },
-): RightEarSemanticKind {
-  if (options?.completionFlash) return 'completed';
-  if (options?.hasPendingApproval) return 'waiting_approval';
-  if (options?.hasPendingQuestion) return 'waiting_answer';
-  if (!session) return 'idle';
-  if (isSessionCompacting(session)) return 'compacting';
-  return session.state.kind;
-}
+import type { BottleneckQuota, RightEarSemanticKind } from '@/lib/capsule';
+export {
+  type BottleneckQuota,
+  formatModelPoolShortLabel,
+  isSessionCompacting,
+  type RightEarSemanticKind,
+} from '@/lib/capsule';
 
 export function getSemanticKindColor(kind: RightEarSemanticKind): string {
   switch (kind) {
@@ -476,7 +439,7 @@ export function RightEarStatusIndicator({
             cy={EAR_RING_CENTER}
             r={EAR_RING_RADIUS}
             fill="none"
-            stroke="rgba(255,255,255,0.14)"
+            stroke="var(--toprail-ring-empty)"
             strokeWidth={EAR_RING_STROKE}
           />
           {clamped > 0 && (
@@ -529,12 +492,13 @@ export function StatusOrb({
   const sizeClass = compact ? 'w-[22px] h-[22px]' : 'w-9 h-9';
   const iconSize = compact ? 'w-3 h-3' : 'w-4 h-4';
 
+  const reduced = useReducedMotion();
   if (completionCheck) {
     return (
       <motion.div
-        initial={{ scale: 0.55, opacity: 0.4 }}
+        initial={reduced ? false : { scale: 0.84, opacity: 0.55 }}
         animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 460, damping: 20 }}
+        transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 460, damping: 31 }}
         className={`${sizeClass} rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center ring-1 ring-white/25 shrink-0`}
       >
         <Check className={`${iconSize} stroke-[3]`} />
@@ -729,242 +693,6 @@ export function getContextPercentColor(percent: number): string {
   return 'var(--toprail-ctx-normal, rgba(255, 255, 255, 0.78))';
 }
 
-export interface BottleneckQuota {
-  remainingPercent: number;
-  usedPercent: number;
-  windowLabel: string;
-  windowId: string;
-}
-
-export function formatModelPoolShortLabel(poolKey: string): string {
-  const key = poolKey.toLowerCase();
-  switch (key) {
-    case 'cursor_models':
-      return 'Auto';
-    case 'api_models':
-      return 'API';
-    case 'on_demand':
-      return 'On-Demand';
-    case 'extra_credits':
-      return 'Extra';
-    case 'free_trial':
-      return 'Trial';
-    case 'bonus_credits':
-      return 'Bonus';
-    default: {
-      if (key.includes('5h') || key.includes('five_hour')) return '5h';
-      if (key.includes('7d') || key.includes('seven_day')) return '7d';
-      const cleaned = poolKey.replace(/[_-]+/g, ' ').trim();
-      if (!cleaned) return poolKey;
-      return cleaned.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
-    }
-  }
-}
-
-function formatQuotaWindowShortLabel(w: QuotaWindow): string {
-  switch (w.kind.kind) {
-    case 'rolling_hours':
-      return `${w.kind.hours}h`;
-    case 'rolling_days':
-      return `${w.kind.days}d`;
-    case 'daily':
-      return '24h';
-    case 'monthly':
-      return '30d';
-    case 'model_pool':
-      return formatModelPoolShortLabel(w.kind.pool_key);
-    case 'custom': {
-      const secs = w.kind.duration_secs;
-      if (secs >= 86_400 && secs % 86_400 === 0) return `${secs / 86_400}d`;
-      if (secs >= 3_600 && secs % 3_600 === 0) return `${secs / 3_600}h`;
-      return w.id;
-    }
-  }
-}
-
-function isFiveHourQuotaWindow(w: QuotaWindow): boolean {
-  if (w.kind.kind === 'rolling_hours') return true;
-  const id = w.id.toLowerCase();
-  const pool = w.kind.kind === 'model_pool' ? w.kind.pool_key.toLowerCase() : '';
-  return (
-    id.includes('5h') ||
-    id.includes('five_hour') ||
-    pool.includes('5h') ||
-    pool.includes('five_hour')
-  );
-}
-
-function isSevenDayQuotaWindow(w: QuotaWindow): boolean {
-  if (w.kind.kind === 'rolling_days') return true;
-  const id = w.id.toLowerCase();
-  const pool = w.kind.kind === 'model_pool' ? w.kind.pool_key.toLowerCase() : '';
-  return (
-    id.includes('7d') ||
-    id.includes('seven_day') ||
-    id.includes('weekly') ||
-    pool.includes('7d') ||
-    pool.includes('seven_day') ||
-    pool.includes('weekly')
-  );
-}
-
-function isPrimaryNonFiveHourWindow(w: QuotaWindow): boolean {
-  if (w.kind.kind === 'monthly' || w.kind.kind === 'daily') return true;
-  const id = w.id.toLowerCase();
-  const pool = w.kind.kind === 'model_pool' ? w.kind.pool_key.toLowerCase() : '';
-  return (
-    id === 'monthly_credits' ||
-    id === 'monthly' ||
-    id === 'cursor_models' ||
-    pool === 'cursor_models'
-  );
-}
-
-function isSecondaryPoolWindow(w: QuotaWindow): boolean {
-  const id = w.id.toLowerCase();
-  const pool = w.kind.kind === 'model_pool' ? w.kind.pool_key.toLowerCase() : '';
-  const targets = ['extra_credits', 'bonus_credits', 'free_trial', 'api_models', 'on_demand'];
-  return targets.includes(id) || targets.includes(pool);
-}
-
-function toBottleneckQuota(w: QuotaWindow): BottleneckQuota {
-  const used = Math.max(0, Math.min(100, w.used_percent));
-  const remaining = Math.max(0, Math.min(100, 100 - used));
-  return {
-    remainingPercent: remaining,
-    usedPercent: used,
-    windowLabel: formatQuotaWindowShortLabel(w),
-    windowId: w.id,
-  };
-}
-
-function pickTightestQuota(windows: QuotaWindow[]): BottleneckQuota | null {
-  let bottleneck: BottleneckQuota | null = null;
-  for (const w of windows) {
-    const candidate = toBottleneckQuota(w);
-    if (!bottleneck || candidate.remainingPercent < bottleneck.remainingPercent) {
-      bottleneck = candidate;
-    }
-  }
-  return bottleneck;
-}
-
-function filterCollapsedQuotaCandidates(
-  agentId: AgentId | null | undefined,
-  model: string | null | undefined,
-  snapshot: AgentUsageSnapshot | null | undefined,
-  nowMs: number,
-  enabled: boolean,
-): QuotaWindow[] {
-  if (!enabled || !agentId || !snapshot) return [];
-  if (snapshot.cost_basis !== 'subscription_quota') return [];
-
-  const freshWindows = snapshot.windows.filter((w) => {
-    if (!Number.isFinite(w.used_percent)) return false;
-    if (!w.resets_at) return true;
-    const resetMs = Date.parse(w.resets_at);
-    if (Number.isNaN(resetMs)) return true;
-    return resetMs > nowMs - 60_000;
-  });
-  if (freshWindows.length === 0) return [];
-
-  if (agentId === 'antigravity') {
-    const modelLower = (model ?? snapshot.active_model ?? '').toLowerCase();
-    const wantsThirdParty = modelLower.includes('claude') || modelLower.includes('gpt');
-    const matched = freshWindows.filter((w) => {
-      const id = w.id.toLowerCase();
-      const pool = w.kind.kind === 'model_pool' ? w.kind.pool_key.toLowerCase() : '';
-      if (wantsThirdParty) {
-        return (
-          id.startsWith('3p-') ||
-          id.startsWith('3p_') ||
-          id.startsWith('claude_') ||
-          id.startsWith('claude-') ||
-          pool.startsWith('3p') ||
-          pool.startsWith('claude')
-        );
-      }
-      return id.startsWith('gemini-') || id.startsWith('gemini_') || pool.startsWith('gemini');
-    });
-    if (matched.length > 0) {
-      return matched;
-    }
-  }
-
-  return freshWindows;
-}
-
-/**
- * Computes the primary remaining subscription quota for the collapsed pill's left-ear agent badge.
- * - `mode === 'five_hour'` (default): prefers 5h windows, else primary window (`monthly`/`cursor_models`/first window).
- * - `mode === 'bottleneck'`: selects the tightest remaining window (`min(5h, 7d)`).
- * Strictly returns `null` when disabled or when no valid subscription quota windows exist.
- */
-export function resolveCollapsedBottleneckQuota(
-  agentId: AgentId | null | undefined,
-  model: string | null | undefined,
-  snapshot: AgentUsageSnapshot | null | undefined,
-  nowMs: number,
-  enabled: boolean,
-  mode: CollapsedQuotaRingMode = 'five_hour',
-): BottleneckQuota | null {
-  const candidates = filterCollapsedQuotaCandidates(agentId, model, snapshot, nowMs, enabled);
-  if (candidates.length === 0) return null;
-
-  if (mode === 'five_hour') {
-    const fiveHourCandidates = candidates.filter(isFiveHourQuotaWindow);
-    if (fiveHourCandidates.length > 0) {
-      return pickTightestQuota(fiveHourCandidates);
-    }
-    const primaryWindow = candidates.find(isPrimaryNonFiveHourWindow) ?? candidates[0];
-    return toBottleneckQuota(primaryWindow);
-  }
-
-  return pickTightestQuota(candidates);
-}
-
-/**
- * Computes the secondary / weekly subscription quota for the collapsed pill's right-ear ring:
- * - When an agent has both 5h and 7d windows (Claude, Codex, Antigravity): returns the 7d weekly window.
- * - When an agent has Monthly + Extra/Bonus/Trial/API secondary windows (WorkBuddy, Cursor, Kiro):
- *   returns the second distinct non-expired window (preferring secondary pool windows).
- * - When an agent has only 1 window (or 0 windows, or disabled): returns `null` so no empty ring renders.
- */
-export function resolveCollapsedSecondaryQuota(
-  agentId: AgentId | null | undefined,
-  model: string | null | undefined,
-  snapshot: AgentUsageSnapshot | null | undefined,
-  nowMs: number,
-  enabled: boolean,
-  primaryWindowId?: string | null,
-): BottleneckQuota | null {
-  const candidates = filterCollapsedQuotaCandidates(agentId, model, snapshot, nowMs, enabled);
-  if (candidates.length < 2) return null;
-
-  const hasFiveHour = candidates.some(isFiveHourQuotaWindow);
-  const sevenDayCandidates = candidates.filter(isSevenDayQuotaWindow);
-  if (hasFiveHour && sevenDayCandidates.length > 0) {
-    return pickTightestQuota(sevenDayCandidates);
-  }
-
-  const distinct = primaryWindowId
-    ? candidates.filter((w) => w.id !== primaryWindowId)
-    : candidates.slice(1);
-  if (distinct.length === 0) return null;
-
-  const distinctSevenDay = distinct.filter(isSevenDayQuotaWindow);
-  if (distinctSevenDay.length > 0) {
-    return pickTightestQuota(distinctSevenDay);
-  }
-
-  const secondaryPool = distinct.find(isSecondaryPoolWindow);
-  if (secondaryPool) {
-    return toBottleneckQuota(secondaryPool);
-  }
-
-  return toBottleneckQuota(distinct[0]);
-}
-
 export function getQuotaHealthTier(remainingPercent: number): {
   tier: 'emerald' | 'amber' | 'red';
   color: string;
@@ -1026,7 +754,7 @@ export function LeftEarAgentQuotaBadge({
             cy={EAR_RING_CENTER}
             r={EAR_RING_RADIUS}
             fill="none"
-            stroke="rgba(255,255,255,0.14)"
+            stroke="var(--toprail-ring-empty)"
             strokeWidth={EAR_RING_STROKE}
           />
           {clamped > 0 && (

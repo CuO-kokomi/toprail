@@ -1,5 +1,7 @@
 import { version as appVersion } from '../../package.json';
 import { create } from 'zustand';
+import { openCapsule, reconcileAttention, type InlineIslandMode } from '@/lib/capsule';
+import { isHighRiskApproval } from '@/lib/approvalSafety';
 import { loadAndSetLocale } from '@/i18n';
 import {
   createDefaultSettings,
@@ -28,6 +30,7 @@ import type {
   MonitorMetrics,
   OpenOverlayTabPayload,
   OverlayTab,
+  QuotaFocus,
   QuestionAnswer,
   QuickLaunchSlot,
   SessionFleetState,
@@ -39,18 +42,6 @@ import type {
   WidgetId,
   WindowingCapability,
 } from '@/types/protocol';
-
-export type InlineIslandMode =
-  | 'widgets'
-  | 'add_widgets'
-  | 'question'
-  | 'sessions'
-  | 'cost'
-  | 'translator'
-  | 'doctor'
-  | 'settings'
-  | 'guide'
-  | 'about';
 
 const emptyFleet: SessionFleetState = {
   dominant_session_id: null,
@@ -78,8 +69,9 @@ interface HudStoreState {
   inlineMode: InlineIslandMode;
   overlayTab: OverlayTab;
   completionFlash: boolean;
-  peekVisible: boolean;
-  peekReasonKey: string | null;
+  quotaFocus?: QuotaFocus;
+  resolvingApprovalId: string | null;
+  approvalErrorId: string | null;
 
   // User settings
   settings: AppSettings;
@@ -119,11 +111,11 @@ interface HudStoreState {
   setLocked: (locked: boolean) => void;
   setHovered: (hovered: boolean) => void;
   setInlineMode: (mode: InlineIslandMode) => void;
-  setOverlayTab: (tab: OverlayTab) => void;
+  setOverlayTab: (tab: OverlayTab, quotaFocus?: QuotaFocus) => void;
   openFeatureView: (
     tab: OverlayTab,
     forceInline?: boolean,
-    options?: { draftText?: string | null; autoRun?: boolean; focusInput?: boolean },
+    options?: Omit<OpenOverlayTabPayload, 'tab'>,
   ) => Promise<void>;
   closeInlineMode: () => void;
   reportActiveRect: (rect: ActiveRect) => void;
@@ -203,7 +195,6 @@ interface HudStoreState {
 }
 
 let completionTimer: ReturnType<typeof setTimeout> | null = null;
-let peekTimer: ReturnType<typeof setTimeout> | null = null;
 let settingsMutationSeq = 0;
 let demoStateCycleIdx = 0;
 
@@ -220,8 +211,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   inlineMode: 'widgets',
   overlayTab: 'sessions',
   completionFlash: false,
-  peekVisible: false,
-  peekReasonKey: null,
+  resolvingApprovalId: null,
+  approvalErrorId: null,
 
   settings: { ...createDefaultSettings(), right_ear_icon_style: 'minimal' },
 
@@ -274,8 +265,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       ] = await Promise.all([
         tauriBridge.getAppSettings(),
         tauriBridge.getAgentDescriptors().catch(() => null),
-        tauriBridge.getFleetState(),
-        tauriBridge.getCostSummary(),
+        tauriBridge.getFleetState().catch(() => get().fleet),
+        tauriBridge.getCostSummary().catch(() => get().costSummary),
         tauriBridge.getWindowingCapability(),
         tauriBridge.getMonitorMetrics(),
         tauriBridge.searchSessions({ text: null, agent_id: null, project_name: null, limit: 24, offset: 0 }),
@@ -296,12 +287,13 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       // Select initial usage agent neutrally: prefer dominant active agent, else first agent with data.
       const preferredUsageAgent =
         fleet.dominant_agent_id ??
-        Object.keys(costSummary.by_agent)[0] ??
+        Object.keys(costSummary?.by_agent ?? {})[0] ??
         agents?.[0]?.id ??
         'claude_code';
 
       const normalizedSettings: AppSettings = {
         ...settings,
+        show_collapsed_quota_percent: settings.show_collapsed_quota_percent ?? true,
         right_ear_icon_style: settings.right_ear_icon_style ?? 'minimal',
       };
 
@@ -384,27 +376,21 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
 
   setExpanded: (expanded) => {
     const state = get();
-    if (expanded) {
-      const hasQuestion = state.fleet.pending_questions.length > 0;
-      const nextMode =
-        state.inlineMode === 'widgets' && hasQuestion ? 'question' : state.inlineMode;
-      set({ expanded: true, inlineMode: nextMode });
-    } else {
-      set({
-        expanded: false,
-        inlineMode: state.fleet.pending_questions.length > 0 ? 'question' : 'widgets',
-      });
+    if (!expanded) {
+      set({ expanded: false, inlineMode: 'widgets' });
+    } else if (!state.expanded) {
+      set({ expanded: true, inlineMode: openCapsule(state.fleet) });
     }
   },
 
   setLocked: (locked) => set({ locked }),
   setHovered: (hovered) => set({ hovered }),
-  setInlineMode: (inlineMode) => set({ inlineMode, expanded: true }),
-  setOverlayTab: (overlayTab) => set({ overlayTab }),
+  setInlineMode: (inlineMode) => set({ inlineMode, expanded: true, quotaFocus: undefined }),
+  setOverlayTab: (overlayTab, quotaFocus) => set({ overlayTab, quotaFocus }),
 
   openFeatureView: async (tab, forceInline = false, options) => {
     const { settings } = get();
-    set({ overlayTab: tab });
+    set({ overlayTab: tab, quotaFocus: options?.quotaFocus });
     if (!forceInline && settings.overlay_mode === 'centered_overlay' && tauriBridge.isTauri()) {
       await tauriBridge.toggleOverlayWindow(true, tab, options);
       if (!get().locked) {
@@ -435,20 +421,10 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
 
   triggerCompletionFlash: () => {
     if (completionTimer) clearTimeout(completionTimer);
-    if (peekTimer) clearTimeout(peekTimer);
-    const allowPeek = get().settings.peek_on_status_change;
-    set({ completionFlash: true, peekVisible: allowPeek });
+    set({ completionFlash: true });
     completionTimer = setTimeout(() => {
       set({ completionFlash: false });
     }, 2500);
-    peekTimer = setTimeout(() => {
-      if (
-        get().fleet.pending_approvals.length === 0 &&
-        get().fleet.pending_questions.length === 0
-      ) {
-        set({ peekVisible: false });
-      }
-    }, 1800);
   },
 
   updateSettings: async (patch) => {
@@ -531,14 +507,32 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   setSelectedUsageAgent: (selectedUsageAgent) => set({ selectedUsageAgent }),
 
   resolveApproval: async (requestId, decision) => {
-    // Optimistically remove the approval so the UI responds instantaneously.
-    set((state) => ({
-      fleet: {
-        ...state.fleet,
-        pending_approvals: state.fleet.pending_approvals.filter((r) => r.request_id !== requestId),
-      },
-    }));
-    await tauriBridge.resolveApproval(requestId, decision);
+    const { fleet, resolvingApprovalId } = get();
+    const request = fleet.pending_approvals[0];
+    if (!request || request.request_id !== requestId || resolvingApprovalId) return;
+    if (decision.decision === 'always_allow' &&
+        (!request.supports_always_allow || isHighRiskApproval(request))) return;
+    // Keep the request visible until IPC succeeds. The broker may emit a newer
+    // fleet while we wait: only remove the exact request the user reviewed.
+    set({ resolvingApprovalId: requestId, approvalErrorId: null });
+    try {
+      const resolved = await tauriBridge.resolveApproval(requestId, decision);
+      if (!resolved) {
+        set({ approvalErrorId: requestId });
+        return;
+      }
+      set((state) => {
+        const next = {
+          ...state.fleet,
+          pending_approvals: state.fleet.pending_approvals.filter((r) => r.request_id !== requestId),
+        };
+        return { fleet: next, ...reconcileAttention(state, next) };
+      });
+    } catch {
+      set({ approvalErrorId: requestId });
+    } finally {
+      set({ resolvingApprovalId: null });
+    }
   },
 
   answerQuestion: async (answer) => {
@@ -546,11 +540,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       const remaining = state.fleet.pending_questions.filter(
         (q) => q.request_id !== answer.request_id,
       );
-      return {
-        fleet: { ...state.fleet, pending_questions: remaining },
-        inlineMode:
-          remaining.length === 0 && state.inlineMode === 'question' ? 'widgets' : state.inlineMode,
-      };
+      const fleet = { ...state.fleet, pending_questions: remaining };
+      return { fleet, ...reconcileAttention(state, fleet) };
     });
     await tauriBridge.answerQuestion(answer);
   },
@@ -558,11 +549,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   deferQuestionToTerminal: async (requestId, sessionId) => {
     set((state) => {
       const remaining = state.fleet.pending_questions.filter((q) => q.request_id !== requestId);
-      return {
-        fleet: { ...state.fleet, pending_questions: remaining },
-        inlineMode:
-          remaining.length === 0 && state.inlineMode === 'question' ? 'widgets' : state.inlineMode,
-      };
+      const fleet = { ...state.fleet, pending_questions: remaining };
+      return { fleet, ...reconcileAttention(state, fleet) };
     });
     await tauriBridge.deferQuestionToTerminal(requestId, sessionId);
     if (sessionId) {
@@ -585,8 +573,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   },
 
   refreshUsage: async (agentId) => {
-    const costSummary = await tauriBridge.refreshUsageTelemetry(agentId);
-    set({ costSummary });
+    const costSummary = await tauriBridge.refreshUsageTelemetry(agentId).catch(() => null);
+    if (costSummary) set({ costSummary });
   },
 
   refreshRecentSessions: async () => {
@@ -757,9 +745,6 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   },
 
   applyFleetUpdate: (fleet) => {
-    const prev = get().fleet;
-    const hadQuestion = prev.pending_questions.length > 0;
-    const hasQuestion = fleet.pending_questions.length > 0;
     const dominantKind = fleet.dominant_state?.kind;
     const shouldClearCompletion =
       get().completionFlash &&
@@ -774,23 +759,14 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     set((state) => ({
       fleet,
       completionFlash: shouldClearCompletion ? false : state.completionFlash,
-      inlineMode:
-        !hadQuestion && hasQuestion && state.expanded && state.inlineMode === 'widgets'
-          ? 'question'
-          : !hasQuestion && state.inlineMode === 'question'
-            ? 'widgets'
-            : state.inlineMode,
+      ...reconcileAttention(state, fleet),
     }));
   },
 
+  // Pending requests are driven by the fleet itself. A separate latched peek
+  // flag would leave the capsule stretched after a remote answer or timeout.
   applyHudEvent: (event) => {
-    if (event.kind === 'session_completed') {
-      get().triggerCompletionFlash();
-    } else if (event.kind === 'approval_requested' && get().settings.peek_on_status_change) {
-      set({ peekVisible: true });
-    } else if (event.kind === 'question_requested' && get().expanded) {
-      set({ inlineMode: 'question' });
-    }
+    if (event.kind === 'session_completed') get().triggerCompletionFlash();
   },
 
   applyCostUpdate: (costSummary) => set({ costSummary }),
@@ -868,6 +844,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   applyOpenOverlayTab: (payload) =>
     set((state) => ({
       overlayTab: payload.tab,
+      quotaFocus: payload.quotaFocus,
       translatorDraft:
         payload.draftText !== undefined && payload.draftText !== null && payload.draftText.trim()
           ? { text: payload.draftText, autoRun: Boolean(payload.autoRun) }
@@ -880,10 +857,9 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   simulateApproval: () => {
     const approval = createDemoApproval();
     set((state) => ({
-      peekVisible: state.settings.peek_on_status_change,
       fleet: {
         ...state.fleet,
-        pending_approvals: [approval, ...state.fleet.pending_approvals],
+        pending_approvals: [...state.fleet.pending_approvals, approval],
       },
     }));
   },
@@ -892,7 +868,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     const q = createDemoQuestion();
     set((state) => ({
       expanded: true,
-      inlineMode: 'question',
+      inlineMode: state.fleet.pending_approvals.length ? 'approval' : 'question',
       fleet: {
         ...state.fleet,
         pending_questions: [q, ...state.fleet.pending_questions],

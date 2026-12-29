@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 112 112">
+  <!-- Static, tileable monochrome grain; rendered at its intrinsic size. -->
+  <filter id="mist" filterUnits="userSpaceOnUse" x="0" y="0" width="112" height="112" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".77" numOctaves="2" stitchTiles="stitch"/>
+    <feColorMatrix type="matrix" values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 0 0 0 .058"/>
+  </filter>
+  <rect width="112" height="112" filter="url(#mist)"/>
+</svg>

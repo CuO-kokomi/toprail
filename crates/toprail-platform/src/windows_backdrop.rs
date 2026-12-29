@@ -319,7 +319,7 @@ fn build_blur_brush(
 /// washout over bright white windows.
 pub(crate) fn theme_uses_native_backdrop(theme: GlassTheme) -> bool {
     match theme {
-        GlassTheme::Obsidian | GlassTheme::Frosted | GlassTheme::Light => true,
+        GlassTheme::Obsidian | GlassTheme::Frosted | GlassTheme::Ice | GlassTheme::Light => true,
         GlassTheme::Clear | GlassTheme::PureBlack => false,
     }
 }
@@ -335,7 +335,7 @@ fn tint_color_for_theme(theme: GlassTheme) -> Color {
         },
         // Mirrors macOS NSVisualEffectMaterial::FullScreenUI airy frosted glass with crisp
         // legibility even over pure-white light-mode apps.
-        GlassTheme::Frosted => Color {
+        GlassTheme::Frosted | GlassTheme::Ice => Color {
             A: 104,
             R: 18,
             G: 22,
@@ -479,7 +479,7 @@ impl CompositionScene {
 
         if self.applied_theme != Some(state.theme) {
             match state.theme {
-                GlassTheme::Frosted => {
+                GlassTheme::Frosted | GlassTheme::Ice => {
                     let _ = self.blur_visual.SetBrush(&self.frosted_blur);
                     let _ = self.tint_visual.SetBrush(&self.frosted_tint);
                 }

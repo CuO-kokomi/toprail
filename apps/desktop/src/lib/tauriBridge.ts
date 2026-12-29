@@ -1,4 +1,6 @@
 import { version as appVersion } from '../../package.json';
+import { createDemoSpeedReport } from '@/lib/demoSpeed';
+import type { SpeedRange, SpeedReport } from '@/lib/speed';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
@@ -57,8 +59,8 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-// Native failures must never turn into demo agents or a simulated install.
-async function doctorInvoke<T>(cmd: string, args: Record<string, unknown> | undefined, demo: () => T): Promise<T> {
+// Native failures must never turn into demo agents, sample quotas, or a simulated install.
+async function liveInvoke<T>(cmd: string, args: Record<string, unknown> | undefined, demo: () => T): Promise<T> {
   return isTauriRuntime() ? invoke<T>(cmd, args) : demo();
 }
 
@@ -210,7 +212,7 @@ export const tauriBridge = {
   toggleOverlayWindow(
     visible: boolean,
     tab?: OverlayTab,
-    options?: { draftText?: string | null; autoRun?: boolean; focusInput?: boolean },
+    options?: Omit<OpenOverlayTabPayload, 'tab'>,
   ): Promise<void> {
     if (!isTauriRuntime()) {
       return Promise.resolve();
@@ -221,6 +223,7 @@ export const tauriBridge = {
       draftText: options?.draftText ?? null,
       autoRun: options?.autoRun ?? null,
       focusInput: options?.focusInput ?? null,
+      quotaFocus: options?.quotaFocus ?? null,
     }).catch(() => undefined);
   },
 
@@ -243,23 +246,27 @@ export const tauriBridge = {
   // --------------------------------------------------------------------------
 
   getAgentDescriptors(): Promise<AgentDescriptor[]> {
-    return doctorInvoke('get_agent_descriptors', undefined, () =>
+    return liveInvoke('get_agent_descriptors', undefined, () =>
       structuredClone(getDemoState().agents),
     );
   },
 
   getFleetState(): Promise<SessionFleetState> {
-    return safeInvoke('get_fleet_state', undefined, () => structuredClone(getDemoState().fleet));
+    return liveInvoke('get_fleet_state', undefined, () => structuredClone(getDemoState().fleet));
+  },
+
+  getTokenSpeeds(range: SpeedRange): Promise<SpeedReport> {
+    return liveInvoke('get_token_speeds', { range }, () => createDemoSpeedReport(range));
   },
 
   getCostSummary(): Promise<CostSummary> {
-    return safeInvoke('get_cost_summary', undefined, () =>
+    return liveInvoke('get_cost_summary', undefined, () =>
       structuredClone(getDemoState().costSummary),
     );
   },
 
   refreshUsageTelemetry(agentId?: AgentId): Promise<CostSummary> {
-    return safeInvoke('refresh_usage_telemetry', { agentId: agentId ?? null }, () => {
+    return liveInvoke('refresh_usage_telemetry', { agentId: agentId ?? null }, () => {
       const state = getDemoState();
       state.costSummary.updated_at = new Date().toISOString();
       return structuredClone(state.costSummary);
@@ -267,15 +274,13 @@ export const tauriBridge = {
   },
 
   resolveApproval(requestId: string, decision: ApprovalDecision): Promise<boolean> {
-    return safeInvoke('resolve_approval', { requestId, decision }, () => {
-      const state = getDemoState();
-      const idx = state.fleet.pending_approvals.findIndex((r) => r.request_id === requestId);
-      if (idx >= 0) {
-        state.fleet.pending_approvals.splice(idx, 1);
-        return true;
-      }
-      return false;
-    });
+    if (isTauriRuntime()) {
+      return invoke<boolean>('resolve_approval', { requestId, decision });
+    }
+    // The browser simulator can enqueue new requests directly in the UI store.
+    const fleet = getDemoState().fleet;
+    fleet.pending_approvals = fleet.pending_approvals.filter((r) => r.request_id !== requestId);
+    return Promise.resolve(true);
   },
 
   answerQuestion(answer: QuestionAnswer): Promise<boolean> {
@@ -662,20 +667,20 @@ export const tauriBridge = {
   // --------------------------------------------------------------------------
 
   getDoctorReport(): Promise<DoctorReport> {
-    return doctorInvoke('get_doctor_report', undefined, () =>
+    return liveInvoke('get_doctor_report', undefined, () =>
       createDemoDoctorReport(getDemoState().windowing),
     );
   },
 
   previewAgentHook(agentId: AgentId): Promise<InstallReport> {
-    return doctorInvoke('preview_agent_hook', { agentId }, () => {
+    return liveInvoke('preview_agent_hook', { agentId }, () => {
       const agent = getDemoState().agents.find((a) => a.id === agentId);
       return createDemoInstallPreview(agentId, Boolean(agent?.integration_installed));
     });
   },
 
   installAgentHook(agentId: AgentId): Promise<InstallReport> {
-    return doctorInvoke('install_agent_hook', { agentId }, () => {
+    return liveInvoke('install_agent_hook', { agentId }, () => {
       const state = getDemoState();
       state.agents = state.agents.map((a) =>
         a.id === agentId ? { ...a, integration_installed: true } : a,
@@ -688,7 +693,7 @@ export const tauriBridge = {
   },
 
   uninstallAgentHook(agentId: AgentId): Promise<InstallReport> {
-    return doctorInvoke('uninstall_agent_hook', { agentId }, () => {
+    return liveInvoke('uninstall_agent_hook', { agentId }, () => {
       const state = getDemoState();
       state.agents = state.agents.map((a) =>
         a.id === agentId ? { ...a, integration_installed: false } : a,

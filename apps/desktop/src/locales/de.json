@@ -110,7 +110,8 @@
     "peek_queued": "+{{count}} wartend",
     "scroll_left": "Widgets nach links scrollen",
     "scroll_right": "Widgets nach rechts scrollen",
-    "quota_ring_tooltip": "{{agent}}-Kontingent: {{remaining}}% verbleibend ({{window}})"
+    "quota_ring_tooltip": "{{agent}}-Kontingent: {{remaining}}% verbleibend ({{window}})",
+    "review": "Prüfen"
   },
   "approval": {
     "title": "Freigabe erforderlich",
@@ -118,15 +119,15 @@
     "deny": "Ablehnen",
     "always_allow": "Immer erlauben",
     "dismiss_to_terminal": "Im Terminal klären",
-    "allow_aria": "{{tool}} erlauben (Taste Y)",
-    "deny_aria": "{{tool}} ablehnen (Taste N)",
-    "always_allow_aria": "{{tool}} immer erlauben (Taste A)",
-    "shortcut_allow": "Y",
-    "shortcut_deny": "N",
-    "shortcut_always": "A",
+    "allow_aria": "{{tool}} erlauben",
+    "deny_aria": "{{tool}} ablehnen",
+    "always_allow_aria": "{{tool}} immer erlauben",
     "queued_suffix": "{{tool}} · {{count}} weitere",
     "awaiting_detail": "Wartet auf Freigabe",
-    "high_risk_badge": "Hohes Risiko"
+    "high_risk_badge": "Hohes Risiko",
+    "allow_once": "Einmal erlauben",
+    "confirm_always": "Immer erlauben bestätigen",
+    "failed": "Senden fehlgeschlagen. Bitte im Terminal prüfen."
   },
   "question": {
     "asking": "{{agent}} fragt",
@@ -225,7 +226,8 @@
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
     "tokens_today": "{{value}} Token heute",
-    "agy_cli_quota_hint": "5h/7d-Ringe über agy CLI statusLine"
+    "agy_cli_quota_hint": "5h/7d-Ringe über agy CLI statusLine",
+    "remaining_title": "Restkontingent"
   },
   "session_history": {
     "resume": "Fortsetzen",
@@ -425,13 +427,15 @@
     "tabs": {
       "sessions": "Sitzungen",
       "cost": "Kosten & Limit",
+      "speed": "Token-Tempo",
       "translator": "Übersetzer",
       "doctor": "Hook-Setup",
       "settings": "Einstellungen",
       "guide": "Anleitung",
       "about": "Über"
     },
-    "shortcut_hint": "Esc zum Schließen"
+    "shortcut_hint": "Esc zum Schließen",
+    "workbench": "Arbeitsbereich"
   },
   "sessions_view": {
     "title": "Agent-übergreifender Verlauf",
@@ -443,6 +447,33 @@
     "focus_button": "Fokus",
     "all_projects": "Alle Projekte",
     "empty_search": "Keine passenden Sitzungen"
+  },
+  "speed": {
+    "method": "Berechnung",
+    "generation": "Generierung",
+    "request": "Mit Wartezeit",
+    "range": "Zeitraum",
+    "today": "Heute",
+    "week": "7 Tage",
+    "month": "30 Tage",
+    "average": "Gewichteter Mittelwert",
+    "samples": "Anfragen",
+    "output": "Ausgabe",
+    "median": "Median",
+    "models": "Modellvergleich",
+    "mean": "Ø",
+    "elapsed": "Dauer",
+    "trend": "Ausgabetempo pro Anfrage",
+    "recent": "Letzte {{count}}",
+    "updated": "Aktualisiert: {{time}}",
+    "failed": "Lokale Daten konnten nicht gelesen werden. Bitte aktualisieren.",
+    "skipped": "Teilergebnis: {{count}} unlesbare Dateien übersprungen.",
+    "empty": "Keine passenden Anfragen",
+    "request_only": "Weitere Modelle mit Wartezeit: {{count}}",
+    "requirements": "Zeitraum verlängern oder in Codex bzw. Claude Code eine Anfrage mit mindestens 200 Ausgabetokens abschließen.",
+    "formula": "Schätzung aus lokalen Protokollen ab 200 Ausgabetokens. Mittelwert = gesamte Ausgabe ÷ Gesamtzeit. Median und P90 sind das 50. und 90. Perzentil der Einzelwerte.",
+    "generation_hint": "Generierung: ab dem ersten Token. Nur Anfragen mit ermittelbarem Zeitpunkt des ersten Tokens zählen.",
+    "request_hint": "Mit Wartezeit: vom Beginn der Anfrage bis zum Ende der Ausgabe, einschließlich der Wartezeit auf das erste Token."
   },
   "cost_view": {
     "title": "Kosten- & Kontingent-Übersicht",
@@ -542,8 +573,9 @@
     "placement_flush_top": "Bündig am oberen Rand",
     "placement_floating_top": "Schwebende Pille",
     "glass_label": "Design",
-    "glass_obsidian": "Obsidian (Tiefdunkel)",
-    "glass_frosted": "Mattglas (Transparent)",
+    "glass_obsidian": "Obsidian (Warmes Gold)",
+    "glass_frosted": "Mattglas (Klassisch)",
+    "glass_ice": "Eisnebel (Blau)",
     "glass_light": "Helles Mattglas (Hell)",
     "glass_pure_black": "Tiefschwarz (OLED)",
     "glass_clear": "Klar (transparent)",
@@ -575,8 +607,8 @@
     "shortcut_selection_label": "Auswahl / Zwischenablage übersetzen",
     "shortcut_screenshot_label": "Screenshot-OCR übersetzen",
     "shortcut_palette_label": "Spotlight-Palette umschalten",
-    "collapsed_quota_ring_label": "Kontingent-Ring (eingeklappt)",
-    "collapsed_quota_ring_desc": "Verbleibendes Abo-Kontingent als Ring um das linke Agent-Symbol anzeigen",
+    "collapsed_quota_ring_label": "Kontingentringe",
+    "collapsed_quota_ring_desc": "Zeigt das Restkontingent um Agenten- und Statussymbol an.",
     "collapsed_top_rounding_label": "Abgerundete obere Ecken (eingeklappt)",
     "collapsed_top_rounding_desc": "Rundet die oberen linken/rechten Ecken der eingeklappten, oben bündigen Pille ab; aus lässt sie eckig",
     "collapsed_quota_ring_mode_five_hour": "5h-Kontingent",
@@ -607,7 +639,8 @@
     "right_ear_style_label": "Rechter Status-Icon-Stil",
     "right_ear_style_desc": "Wähle, wie Statussymbole im rechten Kontingent-Ring dargestellt werden",
     "right_ear_style_minimal": "Minimale Symbole",
-    "right_ear_style_solid": "Gefüllte Badges"
+    "right_ear_style_solid": "Gefüllte Badges",
+    "collapsed_quota_percent_label": "Beim Ausklappen Prozentwerte anzeigen"
   },
   "demo": {
     "badge": "Browser-Vorschau",
@@ -656,7 +689,7 @@
     "title": "Toprail Anleitung & Symbol-Legende",
     "subtitle": "Kurzreferenz für eingeklappte Kapsel-Ringe, rechte Statussymbole, Gesten und Tastenkürzel",
     "section_capsule": "Eingeklappte Kapsel & Doppel-Kontingent-Ringe",
-    "capsule_desc": "Beide Enden zeigen Live-Abo-Kontingente symmetrisch an, während die Mitte kompakt bleibt.",
+    "capsule_desc": "Beim Aufziehen weichen die Symbole den Angaben 5h / 7d. Ein Klick auf einen Ring zeigt die Rücksetzzeit.",
     "left_ring_title": "Linker Ring · Primär (5h / Monat)",
     "left_ring_desc": "Umgibt das aktive Agent-Symbol mit dem verbleibenden 5-Stunden- oder Primär-Kontingent.",
     "right_ring_title": "Rechter Ring · Sekundär (7d / Extra)",
@@ -693,7 +726,7 @@
     "context_bar_desc": "Normal (<60%), hoch (60%–85% Bernstein), nahe Limit (>85% Rot).",
     "section_gestures": "Gesten & Kapsel-Steuerung",
     "gesture_hover_title": "Hover & Klick",
-    "gesture_hover_desc": "Über die kompakte Pille fahren für kurze Statusvorschau; klicken öffnet die volle Widget-Leiste.",
+    "gesture_hover_desc": "Mit der Maus den Status einblenden. Ein Ring öffnet die Kontingentdetails, die Mitte die Anfrage oder die Widgets.",
     "gesture_autotuck_title": "3,2s Auto-Einklappen",
     "gesture_autotuck_desc": "Nach dem Einklappen oder Statusmeldungen bleibt der Kompaktmodus 3,2s gestreckt und fährt dann zurück.",
     "gesture_drag_title": "Lang drücken zum Verschieben",

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Play, Search, X } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Play, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AgentBrandIcon, getAgentAccentColor } from '@/components/AgentIcons';
 import { getSessionAgentFilterIds } from '@/lib/agentPriority';
@@ -16,11 +16,13 @@ import type { AgentId, SessionHistoryEntry } from '@/types/protocol';
 interface ViewProps {
   compact?: boolean;
   onClose?: () => void;
+  onReview?: () => void;
 }
 
-export function SessionManagerView({ compact = false, onClose }: ViewProps) {
+export function SessionManagerView({ compact = false, onClose, onReview }: ViewProps) {
   const { t, i18n } = useTranslation();
-  const { recentSessions, nowMs, resumeSession, focusSession } = useHudStore();
+  const { recentSessions, nowMs, resumeSession, focusSession, fleet } = useHudStore();
+  const pending = fleet.pending_approvals[0];
 
   const [queryText, setQueryText] = useState('');
   const [agentFilter, setAgentFilter] = useState<AgentId | null>(null);
@@ -100,7 +102,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
           />
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 max-w-full overflow-x-auto toprail-scroll">
           <button
             type="button"
             onClick={() => setAgentFilter(null)}
@@ -143,7 +145,7 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
             value={projectFilter ?? ''}
             onChange={(e) => setProjectFilter(e.target.value || null)}
             aria-label={t('sessions_view.all_projects')}
-            className="bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1.5 text-[13px] text-white/90 outline-none"
+            className="max-w-full truncate bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1.5 text-[13px] text-white/90 outline-none"
           >
             <option value="" className="bg-slate-900">
               {t('sessions_view.all_projects')}
@@ -159,6 +161,17 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
 
       {/* Results list */}
       <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1 flex flex-col gap-1.5">
+        {pending && onReview && !queryText && !agentFilter && !projectFilter && (
+          <button type="button" onClick={onReview} className="tr-pending-session">
+            <AgentBrandIcon agentId={pending.agent_id} size={18} />
+            <span>
+              <b>{agentName(pending.agent_id)} · {t('hud.peek_approval', { tool: pending.tool_name })}</b>
+              {pending.summary && <small>{pending.summary}</small>}
+            </span>
+            <strong>{t('hud.review')}</strong>
+            <ChevronRight size={15} aria-hidden />
+          </button>
+        )}
         {results.length === 0 ? (
           <div className="flex items-center justify-center flex-1 text-[13.5px] text-white/50">
             {t('sessions_view.empty_search')}
@@ -179,10 +192,10 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: dot }} />
                     <AgentBrandIcon agentId={entry.agent_id} size={13} />
-                    <span className="text-[12.5px] font-bold shrink-0" style={{ color: dot }}>
+                    <span className="text-[12px] max-w-[32%] font-semibold truncate shrink-0" title={entry.project_name}>
                       {entry.project_name}
                     </span>
-                    <span className="text-[14px] font-semibold text-white truncate">
+                    <span className="text-[14px] font-semibold text-white truncate" title={entry.title}>
                       {entry.title}
                     </span>
                   </div>
@@ -191,9 +204,9 @@ export function SessionManagerView({ compact = false, onClose }: ViewProps) {
                     <p className="text-[12.5px] text-white/55 truncate ps-3.5">{entry.snippet}</p>
                   )}
 
-                  <div className="flex items-center gap-2.5 text-[11.5px] text-white/45 tabular-nums ps-3.5">
+                  <div className="tr-session-meta flex items-center gap-2 text-[11.5px] text-white/55 tabular-nums ps-3.5">
                     <span>{agentName(entry.agent_id)}</span>
-                    {entry.model && <span className="font-mono">{entry.model}</span>}
+                    {entry.model && <span className="font-mono truncate" title={entry.model}>{entry.model}</span>}
                     <span>{t('sessions_view.messages_count', { count: entry.message_count })}</span>
                     <span>
                       {t('sessions_view.tokens_count', {

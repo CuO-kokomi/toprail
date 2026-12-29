@@ -1,0 +1,277 @@
+/* Preserve 1.2.3's frosted identifier, native tint and fallback. Ice uses
+   the same platform blur but adds a separate blue diffusion layer. */
+[data-glass-theme="frosted"] {
+  --toprail-glass-bg: rgba(24, 28, 40, 0.68);
+  --toprail-glass-pill: rgba(5, 6, 9, 0.96);
+  --toprail-glass-blur: 36px;
+  --toprail-card-bg: rgba(255, 255, 255, 0.14);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.185);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.095);
+  --toprail-border: rgba(255, 255, 255, 0.1);
+  --toprail-border-strong: rgba(255, 255, 255, 0.16);
+  --toprail-rim-top: rgba(255, 255, 255, 0.08);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.04);
+  --toprail-rim-bottom: rgba(255, 255, 255, 0.01);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.1);
+  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
+}
+[data-native-vibrancy="true"][data-glass-theme="frosted"] {
+  --toprail-glass-bg: rgba(0, 0, 0, 0.08);
+  --toprail-glass-pill: rgba(0, 0, 0, 0.96);
+  --toprail-card-bg: rgba(255, 255, 255, 0.14);
+  --toprail-card-bg-hover: rgba(255, 255, 255, 0.19);
+  --toprail-tile-bg: rgba(255, 255, 255, 0.1);
+  --toprail-rim-top: rgba(255, 255, 255, 0.08);
+  --toprail-rim-mid: rgba(255, 255, 255, 0.04);
+  --toprail-rim-bottom: rgba(255, 255, 255, 0.01);
+  --toprail-card-rim-top: rgba(255, 255, 255, 0.1);
+  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
+}
+[data-platform="windows"][data-native-vibrancy="false"][data-glass-theme="frosted"] {
+  --toprail-glass-bg: rgba(24, 28, 40, 0.9);
+}
+
+.tr-swatch[data-swatch="frosted"] {
+  color: #79e1d2;
+  background: linear-gradient(142deg, #525662, #20232c);
+  box-shadow: inset 0 1px 0 #ffffff42, inset 0 0 0 1px #ffffff22;
+}
+@container workbench (min-width: 734px) {
+  .tr-theme-options { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+/* Actual surface recipes are shared with the little samples in Appearance.
+   Keep tint separate from the reflected light so native blur still shows
+   through; neither texture requires a moving filter or a sampled wallpaper. */
+[data-glass-theme="obsidian"], [data-swatch="obsidian"] {
+  --toprail-glass-bg: rgb(17 17 19 / .96);
+  --toprail-glass-pill: rgb(18 17 19 / .97);
+  --toprail-glass-blur: 18px;
+  --toprail-accent: #f0c993;
+  --toprail-hover-ink: #fffaf3;
+  --toprail-ctx-normal: #cdc8c1;
+  --toprail-card-bg: rgb(50 49 50 / .74);
+  --toprail-card-bg-hover: rgb(64 61 59 / .84);
+  --toprail-tile-bg: rgb(255 244 227 / .065);
+  --toprail-border: rgb(246 226 202 / .10);
+  --toprail-border-strong: rgb(246 226 202 / .19);
+  --toprail-ring-empty: rgb(249 235 216 / .14);
+  --tr-rail-bg: rgb(10 9 11 / .43);
+  --tr-recess: rgb(4 4 6 / .50);
+  --tr-action-ink: #271907;
+  --tr-action-hover: #ffdbab;
+  --tr-menu: #1b1a1c;
+  /* Near-black volcanic glass: a polished cut at either edge, not the
+     bright white crown of the OLED theme. Keep the centre quiet for text. */
+  --tr-light:
+    linear-gradient(119deg, rgb(240 201 147 / .09), transparent 25%, transparent 74%, rgb(255 240 211 / .036) 74.3%, transparent 95%),
+    linear-gradient(117deg, transparent 10%, rgb(234 207 176 / .047) 20%, transparent 20.4%),
+    radial-gradient(60% 115% at 100% 110%, rgb(185 123 69 / .135), transparent 73%);
+  --tr-edge: linear-gradient(118deg, #ffdfadbd, #f7debd26 25%, #eee7ec12 53%, #edc3824a 82%, #f8d8b58a);
+  --tr-card-edge: rgb(255 236 212 / .11);
+  --tr-surface-shadow: 0 16px 34px -13px #20171159, 0 3px 8px -3px #120b0752;
+}
+
+[data-glass-theme="ice"], [data-swatch="ice"] {
+  --toprail-glass-bg: rgb(23 44 73 / .885);
+  --toprail-glass-pill: rgb(23 45 75 / .865);
+  --toprail-glass-blur: 38px;
+  --toprail-accent: #a5edff;
+  --toprail-hover-ink: #f8fdff;
+  --toprail-ctx-normal: #e5f2ff;
+  --toprail-state-running: #93f6ce;
+  --toprail-state-thinking: #e7d4ff;
+  --toprail-state-compacting: #9af2ff;
+  --toprail-state-approval: #ffd39a;
+  --toprail-state-question: #ffc7e5;
+  --toprail-state-waiting: #ffdf96;
+  --toprail-state-idle: #d1e3f7;
+  --toprail-state-error: #ffb9c4;
+  --toprail-state-disconnected: #bed0e4;
+  --toprail-card-bg: rgb(194 226 255 / .094);
+  --toprail-card-bg-hover: rgb(205 234 255 / .143);
+  --toprail-tile-bg: rgb(213 235 255 / .093);
+  --toprail-border: rgb(223 244 255 / .16);
+  --toprail-border-strong: rgb(223 244 255 / .29);
+  --toprail-ring-empty: rgb(231 247 255 / .20);
+  --tr-rail-bg: rgb(14 39 67 / .23);
+  --tr-recess: rgb(7 28 55 / .25);
+  --tr-action-ink: #0b3546;
+  --tr-action-hover: #c7f5ff;
+  --tr-menu: #354d67;
+  /* Broad, diffuse pools of skylight. The stronger base tint on platforms
+     without a compositor keeps the ink readable even over a white window. */
+  --tr-light:
+    url('./assets/frost-grain.svg'),
+    radial-gradient(74% 120% at 1% -8%, rgb(101 224 240 / .25), transparent 74%),
+    radial-gradient(68% 140% at 102% 92%, rgb(171 161 252 / .245), transparent 76%),
+    linear-gradient(161deg, rgb(231 248 255 / .10), transparent 41%, rgb(38 97 155 / .14));
+  --tr-edge: linear-gradient(152deg, #f3ffffdb, #d2fbff56 32%, #dcf4ff26 72%, #d6dcffb8);
+  --tr-card-edge: rgb(224 248 255 / .245);
+  --tr-surface-shadow: 0 16px 32px -12px #1c314c4a, 0 4px 9px -4px #112d483d,
+    inset 0 2px 5px #e0faff18, inset 0 -1px 3px #badfff16;
+}
+
+/* Both native renderers already provide the blur and a dark tone. */
+[data-glass-theme="ice"][data-native-vibrancy="true"] {
+  --toprail-glass-bg: rgb(46 75 109 / .58);
+  --toprail-glass-pill: rgb(48 79 110 / .62);
+}
+[data-glass-theme="obsidian"][data-native-vibrancy="true"] {
+  --toprail-glass-bg: rgb(17 16 18 / .85);
+  --toprail-glass-pill: rgb(18 17 19 / .89);
+}
+[data-glass-theme="ice"][data-platform="windows"][data-native-vibrancy="false"] {
+  --toprail-glass-bg: rgb(50 73 99 / .96);
+  --toprail-glass-pill: rgb(49 72 98 / .96);
+}
+
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .toprail-glass {
+  background-color: var(--toprail-glass-bg);
+  background-image: var(--tr-light);
+  box-shadow: var(--tr-surface-shadow);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .toprail-glass[data-hud-expanded="false"] {
+  background-color: var(--toprail-glass-pill);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .toprail-glass::before {
+  background: var(--tr-edge);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .toprail-glass[data-square-top-corners="true"]::before {
+  padding-top: 0;
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .toprail-popover-glass {
+  background: var(--tr-light), var(--tr-menu);
+  box-shadow: inset 0 0 0 1px var(--toprail-border-strong), var(--tr-surface-shadow);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) :is(.toprail-card, .toprail-tile, .tr-quota-view article) {
+  box-shadow:
+    inset 0 1px 0 var(--tr-card-edge),
+    inset 0 0 0 1px var(--toprail-border),
+    0 3px 9px -5px rgb(0 7 20 / .18);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) :is(.toprail-card, .toprail-tile) .toprail-tile {
+  box-shadow: inset 0 0 0 1px var(--toprail-border);
+  background-color: var(--tr-recess);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .tr-rail nav button[aria-current="page"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tr-link) 22%, transparent);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .tr-review-summary svg {
+  color: var(--toprail-accent);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .tr-review footer .tr-review-primary:not([data-persistent="true"]) {
+  background-color: var(--toprail-accent);
+  color: var(--tr-action-ink);
+}
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .tr-review footer .tr-review-primary:not([data-persistent="true"]):hover {
+  background-color: var(--tr-action-hover);
+}
+
+/* Preserve the existing brand and warning hues. Lift low-contrast secondary
+   ink only on these tinted plates, not on buttons with their own fill. */
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"])
+  :where(.text-white\/30,.text-white\/35,.text-white\/40,.text-white\/45,.text-white\/50,.text-white\/55) {
+  color: color-mix(in srgb, var(--toprail-ctx-normal) 90%, transparent);
+}
+[data-glass-theme="ice"] :where(.text-white\/60,.text-white\/65,.text-white\/70) {
+  color: var(--toprail-ctx-normal);
+}
+[data-glass-theme="ice"] :is(.tr-capsule, .tr-quota-view) {
+  --tr-primary: #5eede0;
+  --tr-secondary: #d7c0ff;
+}
+[data-glass-theme="ice"] .tr-capsule-line span { opacity: 1; }
+[data-glass-theme="ice"] .tr-pending-session strong { background: rgb(56 32 8 / .34); color: #ffdcaa; }
+[data-glass-theme="ice"] [data-right-ear-glyph="minimal"].text-orange-400 { color: var(--toprail-state-approval); }
+[data-glass-theme="ice"] .tr-session-meta .text-emerald-300\/85 { color: #aeffdb; }
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) .tr-page :is(input, textarea)::placeholder {
+  color: color-mix(in srgb, var(--toprail-ctx-normal) 78%, transparent);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-glass-theme="ice"] .toprail-glass {
+    --toprail-glass-bg: #263f59;
+    --toprail-glass-pill: #253f57;
+    --tr-light: none;
+  }
+  [data-glass-theme="obsidian"] .toprail-glass {
+    --toprail-glass-bg: #151416;
+    --toprail-glass-pill: #121113;
+    --tr-light: none;
+  }
+}
+
+/* Surface controls in Settings and browser preview. */
+.tr-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  width: 58px;
+  height: 23px;
+  padding-inline: 8px;
+  color: var(--toprail-accent);
+  background: var(--tr-light), var(--toprail-glass-pill);
+  box-shadow: inset 0 1px 0 var(--tr-card-edge), inset 0 0 0 1px var(--toprail-border-strong);
+  border-radius: 99px;
+}
+.tr-swatch[data-swatch="ice"] { --toprail-glass-pill: #415c7d; }
+.tr-swatch[data-swatch="light"] {
+  color: #0669ae; background: linear-gradient(145deg, #fff, #dbeafe);
+  box-shadow: inset 0 0 0 1px #0f172a30, inset 0 1px 0 #fff;
+}
+.tr-swatch[data-swatch="pure_black"] {
+  color: white; background: linear-gradient(#242631, #030406 48%, black);
+  box-shadow: inset 0 1px 0 #ffffff90, inset 0 0 0 1px #ffffff45;
+}
+.tr-swatch[data-swatch="clear"] {
+  color: currentColor; background: linear-gradient(135deg, #94a3b85c, #0f172a38 52%, #ffffff47);
+  box-shadow: inset 0 0 0 1px #94a3b875;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toprail-glass, .toprail-tile, .tr-rail, .tr-review-summary, .tr-quota-view article {
+    transition: background-color .18s ease-out, color .16s ease-out;
+  }
+  .tr-page { animation: tr-page-in .18s cubic-bezier(.2,.75,.25,1); }
+  .tr-rail nav button { transition: background-color .16s, box-shadow .16s, color .16s; }
+  .tr-rail nav button:active, .tr-review footer button:active { transform: scale(.985); }
+  .tr-review footer button { transition: background-color .14s, transform .14s; }
+  .tr-quota-view [role="meter"] i { transition: width .32s ease-out; }
+}
+@keyframes tr-page-in {
+  from { opacity: .45; transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toprail-glass *, .toprail-glass, .toprail-pill-glass *, .toprail-popover-glass * {
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
+}
+
+/* Browser-only surface comparator (never mounted in a native window). */
+.tr-demo-materials { padding: 4px; color: var(--toprail-hover-ink); }
+.tr-demo-dock button { cursor: pointer; }
+.tr-demo-locale { padding: 3px 5px; color: var(--toprail-hover-ink); font-size: 11px; cursor: pointer; }
+.tr-demo-materials { flex-wrap: wrap; justify-content: center; }
+.tr-demo-materials button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 570;
+  line-height: 1.4;
+  padding: 6px 9px;
+  border-radius: 20px;
+  transition: color .14s, background-color .14s;
+}
+.tr-demo-materials button:hover { background-color: var(--toprail-card-bg-hover); }
+.tr-demo-materials button[aria-pressed="true"] {
+  color: var(--toprail-accent);
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 32%, transparent);
+}
+.tr-demo-materials .tr-swatch { width: 15px; height: 15px; padding: 0; }
+/* Let wrapped demo labels reserve exactly their own height. */
+.toprail-demo-backdrop { display: flex; flex-direction: column; }
+.toprail-demo-backdrop > :first-child { flex: 1; min-height: 0; }

@@ -110,7 +110,8 @@
     "peek_queued": "+{{count}} 待機中",
     "scroll_left": "ウィジェットを左へスクロール",
     "scroll_right": "ウィジェットを右へスクロール",
-    "quota_ring_tooltip": "{{agent}} クォータ：残り {{remaining}}%（{{window}}）"
+    "quota_ring_tooltip": "{{agent}} クォータ：残り {{remaining}}%（{{window}}）",
+    "review": "承認待ち"
   },
   "approval": {
     "title": "権限の承認が必要",
@@ -118,15 +119,15 @@
     "deny": "拒否",
     "always_allow": "常に許可",
     "dismiss_to_terminal": "端末で対応",
-    "allow_aria": "{{tool}} を許可（キー Y）",
-    "deny_aria": "{{tool}} を拒否（キー N）",
-    "always_allow_aria": "{{tool}} を常に許可（キー A）",
-    "shortcut_allow": "Y",
-    "shortcut_deny": "N",
-    "shortcut_always": "A",
+    "allow_aria": "{{tool}} を許可",
+    "deny_aria": "{{tool}} を拒否",
+    "always_allow_aria": "{{tool}} を常に許可",
     "queued_suffix": "{{tool}} · 他 {{count}} 件待機",
     "awaiting_detail": "承認待ち",
-    "high_risk_badge": "高リスク"
+    "high_risk_badge": "高リスク",
+    "allow_once": "今回のみ許可",
+    "confirm_always": "常に許可を確定",
+    "failed": "送信に失敗しました。ターミナルで確認してください。"
   },
   "question": {
     "asking": "{{agent}} からの質問",
@@ -225,7 +226,8 @@
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
     "tokens_today": "本日 {{value}} トークン",
-    "agy_cli_quota_hint": "5h/7d 枠は agy CLI statusLine で取得"
+    "agy_cli_quota_hint": "5h/7d 枠は agy CLI statusLine で取得",
+    "remaining_title": "残りの利用枠"
   },
   "session_history": {
     "resume": "再開",
@@ -425,13 +427,15 @@
     "tabs": {
       "sessions": "セッション",
       "cost": "コスト・残量",
+      "speed": "トークン速度",
       "translator": "翻訳",
       "doctor": "Hook 設定",
       "settings": "設定",
       "guide": "ガイド",
       "about": "情報"
     },
-    "shortcut_hint": "Esc で閉じる"
+    "shortcut_hint": "Esc で閉じる",
+    "workbench": "ワークスペース"
   },
   "sessions_view": {
     "title": "クロスエージェント履歴",
@@ -443,6 +447,33 @@
     "focus_button": "移動",
     "all_projects": "全プロジェクト",
     "empty_search": "該当するセッションがありません"
+  },
+  "speed": {
+    "method": "計算方法",
+    "generation": "生成のみ",
+    "request": "待機込み",
+    "range": "期間",
+    "today": "今日",
+    "week": "7 日",
+    "month": "30 日",
+    "average": "加重平均速度",
+    "samples": "リクエスト",
+    "output": "出力",
+    "median": "中央値",
+    "models": "モデル比較",
+    "mean": "平均",
+    "elapsed": "所要時間",
+    "trend": "リクエスト別の出力速度",
+    "recent": "直近 {{count}} 件",
+    "updated": "更新 {{time}}",
+    "failed": "ローカル記録の読み込みに失敗しました。再度更新してください。",
+    "skipped": "読み取れないファイル {{count}} 件を除いた結果です。",
+    "empty": "該当する記録がありません",
+    "request_only": "待機込みで表示できる他のモデル：{{count}} 件",
+    "requirements": "期間を延ばすか、Codex または Claude Code で 200 トークン以上の出力を生成してください。",
+    "formula": "ローカルログから出力が 200 トークン以上のリクエストを推定。平均は総出力÷総時間。中央値と P90 は速度の 50、90 パーセンタイルです。",
+    "generation_hint": "生成のみ：最初のトークンから計測。開始時刻を推定できる記録のみ集計します。",
+    "request_hint": "待機込み：リクエスト開始から出力完了まで、最初のトークンの待ち時間を含めます。"
   },
   "cost_view": {
     "title": "統合コスト・クォータ画面",
@@ -542,8 +573,9 @@
     "placement_flush_top": "画面上端に密着",
     "placement_floating_top": "フローティングピル",
     "glass_label": "テーマ",
-    "glass_obsidian": "オブシディアン（深色）",
-    "glass_frosted": "フロスト（透過）",
+    "glass_obsidian": "オブシディアン（シャンパンゴールド）",
+    "glass_frosted": "すりガラス（従来）",
+    "glass_ice": "氷霧ガラス（ブルー）",
     "glass_light": "ライトフロスト（明色）",
     "glass_pure_black": "ピッチブラック（OLED）",
     "glass_clear": "クリア（透明）",
@@ -575,8 +607,8 @@
     "shortcut_selection_label": "選択テキスト / クリップボード翻訳",
     "shortcut_screenshot_label": "スクリーンショット OCR 翻訳",
     "shortcut_palette_label": "パレットを切り替え",
-    "collapsed_quota_ring_label": "折りたたみ時の残量リング",
-    "collapsed_quota_ring_desc": "折りたたみ時の左側エージェントアイコン周囲に残りサブスクリプション枠を表示",
+    "collapsed_quota_ring_label": "利用枠リング",
+    "collapsed_quota_ring_desc": "エージェントと状態のアイコンの周囲に利用枠の残量を表示します。",
     "collapsed_top_rounding_label": "格納時の上部角丸",
     "collapsed_top_rounding_desc": "画面上端に密着した格納ピルの左上/右上を角丸にします。オフなら直角のままです",
     "collapsed_quota_ring_mode_five_hour": "5時間クォータ",
@@ -607,7 +639,8 @@
     "right_ear_style_label": "右側ステータスアイコン形式",
     "right_ear_style_desc": "右側の残量リング内に表示するステータスアイコンのスタイルを選択",
     "right_ear_style_minimal": "ミニマル記号",
-    "right_ear_style_solid": "ソリッドバッジ"
+    "right_ear_style_solid": "ソリッドバッジ",
+    "collapsed_quota_percent_label": "横に広げたときに割合を表示"
   },
   "demo": {
     "badge": "ブラウザプレビュー",
@@ -656,7 +689,7 @@
     "title": "Toprail ガイド＆ビジュアル凡例",
     "subtitle": "折りたたみカプセルの残量リング、右側ステータスアイコン、操作とショートカットの早見表",
     "section_capsule": "折りたたみカプセル＆デュアル残量リング",
-    "capsule_desc": "左右両端にサブスクリプション残量リングを対称表示し、中央をコンパクトに保ちます。",
+    "capsule_desc": "広げるとアイコンが 5h / 7d に切り替わります。リングを押すとリセット時刻を確認できます。",
     "left_ring_title": "左リング · プライマリ（5h / 月間）",
     "left_ring_desc": "アクティブなエージェントアイコンを囲み、5時間枠または主ウィンドウの残量を表示。",
     "right_ring_title": "右リング · セカンダリ（7d / 追加枠）",
@@ -693,7 +726,7 @@
     "context_bar_desc": "通常（<60%）、注意（60%–85% アンバー）、上限間近（>85% ローズ）。",
     "section_gestures": "ジェスチャー＆カプセル操作",
     "gesture_hover_title": "ホバー＆クリック",
-    "gesture_hover_desc": "コンパクトピルにカーソルを合わせると横展開して状態を確認、クリックで全ウィジェットを展開。",
+    "gesture_hover_desc": "ホバーすると状態が1行で表示されます。リングで利用枠の詳細を、中央で承認画面またはウィジェットを開きます。",
     "gesture_autotuck_title": "3.2秒 自動収納",
     "gesture_autotuck_desc": "折りたたみ直後や状態変化時は3.2秒間横展開を維持し、その後スムーズに収まります。",
     "gesture_drag_title": "長押しで位置調整",

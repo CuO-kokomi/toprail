@@ -1,15 +1,16 @@
 import { hasBlur, hudTheme } from '@/lib/appearance';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { DemoPreviewDock } from '@/components/DemoPreviewDock';
 import { HudShell } from '@/components/HudShell';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { OverlayTab } from '@/types/protocol';
+import type { OverlayTab, QuotaFocus } from '@/types/protocol';
 import { OverlayShell } from '@/views/OverlayShell';
 
 const OVERLAY_TABS: readonly OverlayTab[] = [
   'sessions',
   'cost',
+  'speed',
   'translator',
   'doctor',
   'settings',
@@ -90,7 +91,11 @@ export default function App() {
         },
         onHudContextAction: (action) => {
           const store = useHudStore.getState();
-          if (action === 'toggle_lock') {
+          if (action === 'review_approval') {
+            if (parseHashRoute(window.location.hash).shell === 'hud' && store.fleet.pending_approvals.length) {
+              store.setInlineMode('approval');
+            }
+          } else if (action === 'toggle_lock') {
             const nextLocked = !store.locked;
             store.setLocked(nextLocked);
             if (nextLocked && !store.expanded) {
@@ -158,7 +163,7 @@ export default function App() {
       : isMacPlatform || isWindowsPlatform);
 
   // Reflect active glass theme & native behind-window vibrancy on document root for CSS tokens.
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.glassTheme = activeTheme;
     document.documentElement.dataset.nativeVibrancy = usesNativeVibrancy ? 'true' : 'false';
     // With no native blur to hide desktop text, the Windows fallback needs a denser tint than the
@@ -167,9 +172,9 @@ export default function App() {
       inTauri && isWindowsPlatform ? 'windows' : 'other';
   }, [inTauri, isWindowsPlatform, activeTheme, usesNativeVibrancy]);
 
-  const switchDemoShell = (shell: 'hud' | 'overlay', tab?: OverlayTab) => {
+  const switchDemoShell = (shell: 'hud' | 'overlay', tab?: OverlayTab, focus?: QuotaFocus) => {
     if (tab) {
-      setOverlayTab(tab);
+      setOverlayTab(tab, focus);
     }
     setRoute({ shell, tab });
     if (typeof window !== 'undefined') {
@@ -191,14 +196,14 @@ export default function App() {
         />
       ) : (
         <HudShell
-          onOpenOverlayPreview={!inTauri ? (tab) => switchDemoShell('overlay', tab) : undefined}
+          onOpenOverlayPreview={!inTauri ? (tab, focus) => switchDemoShell('overlay', tab, focus) : undefined}
         />
       )}
 
       {!inTauri && (
         <DemoPreviewDock
           previewShell={route.shell}
-          onSwitchShell={(shell) => switchDemoShell(shell)}
+          onSwitchShell={switchDemoShell}
         />
       )}
     </div>

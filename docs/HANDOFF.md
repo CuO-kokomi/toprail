@@ -1,18 +1,18 @@
 # Toprail 项目交接文档（Handoff Guide）
 
-更新：2026-12-28 · 版本：v1.2.3 · [代码](https://github.com/CuO-kokomi/toprail) · [发布](https://github.com/CuO-kokomi/toprail/releases) · [CI](https://github.com/CuO-kokomi/toprail/actions)
+更新：2026-12-29 · 版本：v1.3.0 · [代码](https://github.com/CuO-kokomi/toprail) · [发布](https://github.com/CuO-kokomi/toprail/releases) · [CI](https://github.com/CuO-kokomi/toprail/actions)
 
 ## 1. 版本和验证
 
 - Rust 工作区七个 crate，Tauri v2 + React 19。安装包由标签构建；本地只存放 Mac DMG。Windows x64、Linux amd64/arm64 从 GitHub Releases 下载。版本是否已发布及 CI 结果以对应标签和提交为准。
 - 切勿使用旧的 dist-windows 产物。恢复缓存后如遇构建脚本执行权限错误，先确认 target 是 Cargo 产物目录，再清理缓存并重建，不要批量给文件添加执行权限。
-- 10 种语言、639 条文案。UI 测试覆盖快捷键、所有主题组合、Hook 诊断分组和本地翻译报错。
+- 10 种语言、670 条文案。UI 测试覆盖快捷键、胶囊宽度与额度周期、模型速度筛选、所有主题组合、Hook 诊断分组和本地翻译报错。
 
 ## 2. 仓库结构与技术栈
 
 ```text
 .
-├── Cargo.toml                         # Rust Workspace（version = "1.2.3"）
+├── Cargo.toml                         # Rust Workspace（version = "1.3.0"）
 ├── crates/
 │   ├── toprail-core/                  # 领域模型、AppSettings、状态机、LiteLLM 定价、windowing 几何计算
 │   ├── toprail-adapters/              # 8 个 Agent 适配器（含 WorkBuddy、Cursor、Kiro）

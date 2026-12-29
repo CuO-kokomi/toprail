@@ -95,6 +95,7 @@ pub fn run() {
             commands::get_agent_descriptors,
             commands::get_fleet_state,
             commands::get_cost_summary,
+            commands::get_token_speeds,
             commands::refresh_usage_telemetry,
             commands::resolve_approval,
             commands::answer_question,

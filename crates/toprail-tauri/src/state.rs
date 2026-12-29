@@ -57,6 +57,7 @@ pub struct DoctorReport {
 pub enum OverlayTab {
     Sessions,
     Cost,
+    Speed,
     Translator,
     Doctor,
     Settings,
@@ -66,8 +67,18 @@ pub enum OverlayTab {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct QuotaFocus {
+    pub agent_id: String,
+    pub window_id: String,
+    pub window_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OpenOverlayTabPayload {
     pub tab: OverlayTab,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quota_focus: Option<QuotaFocus>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_text: Option<String>,
     #[serde(default)]
@@ -129,6 +140,7 @@ pub struct AppState {
     pub overlay_positioned: AtomicBool,
     pub last_overlay_tab: Mutex<OverlayTab>,
     pub cost_summary: Mutex<CostSummary>,
+    pub speed_cache: Mutex<toprail_adapters::speed::SpeedCache>,
     pub settings: Mutex<AppSettings>,
     pub window_manager: Arc<ToprailWindowManager>,
     pub git: Mutex<GitWidgetService>,
@@ -202,6 +214,7 @@ impl AppState {
             overlay_positioned: AtomicBool::new(false),
             last_overlay_tab: Mutex::new(OverlayTab::Sessions),
             cost_summary: Mutex::new(CostSummary::default()),
+            speed_cache: Mutex::default(),
             settings: Mutex::new(settings),
             window_manager,
             git: Mutex::new(GitWidgetService::new()),
@@ -454,6 +467,26 @@ pub fn save_quick_launch_to_disk(slots: &[QuickLaunchSlot]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quota_selection_survives_the_overlay_event_without_affecting_legacy_events() {
+        let legacy: OpenOverlayTabPayload = serde_json::from_str(r#"{"tab":"cost"}"#).unwrap();
+        assert!(legacy.quota_focus.is_none());
+        let mut event = legacy;
+        event.quota_focus = Some(QuotaFocus {
+            agent_id: "codex".into(),
+            window_id: "7d".into(),
+            window_ids: vec!["5h".into(), "7d".into()],
+        });
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["quotaFocus"]["windowId"], "7d");
+        assert_eq!(json["quotaFocus"]["agentId"], "codex");
+        assert_eq!(json["quotaFocus"]["windowIds"][0], "5h");
+        assert_eq!(
+            serde_json::from_value::<OpenOverlayTabPayload>(json).unwrap(),
+            event
+        );
+    }
 
     #[test]
     fn wire_dtos_serialize_matching_frontend_protocol() {

@@ -376,7 +376,7 @@ export interface WidgetConfig {
 
 export type PlacementMode = 'flush_top' | 'floating_top';
 export type OverlayMode = 'centered_overlay' | 'inline_island';
-export type GlassTheme = 'obsidian' | 'frosted' | 'light' | 'pure_black' | 'clear';
+export type GlassTheme = 'obsidian' | 'frosted' | 'ice' | 'light' | 'pure_black' | 'clear';
 export type CollapsedQuotaRingMode = 'five_hour' | 'bottleneck';
 export type CollapsedGlassStyle = 'auto' | GlassTheme;
 export type RightEarIconStyle = 'minimal' | 'solid';
@@ -389,6 +389,7 @@ export interface AppSettings {
   peek_notifications: boolean;
   peek_on_status_change: boolean;
   show_collapsed_quota_ring: boolean;
+  show_collapsed_quota_percent: boolean;
   collapsed_quota_ring_mode: CollapsedQuotaRingMode;
   right_ear_icon_style?: RightEarIconStyle;
   flush_collapsed_top_rounded: boolean;
@@ -679,14 +680,24 @@ export interface MonitorMetrics {
 export type OverlayTab =
   | 'sessions'
   | 'cost'
+  | 'speed'
   | 'translator'
   | 'doctor'
   | 'settings'
   | 'guide'
   | 'about';
 
+// Cross-window selection contains only IDs. The receiving view reads current
+// values from its own usage snapshot instead of displaying stale percentages.
+export interface QuotaFocus {
+  agentId: AgentId;
+  windowId: string;
+  windowIds: string[];
+}
+
 export interface OpenOverlayTabPayload {
   tab: OverlayTab;
+  quotaFocus?: QuotaFocus;
   draftText?: string | null;
   autoRun?: boolean;
   focusInput?: boolean;
@@ -728,6 +739,7 @@ export interface UpdateStatus {
 export interface ContextMenuLabels {
   sessions: string;
   cost: string;
+  speed: string;
   translator: string;
   doctor: string;
   settings: string;
@@ -738,6 +750,7 @@ export interface ContextMenuLabels {
   placement_floating_top: string;
   glass_obsidian: string;
   glass_frosted: string;
+  glass_ice: string;
   glass_light: string;
   glass_pure_black: string;
   glass_clear: string;

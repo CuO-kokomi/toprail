@@ -19,6 +19,7 @@ pub mod gemini_cli;
 pub mod kiro;
 pub mod opencode;
 pub mod registry;
+pub mod speed;
 pub mod workbuddy;
 
 pub use antigravity::AntigravityAdapter;

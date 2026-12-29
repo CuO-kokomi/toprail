@@ -6,9 +6,9 @@
 
 <div align="center">
 
-**[下载 v1.2.3](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
+**[下载 v1.3.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
 
-v1.2.3 · macOS · Windows · Linux · [MIT 开源](LICENSE)
+v1.3.0 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 </div>
 
@@ -27,16 +27,16 @@ v1.2.3 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 ## 下载与快速开始
 
-| 系统 | [v1.2.3 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3) |
+| 系统 | [v1.3.0 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64_en-US.msi) |
-| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_arm64.deb) |
+| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64_en-US.msi) |
+| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_arm64.deb) |
 
 <details>
 <summary>macOS 首次打开提示「Toprail.app 已损坏」？</summary>
 
-v1.2.3 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
+v1.3.0 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
 
 ```bash
 xattr -cr /Applications/Toprail.app
@@ -46,7 +46,7 @@ xattr -cr /Applications/Toprail.app
 
 1. **启动 Toprail。** 默认采用「浅色毛玻璃 + 透底双图标极简胶囊」，首次启动自动跟随系统语言并接入已检测到的智能体。按 `⇧⌘K`（macOS）或 `Ctrl+Shift+K`（Windows / Linux）可打开命令面板或内置「使用说明」。
 2. **管理接入。** 随时在「Hook 诊断」中查看连接状态或一键接入/卸载 Hook。
-3. **开始一次任务。** 鼠标移到双图标极简胶囊上会先横向拉开成标准栏，点击展开完整组件；收到审批时，点绿色勾允许、红色叉拒绝。
+3. **开始一次任务。** 悬停在双图标胶囊上，查看单行状态与两侧剩余额度。点额度环可查看重置时间；点中间展开组件，有审批时先核对请求，再选「允许一次」或「拒绝」。从「工作台」进入会话、费用、翻译和设置。
 4. **调整外观与快捷键。** 收起时默认跟随主主题，也可以在同一张主题卡片下指定独立材质。点快捷键后直接按组合键，按 Esc 取消。Hook 诊断的“已配置”指配置存在，不代表会话正在运行。
 
 <details>
@@ -99,11 +99,16 @@ toprail doctor              # 检查 Hook 和本地连接
 
 - **配额**：圆环显示剩余百分比和重置倒计时。以片中 Codex 为例，5 小时窗口还剩 78%，7 天窗口还剩 59%。
 - **费用**：点击「今日 / 近 7 天 / 近 30 天」同步切换下方按智能体与按模型的明细，支持按「费用」或「Token 数」排行。标为 `API $` 的金额按 API 价格估算，**不是订阅账单**。
+- **Token 速度**：工作台中按智能体和模型对比今天、近 7 天或近 30 天的输出速度。点模型可查看加权均速（总输出 token ÷ 总秒数）、中位数、P90 和最近 24 次请求的明细。「仅生成」从可推算的首个输出开始计时；「含等待」从请求开始计时。两种方式分别统计，样本数可能不同。
 - **会话**：按关键词、项目或智能体找回之前的对话。对支持恢复的会话，点「恢复」就能接着做。
+
+速度根据 **Codex 和 Claude Code 本地日志**中的时间及输出量估算，不需要代理。只统计输出至少 200 个 token、有效耗时不超过 10 分钟的请求，排除缺少计时依据和异常的记录。仅在打开速度页时读取，缓存在内存中；速度面板不接收对话正文或文件路径。
 
 ## 11 个小组件，按你的习惯排
 
-只打开常用的组件，拖动即可排序。隐藏组件时，对应的后台轮询会暂停。内置「浅色毛玻璃 / 黑曜石 / 磨砂玻璃 / 纯黑 / 全透明」五套外观，支持贴顶或悬浮，收起后默认以对称双环双图标极简胶囊呈现（左 5 小时额度环 + 右 7 天额度环与实时状态图标）。
+只打开常用的组件，拖动即可排序。隐藏组件时，对应的后台轮询会暂停。支持贴顶或悬浮。收起时显示智能体和状态图标，拉伸后在环内显示实际额度周期（默认左侧 5h、右侧 7d），同时显示剩余百分比和单行状态。点击额度环即可查看重置时间。
+
+「雾面玻璃」保留经典通透效果，「冰雾玻璃」采用冰蓝柔雾质感，「曜石黑」采用深色切面和暖金色控件。另有浅色毛玻璃、纯黑流光和透明三套外观。胶囊默认跟随面板，也可单独设置。开启系统的「减弱动态效果」后，胶囊直接切换尺寸。
 
 ![11 个可调顺序的小组件，包括智能体、配额与费用、会话、Git、专注、系统、端口、Docker、翻译、快捷启动与剪贴板](docs/media/widgets-zh-CN.jpg)
 

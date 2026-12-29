@@ -110,7 +110,8 @@
     "peek_queued": "+{{count}} 대기",
     "scroll_left": "위젯 왼쪽으로 스크롤",
     "scroll_right": "위젯 오른쪽으로 스크롤",
-    "quota_ring_tooltip": "{{agent}} 할당량: {{remaining}}% 남음 ({{window}})"
+    "quota_ring_tooltip": "{{agent}} 할당량: {{remaining}}% 남음 ({{window}})",
+    "review": "승인 대기"
   },
   "approval": {
     "title": "권한 승인 필요",
@@ -118,15 +119,15 @@
     "deny": "거부",
     "always_allow": "항상 허용",
     "dismiss_to_terminal": "터미널에서 처리",
-    "allow_aria": "{{tool}} 허용 (단축키 Y)",
-    "deny_aria": "{{tool}} 거부 (단축키 N)",
-    "always_allow_aria": "{{tool}} 항상 허용 (단축키 A)",
-    "shortcut_allow": "Y",
-    "shortcut_deny": "N",
-    "shortcut_always": "A",
+    "allow_aria": "{{tool}} 허용",
+    "deny_aria": "{{tool}} 거부",
+    "always_allow_aria": "{{tool}} 항상 허용",
     "queued_suffix": "{{tool}} · {{count}}건 대기 중",
     "awaiting_detail": "승인 대기 중",
-    "high_risk_badge": "고위험"
+    "high_risk_badge": "고위험",
+    "allow_once": "한 번 허용",
+    "confirm_always": "항상 허용 확인",
+    "failed": "전송에 실패했습니다. 터미널에서 확인하세요."
   },
   "question": {
     "asking": "{{agent}}의 질문",
@@ -225,7 +226,8 @@
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
     "tokens_today": "오늘 {{value}} 토큰",
-    "agy_cli_quota_hint": "5h/7d 할당량은 agy CLI statusLine 연동"
+    "agy_cli_quota_hint": "5h/7d 할당량은 agy CLI statusLine 연동",
+    "remaining_title": "남은 할당량"
   },
   "session_history": {
     "resume": "재개",
@@ -425,13 +427,15 @@
     "tabs": {
       "sessions": "세션",
       "cost": "비용 · 할당량",
+      "speed": "토큰 속도",
       "translator": "번역기",
       "doctor": "Hook 설정",
       "settings": "설정",
       "guide": "가이드",
       "about": "정보"
     },
-    "shortcut_hint": "Esc로 닫기"
+    "shortcut_hint": "Esc로 닫기",
+    "workbench": "작업 공간"
   },
   "sessions_view": {
     "title": "크로스 에이전트 세션 기록",
@@ -443,6 +447,33 @@
     "focus_button": "포커스",
     "all_projects": "전체 프로젝트",
     "empty_search": "조건에 맞는 세션이 없습니다"
+  },
+  "speed": {
+    "method": "계산 방법",
+    "generation": "생성만",
+    "request": "대기 포함",
+    "range": "기간",
+    "today": "오늘",
+    "week": "7일",
+    "month": "30일",
+    "average": "가중 평균 속도",
+    "samples": "요청 수",
+    "output": "출력",
+    "median": "중앙값",
+    "models": "모델 비교",
+    "mean": "평균",
+    "elapsed": "소요 시간",
+    "trend": "요청별 출력 속도",
+    "recent": "최근 {{count}}건",
+    "updated": "업데이트 {{time}}",
+    "failed": "로컬 기록을 읽지 못했습니다. 새로 고침하세요.",
+    "skipped": "읽지 못한 파일 {{count}}개를 제외한 결과입니다.",
+    "empty": "해당 기록이 없습니다",
+    "request_only": "대기 포함에서 볼 수 있는 다른 모델: {{count}}개",
+    "requirements": "기간을 늘리거나 Codex 또는 Claude Code에서 출력 토큰이 200개 이상인 요청을 완료하세요.",
+    "formula": "로컬 로그에서 출력 토큰이 200개 이상인 요청만 추정합니다. 평균은 총 출력 ÷ 총 시간이며 중앙값과 P90은 각각 개별 속도의 50, 90백분위수입니다.",
+    "generation_hint": "생성만: 첫 토큰부터 측정하며 첫 토큰 시점을 추정할 수 있는 요청만 포함합니다.",
+    "request_hint": "대기 포함: 첫 토큰 대기 시간을 포함해 요청 시작부터 출력 완료까지 측정합니다."
   },
   "cost_view": {
     "title": "통합 비용 · 할당량 대시보드",
@@ -542,8 +573,9 @@
     "placement_flush_top": "화면 상단 밀착",
     "placement_floating_top": "플로팅 알약",
     "glass_label": "테마",
-    "glass_obsidian": "옵시디언 (딥)",
-    "glass_frosted": "프로스트 (투명)",
+    "glass_obsidian": "옵시디언 (웜 골드)",
+    "glass_frosted": "무광 유리 (클래식)",
+    "glass_ice": "얼음 안개 (블루)",
     "glass_light": "라이트 프로스트 (밝음)",
     "glass_pure_black": "피치 블랙 (OLED)",
     "glass_clear": "투명 (블러 없음)",
@@ -575,8 +607,8 @@
     "shortcut_selection_label": "선택 텍스트 / 클립보드 번역",
     "shortcut_screenshot_label": "스크린샷 OCR 번역",
     "shortcut_palette_label": "스포트라이트 팔레트 전환",
-    "collapsed_quota_ring_label": "접힘 상태 할당량 링",
-    "collapsed_quota_ring_desc": "접힌 알약의 왼쪽 에이전트 아이콘 주위에 남은 구독 할당량 링을 표시",
+    "collapsed_quota_ring_label": "할당량 링",
+    "collapsed_quota_ring_desc": "에이전트와 상태 아이콘 주위에 남은 할당량을 표시합니다.",
     "collapsed_top_rounding_label": "접힌 상태 상단 모서리 둥글게",
     "collapsed_top_rounding_desc": "화면 상단에 붙은 접힌 알약의 왼쪽/오른쪽 위 모서리를 둥글게 합니다. 끄면 직각으로 유지됩니다",
     "collapsed_quota_ring_mode_five_hour": "5시간 할당량",
@@ -607,7 +639,8 @@
     "right_ear_style_label": "오른쪽 상태 아이콘 스타일",
     "right_ear_style_desc": "오른쪽 할당량 링 안에 표시되는 상태 아이콘 모양을 선택합니다",
     "right_ear_style_minimal": "미니멀 심볼",
-    "right_ear_style_solid": "솔리드 배지"
+    "right_ear_style_solid": "솔리드 배지",
+    "collapsed_quota_percent_label": "펼칠 때 백분율 표시"
   },
   "demo": {
     "badge": "브라우저 미리보기",
@@ -656,7 +689,7 @@
     "title": "Toprail 사용 가이드 및 시각 범례",
     "subtitle": "접힌 캡슐 링, 오른쪽 상태 아이콘, 제스처 및 단축키 빠른 참조",
     "section_capsule": "접힌 캡슐 및 듀얼 할당량 링",
-    "capsule_desc": "양쪽 아이콘이 실시간 구독 할당량을 대칭으로 감싸며 중앙을 간결하게 유지합니다.",
+    "capsule_desc": "펼치면 아이콘이 5h / 7d로 바뀝니다. 링을 누르면 초기화 시간이 표시됩니다.",
     "left_ring_title": "왼쪽 링 · 기본 (5h / 월간)",
     "left_ring_desc": "활성 에이전트 아이콘 주위에 남은 5시간 또는 기본 주기 할당량을 표시합니다.",
     "right_ring_title": "오른쪽 링 · 보조 (7d / 추가)",
@@ -693,7 +726,7 @@
     "context_bar_desc": "정상 (<60%), 높음 (60%–85% 호박색), 한도 임박 (>85% 로즈).",
     "section_gestures": "제스처 및 캡슐 제어",
     "gesture_hover_title": "호버 및 클릭",
-    "gesture_hover_desc": "컴팩트 캡슐에 마우스를 올리면 가로로 펼쳐 상태를 확인하고, 클릭하면 전체 위젯 레일을 엽니다.",
+    "gesture_hover_desc": "마우스를 올리면 상태가 한 줄로 표시됩니다. 링을 눌러 할당량을 보거나 가운데를 눌러 요청 또는 위젯을 여세요.",
     "gesture_autotuck_title": "3.2초 자동 접힘",
     "gesture_autotuck_desc": "접기 직후나 상태 알림 후 컴팩트 모드는 3.2초 동안 펼침을 유지한 뒤 부드럽게 접힙니다.",
     "gesture_drag_title": "길게 눌러 위치 이동",

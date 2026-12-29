@@ -319,6 +319,7 @@ pub enum GlassTheme {
     #[default]
     Obsidian,
     Frosted,
+    Ice,
     /// Bright macOS Light Frost / light acrylic vibrancy.
     #[serde(rename = "light")]
     Light,
@@ -349,6 +350,7 @@ pub enum CollapsedGlassStyle {
     Light,
     Obsidian,
     Frosted,
+    Ice,
     Clear,
 }
 
@@ -376,6 +378,8 @@ pub struct AppSettings {
     pub peek_on_status_change: bool,
     #[serde(default = "default_true")]
     pub show_collapsed_quota_ring: bool,
+    #[serde(default = "default_true")]
+    pub show_collapsed_quota_percent: bool,
     #[serde(default)]
     pub collapsed_quota_ring_mode: CollapsedQuotaRingMode,
     /// Rounds the top-left/top-right corners of the collapsed flush-top pill.
@@ -467,6 +471,7 @@ impl Default for AppSettings {
             peek_notifications: true,
             peek_on_status_change: false,
             show_collapsed_quota_ring: true,
+            show_collapsed_quota_percent: true,
             collapsed_quota_ring_mode: CollapsedQuotaRingMode::FiveHour,
             flush_collapsed_top_rounded: false,
             collapsed_glass_style: CollapsedGlassStyle::Auto,
@@ -663,6 +668,7 @@ mod tests {
             "palette_shortcut",
             "translator_preset",
             "show_collapsed_quota_ring",
+            "show_collapsed_quota_percent",
             "collapsed_quota_ring_mode",
             "launch_at_login",
         ] {
@@ -678,6 +684,7 @@ mod tests {
         assert_eq!(decoded.palette_shortcut, "CommandOrControl+Shift+K");
         assert_eq!(decoded.translator_preset, "instant_free");
         assert!(decoded.show_collapsed_quota_ring);
+        assert!(decoded.show_collapsed_quota_percent);
         assert_eq!(
             decoded.collapsed_quota_ring_mode,
             CollapsedQuotaRingMode::FiveHour
@@ -686,6 +693,7 @@ mod tests {
 
         let disabled_ring = AppSettings {
             show_collapsed_quota_ring: false,
+            show_collapsed_quota_percent: false,
             collapsed_quota_ring_mode: CollapsedQuotaRingMode::Bottleneck,
             launch_at_login: false,
             ..AppSettings::default()
@@ -694,6 +702,7 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&disabled_ring).expect("encode"))
                 .expect("decode");
         assert!(!roundtrip.show_collapsed_quota_ring);
+        assert!(!roundtrip.show_collapsed_quota_percent);
         assert_eq!(
             roundtrip.collapsed_quota_ring_mode,
             CollapsedQuotaRingMode::Bottleneck
@@ -825,6 +834,7 @@ mod tests {
         let cases = [
             (GlassTheme::Obsidian, "\"obsidian\""),
             (GlassTheme::Frosted, "\"frosted\""),
+            (GlassTheme::Ice, "\"ice\""),
             (GlassTheme::Light, "\"light\""),
             (GlassTheme::PureBlack, "\"pure_black\""),
             (GlassTheme::Clear, "\"clear\""),

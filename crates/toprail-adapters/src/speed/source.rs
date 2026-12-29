@@ -1,0 +1,227 @@
+use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
+use std::fs::{self, File};
+use std::hash::{Hash, Hasher};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use chrono::{DateTime, Utc};
+
+use super::{claude::Claude, codex::Codex, report, Sample, SpeedRange, SpeedReport};
+
+enum Parser {
+    Claude(Claude),
+    Codex(Codex),
+}
+
+struct Transcript {
+    parser: Parser,
+    samples: Vec<Sample>,
+    modified: SystemTime,
+    length: u64,
+    // Verify the last complete record before treating a larger file as an
+    // append. Keep only a small fingerprint, never the actual transcript.
+    tail: Option<(usize, u64)>,
+}
+
+const TAIL_BYTES: usize = 128;
+
+fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+impl Transcript {
+    fn new(codex: bool) -> Self {
+        Self {
+            parser: if codex {
+                Parser::Codex(Codex::default())
+            } else {
+                Parser::Claude(Claude::default())
+            },
+            samples: Vec::new(),
+            modified: UNIX_EPOCH,
+            length: 0,
+            tail: None,
+        }
+    }
+
+    fn refresh(&mut self, path: &Path, modified: SystemTime, length: u64) -> io::Result<()> {
+        if self.modified == modified && self.length == length {
+            return Ok(());
+        }
+        let mut file = File::open(path)?;
+        let mut append = false;
+        if let Some((size, hash)) = self
+            .tail
+            .filter(|_| length > self.length && modified >= self.modified)
+        {
+            // The cursor ends at the last parsed byte, ready for appends.
+            let mut buf = [0; TAIL_BYTES];
+            file.seek(SeekFrom::Start(self.length - size as u64))?;
+            file.read_exact(&mut buf[..size])?;
+            append = fingerprint(&buf[..size]) == hash;
+        }
+        if !append && self.length > 0 {
+            // Includes unterminated lines, rotation and copy-truncate.
+            *self = Self::new(matches!(self.parser, Parser::Codex(_)));
+            file.rewind()?;
+        }
+        self.tail = None;
+        // Stay within the metadata snapshot even while an agent is streaming.
+        let mut reader = BufReader::with_capacity(64 * 1024, file.take(length - self.length));
+        let mut line = Vec::new();
+        const MAX_LINE: u64 = 8 * 1024 * 1024;
+        let mut skipping = false;
+        loop {
+            line.clear();
+            let read = reader
+                .by_ref()
+                .take(MAX_LINE)
+                .read_until(b'\n', &mut line)?;
+            if read == 0 {
+                break;
+            }
+            self.length += read as u64;
+            let sealed = line.last() == Some(&b'\n');
+            if self.length == length && sealed {
+                let size = line.len().min(TAIL_BYTES);
+                self.tail = Some((size, fingerprint(&line[line.len() - size..])));
+            }
+            // Attachments and tool output can be very large. Discard in
+            // bounded chunks instead of retaining the largest line in RAM.
+            if skipping || read as u64 == MAX_LINE {
+                skipping = !sealed;
+                continue;
+            }
+            match &mut self.parser {
+                Parser::Claude(p) => p.read(&line, &mut self.samples),
+                Parser::Codex(p) => p.read(&line, &mut self.samples),
+            }
+        }
+        self.modified = modified;
+        Ok(())
+    }
+}
+
+/// Memory-only cache. Opening Speed does not change session history, touch
+/// credentials or trigger usage-provider requests. No scans while it is closed.
+#[derive(Default)]
+pub struct SpeedCache {
+    files: HashMap<PathBuf, Transcript>,
+}
+
+impl SpeedCache {
+    pub fn read(&mut self, range: SpeedRange) -> io::Result<SpeedReport> {
+        let home = dirs::home_dir().ok_or(io::ErrorKind::NotFound)?;
+        let root = |key, fallback| {
+            std::env::var_os(key)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join(fallback))
+        };
+        Ok(self.scan(
+            &root("CODEX_HOME", ".codex"),
+            &root("CLAUDE_CONFIG_DIR", ".claude"),
+            range,
+            Utc::now(),
+        ))
+    }
+
+    pub(super) fn scan(
+        &mut self,
+        codex: &Path,
+        claude: &Path,
+        range: SpeedRange,
+        now: DateTime<Utc>,
+    ) -> SpeedReport {
+        let since = range.cutoff(now);
+        let keep_after = SpeedRange::Month.cutoff(now);
+        let mut live = HashSet::new();
+        let mut skipped = 0;
+        for (dir, is_codex) in [
+            (codex.join("sessions"), true),
+            (codex.join("archived_sessions"), true),
+            (claude.join("projects"), false),
+        ] {
+            let mut pending = vec![dir];
+            while let Some(root) = pending.pop() {
+                let entries = match fs::read_dir(root) {
+                    Ok(dir) => dir,
+                    Err(e) => {
+                        if e.kind() != io::ErrorKind::NotFound {
+                            skipped += 1;
+                        }
+                        continue;
+                    }
+                };
+                for entry in entries {
+                    let Ok(entry) = entry else {
+                        skipped += 1;
+                        continue;
+                    };
+                    let Ok(ty) = entry.file_type() else {
+                        skipped += 1;
+                        continue;
+                    };
+                    if ty.is_dir() {
+                        pending.push(entry.path());
+                        continue;
+                    }
+                    if !ty.is_file() {
+                        continue;
+                    }
+                    let path = entry.path();
+                    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                        continue;
+                    };
+                    if !name.ends_with(".jsonl")
+                        || (is_codex && !name.starts_with("rollout-"))
+                        || (!is_codex && name.starts_with("agent-"))
+                    {
+                        continue;
+                    }
+                    let Some((length, modified)) = entry
+                        .metadata()
+                        .ok()
+                        .and_then(|m| Some((m.len(), m.modified().ok()?)))
+                    else {
+                        skipped += 1;
+                        continue;
+                    };
+                    // A short range need not read older archives. Preserve
+                    // their warm cache but do not count removed files.
+                    let modified_ms = DateTime::<Utc>::from(modified).timestamp_millis();
+                    if modified_ms < since {
+                        if modified_ms >= keep_after
+                            && self
+                                .files
+                                .get(&path)
+                                .is_some_and(|f| f.length == length && f.modified == modified)
+                        {
+                            live.insert(path);
+                        }
+                        continue;
+                    }
+                    let file = self
+                        .files
+                        .entry(path.clone())
+                        .or_insert_with(|| Transcript::new(is_codex));
+                    if file.refresh(&path, modified, length).is_ok() {
+                        live.insert(path);
+                    } else {
+                        skipped += 1;
+                    }
+                }
+            }
+        }
+        self.files.retain(|path, _| live.contains(path));
+        report(
+            self.files.values().flat_map(|f| &f.samples),
+            since,
+            now.timestamp_millis(),
+            skipped,
+        )
+    }
+}

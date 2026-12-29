@@ -144,9 +144,11 @@ impl HudEnvelope {
         if !dx.is_finite() || !dy.is_finite() {
             return (0.0, 0.0);
         }
-        // Keep the ~260pt collapsed capsule + 8pt margin inside the active monitor.
+        // Keep the stretched capsule plus an 8pt margin inside the active monitor.
+        // Matches MAX_READABLE_WIDTH in islandMotion.ts for longer locales.
+        const STRETCHED_HALF_WIDTH: f64 = 376.0 / 2.0;
         let base_gap = Self::default_floating_top_gap(monitor);
-        let max_dx = (monitor.width_logical / 2.0 - 138.0).max(0.0);
+        let max_dx = (monitor.width_logical / 2.0 - STRETCHED_HALF_WIDTH - 8.0).max(0.0);
         let min_dy = -base_gap;
         let max_dy = (monitor.height_logical - base_gap - 44.0).max(0.0);
         (dx.clamp(-max_dx, max_dx), dy.clamp(min_dy, max_dy))
@@ -814,11 +816,11 @@ mod tests {
         // Extreme offsets are strictly clamped inside the monitor's visible area.
         let (clamped_dx, clamped_dy) =
             HudEnvelope::clamp_floating_offset(&mon, Some((9999.0, 9999.0)));
-        assert_eq!(clamped_dx, 1512.0 / 2.0 - 138.0);
+        assert_eq!(clamped_dx, 1512.0 / 2.0 - 196.0);
         assert_eq!(clamped_dy, 982.0 - base_gap - 44.0);
 
         let (neg_dx, neg_dy) = HudEnvelope::clamp_floating_offset(&mon, Some((-9999.0, -9999.0)));
-        assert_eq!(neg_dx, -(1512.0 / 2.0 - 138.0));
+        assert_eq!(neg_dx, -(1512.0 / 2.0 - 196.0));
         assert_eq!(neg_dy, -base_gap);
     }
 }

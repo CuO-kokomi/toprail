@@ -12,11 +12,11 @@ import { useTranslation } from 'react-i18next';
 import { RightEarStatusIndicator } from '@/components/StatusVisuals';
 import { WIDGET_CATALOG } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
+import { themes } from '@/lib/appearance';
 import { useHudStore } from '@/stores/hudStore';
 import type {
   CollapsedGlassStyle,
   CollapsedQuotaRingMode,
-  GlassTheme,
   OverlayMode,
   PlacementMode,
   RightEarIconStyle,
@@ -38,39 +38,6 @@ const TERMINALS = [
   'PowerShell',
 ];
 const EDITORS = ['VS Code', 'Cursor', 'Zed', 'Neovim', 'IntelliJ IDEA'];
-
-const GLASS_THEME_OPTIONS: ReadonlyArray<{
-  id: GlassTheme;
-  swatchBackground: string;
-  swatchShadow: string;
-}> = [
-  {
-    id: 'obsidian',
-    swatchBackground: 'linear-gradient(145deg, #222738 0%, #0c0e15 100%)',
-    swatchShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.16)',
-  },
-  {
-    id: 'frosted',
-    swatchBackground: 'linear-gradient(145deg, #5c6882 0%, #272f42 100%)',
-    swatchShadow: 'inset 0 1px 0 rgba(255,255,255,0.34), inset 0 0 0 1px rgba(255,255,255,0.24)',
-  },
-  {
-    id: 'light',
-    swatchBackground: 'linear-gradient(145deg, #ffffff 0%, #dbeafe 100%)',
-    swatchShadow: 'inset 0 1px 0 rgba(255,255,255,0.98), inset 0 0 0 1px rgba(15,23,42,0.18)',
-  },
-  {
-    id: 'pure_black',
-    swatchBackground: 'linear-gradient(180deg, #1b1e26 0%, #030406 48%, #000000 100%)',
-    swatchShadow: 'inset 0 1px 0 rgba(255,255,255,0.58), inset 0 0 0 1px rgba(255,255,255,0.26)',
-  },
-  {
-    id: 'clear',
-    swatchBackground:
-      'linear-gradient(135deg, rgba(148,163,184,0.36) 0%, rgba(15,23,42,0.22) 52%, rgba(255,255,255,0.28) 100%)',
-    swatchShadow: 'inset 0 0 0 1px rgba(148,163,184,0.45)',
-  },
-];
 
 function ToggleRow({
   label,
@@ -193,8 +160,8 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
             {/* Theme and its only exception live together, rather than in separate sections. */}
             <div className="col-span-2 rounded-xl toprail-tile px-3 py-2.5 flex flex-col gap-2.5">
               <span className="text-[13px] font-semibold text-white">{t('settings_view.glass_label')}</span>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                {GLASS_THEME_OPTIONS.map(({ id, swatchBackground, swatchShadow }) => {
+              <div className="tr-theme-options grid grid-cols-3 gap-1.5">
+                {themes.map((id) => {
                   const active = settings.glass_theme === id;
                   const label = t('settings_view.glass_' + id);
                   return (
@@ -205,8 +172,7 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                         ? 'bg-[var(--toprail-accent)]/10 border-[var(--toprail-accent)] text-[var(--toprail-accent)]'
                         : 'bg-white/8 text-white/80 hover:bg-white/14 border-white/10'}`}
                     >
-                      <span aria-hidden="true" className="w-14 h-5 rounded-full flex items-center justify-between px-2"
-                        style={{ background: swatchBackground, boxShadow: swatchShadow, color: id === 'light' ? '#12304A' : '#fff' }}>
+                      <span aria-hidden="true" className="tr-swatch" data-swatch={id}>
                         <span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-current border-b-transparent rotate-45" />
                         <span className="flex items-center gap-0.5">
                           {[0, 1, 2].map(n => <span key={n} className="size-[3px] rounded-full bg-current" />)}
@@ -228,7 +194,7 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                   onChange={(e) => void updateSettings({ collapsed_glass_style: e.target.value as CollapsedGlassStyle })}
                   className="max-w-[65%] rounded-lg bg-white/10 border border-white/15 px-2 py-1 text-[12px] font-semibold text-white">
                   <option value="auto">{t('settings_view.collapsed_glass_style_auto')}</option>
-                  {GLASS_THEME_OPTIONS.map(({ id }) => (
+                  {themes.map((id) => (
                     <option key={id} value={id}>{t('settings_view.glass_' + id)}</option>
                   ))}
                 </select>
@@ -401,6 +367,19 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                   </button>
                 ))}
               </div>
+              <label className="flex items-center gap-2 text-[12px] text-white/80 has-disabled:opacity-40">
+                <input
+                  type="checkbox"
+                  data-setting-toggle="show_collapsed_quota_percent"
+                  className="accent-[var(--toprail-accent)]"
+                  checked={settings.show_collapsed_quota_percent}
+                  disabled={!settings.show_collapsed_quota_ring}
+                  onChange={(ev) =>
+                    void updateSettings({ show_collapsed_quota_percent: ev.target.checked })
+                  }
+                />
+                {t('settings_view.collapsed_quota_percent_label')}
+              </label>
             </div>
             <ToggleRow
               label={t('settings_view.collapsed_top_rounding_label')}

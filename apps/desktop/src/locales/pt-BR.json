@@ -110,7 +110,8 @@
     "peek_queued": "+{{count}} na fila",
     "scroll_left": "Rolar widgets para a esquerda",
     "scroll_right": "Rolar widgets para a direita",
-    "quota_ring_tooltip": "Cota de {{agent}}: {{remaining}}% restante ({{window}})"
+    "quota_ring_tooltip": "Cota de {{agent}}: {{remaining}}% restante ({{window}})",
+    "review": "Revisar"
   },
   "approval": {
     "title": "Permissão necessária",
@@ -118,15 +119,15 @@
     "deny": "Negar",
     "always_allow": "Sempre",
     "dismiss_to_terminal": "Tratar no terminal",
-    "allow_aria": "Permitir {{tool}} (Tecla Y)",
-    "deny_aria": "Negar {{tool}} (Tecla N)",
-    "always_allow_aria": "Sempre permitir {{tool}} (Tecla A)",
-    "shortcut_allow": "Y",
-    "shortcut_deny": "N",
-    "shortcut_always": "A",
+    "allow_aria": "Permitir {{tool}}",
+    "deny_aria": "Negar {{tool}}",
+    "always_allow_aria": "Sempre permitir {{tool}}",
     "queued_suffix": "{{tool}} · +{{count}} na fila",
     "awaiting_detail": "Aguardando aprovação",
-    "high_risk_badge": "Alto risco"
+    "high_risk_badge": "Alto risco",
+    "allow_once": "Permitir uma vez",
+    "confirm_always": "Confirmar permissão permanente",
+    "failed": "Falha no envio. Confira a solicitação no terminal."
   },
   "question": {
     "asking": "{{agent}} pergunta",
@@ -225,7 +226,8 @@
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
     "tokens_today": "{{value}} tokens hoje",
-    "agy_cli_quota_hint": "Anéis 5h/7d via agy CLI statusLine"
+    "agy_cli_quota_hint": "Anéis 5h/7d via agy CLI statusLine",
+    "remaining_title": "Cota restante"
   },
   "session_history": {
     "resume": "Retomar",
@@ -425,13 +427,15 @@
     "tabs": {
       "sessions": "Sessões",
       "cost": "Custo e cota",
+      "speed": "Velocidade",
       "translator": "Tradutor",
       "doctor": "Hooks",
       "settings": "Ajustes",
       "guide": "Guia",
       "about": "Sobre"
     },
-    "shortcut_hint": "Pressione Esc para fechar"
+    "shortcut_hint": "Pressione Esc para fechar",
+    "workbench": "Painel"
   },
   "sessions_view": {
     "title": "Histórico entre agentes",
@@ -443,6 +447,33 @@
     "focus_button": "Focar",
     "all_projects": "Todos os projetos",
     "empty_search": "Nenhuma sessão corresponde ao filtro"
+  },
+  "speed": {
+    "method": "Como calcular",
+    "generation": "Geração",
+    "request": "Com espera",
+    "range": "Período",
+    "today": "Hoje",
+    "week": "7 dias",
+    "month": "30 dias",
+    "average": "Média ponderada",
+    "samples": "Requisições",
+    "output": "Saída",
+    "median": "Mediana",
+    "models": "Comparar modelos",
+    "mean": "Média",
+    "elapsed": "Duração",
+    "trend": "Velocidade por requisição",
+    "recent": "Últimas {{count}}",
+    "updated": "Atualizado às {{time}}",
+    "failed": "Falha ao ler os registros locais. Atualize para tentar novamente.",
+    "skipped": "Resultados parciais: {{count}} arquivos ilegíveis ignorados.",
+    "empty": "Nenhuma requisição válida",
+    "request_only": "Mais modelos com espera: {{count}}",
+    "requirements": "Amplie o período ou conclua uma requisição com pelo menos 200 tokens de saída no Codex ou Claude Code.",
+    "formula": "Estimativa dos registros locais a partir de 200 tokens de saída. Média = saída total ÷ tempo total. Mediana e P90 são os percentis 50 e 90 das velocidades individuais.",
+    "generation_hint": "Geração: a partir do primeiro token. Inclui apenas requisições com o instante do primeiro token estimável.",
+    "request_hint": "Com espera: do início da requisição ao fim da saída, incluindo a espera pelo primeiro token."
   },
   "cost_view": {
     "title": "Painel de custos e cotas",
@@ -542,8 +573,9 @@
     "placement_flush_top": "Rente à borda superior",
     "placement_floating_top": "Pílula flutuante",
     "glass_label": "Tema",
-    "glass_obsidian": "Obsidiana (Profundo)",
-    "glass_frosted": "Fosco (Translúcido)",
+    "glass_obsidian": "Obsidiana (Dourado quente)",
+    "glass_frosted": "Fosco (Clássico)",
+    "glass_ice": "Névoa (Azul)",
     "glass_light": "Fosco claro (Luminoso)",
     "glass_pure_black": "Preto puro (OLED)",
     "glass_clear": "Claro (transparente)",
@@ -575,8 +607,8 @@
     "shortcut_selection_label": "Traduzir seleção / área de transferência",
     "shortcut_screenshot_label": "Traduzir captura OCR",
     "shortcut_palette_label": "Alternar paleta Spotlight",
-    "collapsed_quota_ring_label": "Anel de cota (recolhido)",
-    "collapsed_quota_ring_desc": "Exibir anel de cota de assinatura restante ao redor do ícone esquerdo do agente",
+    "collapsed_quota_ring_label": "Anéis de cota",
+    "collapsed_quota_ring_desc": "Exibe a cota restante ao redor dos ícones de agente e de status.",
     "collapsed_top_rounding_label": "Cantos superiores arredondados (recolhido)",
     "collapsed_top_rounding_desc": "Arredonda os cantos superiores esquerdo/direito da pílula recolhida junto ao topo; desativado mantém o canto reto",
     "collapsed_quota_ring_mode_five_hour": "Cota 5h",
@@ -607,7 +639,8 @@
     "right_ear_style_label": "Estilo dos ícones de status (direita)",
     "right_ear_style_desc": "Escolha como os ícones de status aparecem dentro do anel de cota direito",
     "right_ear_style_minimal": "Símbolos minimalistas",
-    "right_ear_style_solid": "Selos sólidos"
+    "right_ear_style_solid": "Selos sólidos",
+    "collapsed_quota_percent_label": "Mostrar porcentagens ao expandir"
   },
   "demo": {
     "badge": "Prévia no navegador",
@@ -656,7 +689,7 @@
     "title": "Guia Toprail e legenda visual",
     "subtitle": "Referência rápida dos anéis da cápsula, ícones de status à direita, gestos e atalhos",
     "section_capsule": "Cápsula recolhida e anéis duplos de cota",
-    "capsule_desc": "Ambas as extremidades exibem cotas de assinatura ao vivo de forma simétrica enquanto o centro permanece compacto.",
+    "capsule_desc": "Ao expandir, os ícones dão lugar a 5h / 7d. Clique em um anel para ver a hora da renovação.",
     "left_ring_title": "Anel esquerdo · Principal (5h / Mensal)",
     "left_ring_desc": "Contorna o ícone do agente ativo com a cota restante de 5 horas ou da janela principal.",
     "right_ring_title": "Anel direito · Secundário (7d / Extra)",
@@ -693,7 +726,7 @@
     "context_bar_desc": "Normal (<60%), enchendo (60%–85% âmbar), perto do limite (>85% rosa).",
     "section_gestures": "Gestos e controles da cápsula",
     "gesture_hover_title": "Passar cursor e clicar",
-    "gesture_hover_desc": "Passe o mouse na cápsula compacta para estender e ver o status; clique para abrir todos os widgets.",
+    "gesture_hover_desc": "Passe o cursor para ver o status em uma linha. Clique em um anel para ver a cota ou no centro para revisar solicitações ou abrir widgets.",
     "gesture_autotuck_title": "Recolhimento auto 3,2s",
     "gesture_autotuck_desc": "Após recolher ou exibir alertas, o modo compacto fica estendido por 3,2s antes de retrair.",
     "gesture_drag_title": "Pressionar para mover",

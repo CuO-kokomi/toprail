@@ -121,7 +121,7 @@ fn appearance_for_glass_theme(theme: GlassTheme) -> Option<Retained<NSAppearance
 fn material_for_glass_theme(theme: GlassTheme) -> NSVisualEffectMaterial {
     match theme {
         GlassTheme::Obsidian => NSVisualEffectMaterial::HUDWindow,
-        GlassTheme::Frosted => NSVisualEffectMaterial::FullScreenUI,
+        GlassTheme::Frosted | GlassTheme::Ice => NSVisualEffectMaterial::FullScreenUI,
         GlassTheme::Light => NSVisualEffectMaterial::FullScreenUI,
         // PureBlack & Clear disable native vibrancy entirely; the material is never shown.
         GlassTheme::PureBlack | GlassTheme::Clear => NSVisualEffectMaterial::HUDWindow,
@@ -152,7 +152,19 @@ struct VibrancyMaskKey {
     square_top: bool,
 }
 
+/// The effect material is independent of its changing silhouette. Reset both
+/// caches when moving displays or replacing the native view.
+#[derive(Default, Clone, Copy)]
+struct HudVibrancyCache {
+    theme: Option<GlassTheme>,
+    mask: Option<VibrancyMaskKey>,
+}
+
 impl VibrancyMaskKey {
+    fn needs_layer_reset(self, previous: Option<Self>) -> bool {
+        previous.map(|key| key.scale_hundredths) != Some(self.scale_hundredths)
+    }
+
     fn new(
         width: f64,
         height: f64,
@@ -222,8 +234,7 @@ struct MacOsWindowInner {
     hud_vibrancy_ptr: Option<usize>,
     /// Behind-window `NSVisualEffectView*` mounted behind `WKWebView` in the Overlay window.
     overlay_vibrancy_ptr: Option<usize>,
-    /// Cached HUD vibrancy alpha-mask dimensions so static frames never re-rasterize.
-    hud_mask_key: Option<VibrancyMaskKey>,
+    hud_vibrancy_cache: HudVibrancyCache,
     /// Cached Overlay vibrancy alpha-mask dimensions.
     overlay_mask_key: Option<VibrancyMaskKey>,
     envelope: HudEnvelope,
@@ -624,9 +635,11 @@ impl MacOsWindowController {
             effective_ear,
             scale,
         ) {
-            // Clear any prior mask first so AppKit drops stale `_maskLayer` backing-scale state
-            // across `2x <-> 1x` display switches before installing the newly rasterized mask.
-            vev.setMaskImage(None);
+            // Only tear down the mask layer on a new display/scale. During a
+            // spring, replace the image directly without an unmasked frame.
+            if key.needs_layer_reset(*cache_slot) {
+                vev.setMaskImage(None);
+            }
             vev.setMaskImage(Some(&mask));
             if let Some(layer) = vev.layer() {
                 layer.setContentsScale(scale);
@@ -645,12 +658,15 @@ impl MacOsWindowController {
         vev: &NSVisualEffectView,
         rect: &ActiveRect,
         theme: GlassTheme,
-        mask_cache: &mut Option<VibrancyMaskKey>,
+        vibrancy_cache: &mut HudVibrancyCache,
     ) {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         let theme = rect.hud_theme(theme);
-        apply_vibrancy_theme(vev, theme);
+        if vibrancy_cache.theme != Some(theme) {
+            apply_vibrancy_theme(vev, theme);
+            vibrancy_cache.theme = Some(theme);
+        }
         if !rect.vibrancy_enabled
             || !uses_native_vibrancy(theme)
             || rect.width <= 1.0
@@ -687,7 +703,7 @@ impl MacOsWindowController {
                         0.0
                     },
                     scale,
-                    mask_cache,
+                    &mut vibrancy_cache.mask,
                 );
                 vev.setHidden(false);
             }
@@ -761,7 +777,7 @@ impl MacOsWindowController {
             };
             // Always invalidate cached alpha masks on any screen/backing-scale change so macOS
             // re-rasterizes masks at the new backingScaleFactor and logical dimensions.
-            guard.hud_mask_key = None;
+            guard.hud_vibrancy_cache = HudVibrancyCache::default();
             guard.overlay_mask_key = None;
             (
                 guard.window_ptr,
@@ -820,7 +836,7 @@ impl MacOsWindowController {
                     has_notch = metrics.has_hardware_notch,
                     "repositioned macOS HUD panel after display/space change"
                 );
-                let mut mask_cache = None;
+                let mut vibrancy_cache = HudVibrancyCache::default();
                 let mut next_vev_ptr = vev_ptr;
                 if let Some(old_vp) = vev_ptr {
                     // Recreate the HUD `NSVisualEffectView` on screen/backing-scale transitions so
@@ -843,14 +859,14 @@ impl MacOsWindowController {
                         next_vev_ptr = Some(new_ptr);
                         if let Ok(mut guard) = inner_arc.lock() {
                             guard.hud_vibrancy_ptr = Some(new_ptr);
-                            guard.hud_mask_key = None;
+                            guard.hud_vibrancy_cache = HudVibrancyCache::default();
                         }
                         Self::apply_hud_vibrancy(
                             window,
                             &new_vev,
                             &adjusted_rect,
                             glass_theme,
-                            &mut mask_cache,
+                            &mut vibrancy_cache,
                         );
                     } else {
                         let vev: &NSVisualEffectView =
@@ -861,7 +877,7 @@ impl MacOsWindowController {
                             vev,
                             &adjusted_rect,
                             glass_theme,
-                            &mut mask_cache,
+                            &mut vibrancy_cache,
                         );
                     }
                 }
@@ -869,7 +885,7 @@ impl MacOsWindowController {
                     guard.last_monitor = Some(metrics.clone());
                     guard.region.rect = adjusted_rect;
                     guard.hud_vibrancy_ptr = next_vev_ptr;
-                    guard.hud_mask_key = mask_cache;
+                    guard.hud_vibrancy_cache = vibrancy_cache;
                     guard.overlay_mask_key = None;
                 }
                 Self::apply_mouse_hit_test(inner_arc);
@@ -1172,25 +1188,28 @@ impl PlatformWindowOps for MacOsWindowController {
         )?;
         window.orderFrontRegardless();
 
-        let (current_rect, mut mask_cache) = {
+        let (current_rect, mut vibrancy_cache) = {
             if let Ok(mut guard) = self.inner.lock() {
                 guard.window_ptr = Some(raw_ptr as usize);
                 guard.hud_vibrancy_ptr = hud_vibrancy_ptr;
-                guard.hud_mask_key = None;
+                guard.hud_vibrancy_cache = HudVibrancyCache::default();
                 guard.envelope = envelope;
                 guard.placement = placement;
                 guard.last_monitor = Some(metrics.clone());
-                (guard.region.rect, guard.hud_mask_key)
+                (guard.region.rect, guard.hud_vibrancy_cache)
             } else {
-                (InteractiveRegionState::default().rect, None)
+                (
+                    InteractiveRegionState::default().rect,
+                    HudVibrancyCache::default(),
+                )
             }
         };
 
         if let Some(vev_ptr) = hud_vibrancy_ptr {
             let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
-            Self::apply_hud_vibrancy(window, vev, &current_rect, glass_theme, &mut mask_cache);
+            Self::apply_hud_vibrancy(window, vev, &current_rect, glass_theme, &mut vibrancy_cache);
             if let Ok(mut guard) = self.inner.lock() {
-                guard.hud_mask_key = mask_cache;
+                guard.hud_vibrancy_cache = vibrancy_cache;
             }
         }
 
@@ -1201,26 +1220,31 @@ impl PlatformWindowOps for MacOsWindowController {
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
         let wants_keyboard = rect.wants_keyboard;
-        let (window_ptr, vibrancy_ptr, glass_theme, mut mask_cache) = {
+        let (window_ptr, vibrancy_ptr, glass_theme, mut vibrancy_cache) = {
             if let Ok(mut guard) = self.inner.lock() {
                 guard.region.rect = rect;
                 (
                     guard.window_ptr,
                     guard.hud_vibrancy_ptr,
                     guard.glass_theme,
-                    guard.hud_mask_key,
+                    guard.hud_vibrancy_cache,
                 )
             } else {
-                (None, None, GlassTheme::Obsidian, None)
+                (
+                    None,
+                    None,
+                    GlassTheme::Obsidian,
+                    HudVibrancyCache::default(),
+                )
             }
         };
         if MainThreadMarker::new().is_some() {
             if let (Some(win_ptr), Some(vev_ptr)) = (window_ptr, vibrancy_ptr) {
                 let window: &NSWindow = unsafe { &*(win_ptr as *const NSWindow) };
                 let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
-                Self::apply_hud_vibrancy(window, vev, &rect, glass_theme, &mut mask_cache);
+                Self::apply_hud_vibrancy(window, vev, &rect, glass_theme, &mut vibrancy_cache);
                 if let Ok(mut guard) = self.inner.lock() {
-                    guard.hud_mask_key = mask_cache;
+                    guard.hud_vibrancy_cache = vibrancy_cache;
                 }
             }
         }
@@ -1356,7 +1380,7 @@ impl PlatformWindowOps for MacOsWindowController {
     }
 
     fn set_glass_theme(&self, theme: GlassTheme) -> Result<(), PlatformError> {
-        let (window_ptr, hud_vev_ptr, overlay_vev_ptr, rect, mut mask_cache) = {
+        let (window_ptr, hud_vev_ptr, overlay_vev_ptr, rect, mut vibrancy_cache) = {
             let mut guard = self.inner.lock().map_err(|_| PlatformError::Failed {
                 detail: "window_lock_poisoned".into(),
             })?;
@@ -1366,7 +1390,7 @@ impl PlatformWindowOps for MacOsWindowController {
                 guard.hud_vibrancy_ptr,
                 guard.overlay_vibrancy_ptr,
                 guard.region.rect,
-                guard.hud_mask_key,
+                guard.hud_vibrancy_cache,
             )
         };
 
@@ -1374,9 +1398,9 @@ impl PlatformWindowOps for MacOsWindowController {
             if let (Some(win_ptr), Some(vev_ptr)) = (window_ptr, hud_vev_ptr) {
                 let window: &NSWindow = unsafe { &*(win_ptr as *const NSWindow) };
                 let vev: &NSVisualEffectView = unsafe { &*(vev_ptr as *const NSVisualEffectView) };
-                Self::apply_hud_vibrancy(window, vev, &rect, theme, &mut mask_cache);
+                Self::apply_hud_vibrancy(window, vev, &rect, theme, &mut vibrancy_cache);
                 if let Ok(mut guard) = self.inner.lock() {
-                    guard.hud_mask_key = mask_cache;
+                    guard.hud_vibrancy_cache = vibrancy_cache;
                 }
             }
             if let Some(overlay_ptr) = overlay_vev_ptr {
@@ -2294,6 +2318,20 @@ mod tests {
                 unsafe { NSAppearanceNameVibrantDark }.to_string()
             );
         }
+    }
+
+    #[test]
+    fn stretching_keeps_mask_layer_until_display_change() {
+        let pill = VibrancyMaskKey::new(78.0, 36.0, 18.0, false, 0.0, 2.0);
+        let stretched = VibrancyMaskKey::new(292.0, 42.0, 21.0, false, 0.0, 2.0);
+        let review = VibrancyMaskKey::new(392.0, 254.0, 24.0, false, 0.0, 2.0);
+        let external = VibrancyMaskKey::new(392.0, 254.0, 24.0, false, 0.0, 1.0);
+        assert_ne!(pill, stretched);
+        assert!(pill.needs_layer_reset(None));
+        assert!(!stretched.needs_layer_reset(Some(pill)));
+        assert!(!review.needs_layer_reset(Some(stretched)));
+        assert!(external.needs_layer_reset(Some(review)));
+        assert!(review.needs_layer_reset(Some(external)));
     }
 
     #[test]

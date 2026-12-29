@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import { useMotionValue } from 'motion/react';
+import { capsuleWidth, MAX_READABLE_WIDTH, REST_WIDTH } from '@/lib/islandMotion';
+import { CapsuleRow } from '@/components/CapsuleRow';
 import { formatShortcutDisplay } from '@/lib/shortcuts';
 import {
   BookOpen,
@@ -14,7 +18,6 @@ import { AgentBrandIcon } from '@/components/AgentIcons';
 import {
   type BottleneckQuota,
   getSemanticKindColor,
-  LeftEarAgentQuotaBadge,
   type RightEarSemanticKind,
   RightEarStatusIndicator,
 } from '@/components/StatusVisuals';
@@ -94,13 +97,15 @@ const DEMO_LEFT_QUOTA: BottleneckQuota = {
   usedPercent: 28,
   windowLabel: '5h',
   windowId: '5h',
+  period: '5h',
 };
 
 const DEMO_RIGHT_QUOTA: BottleneckQuota = {
-  remainingPercent: 32,
-  usedPercent: 68,
+  remainingPercent: 46,
+  usedPercent: 54,
   windowLabel: '7d',
   windowId: '7d',
+  period: '7d',
 };
 
 function MiniRingSwatch({ percent, color }: { percent: number; color: string }) {
@@ -126,9 +131,13 @@ function MiniRingSwatch({ percent, color }: { percent: number; color: string }) 
 }
 
 export function GuideView({ compact = false, onClose }: ViewProps) {
+  const restWidth = useMotionValue(REST_WIDTH);
+  const stretchedWidth = useMotionValue(MAX_READABLE_WIDTH);
+  const [lineWidth, setLineWidth] = useState(0);
   const { t } = useTranslation();
   const { settings, agents, updateSettings } = useHudStore();
 
+  const readableWidth = capsuleWidth(lineWidth, settings.show_collapsed_quota_percent, MAX_READABLE_WIDTH);
   const activeIconStyle: RightEarIconStyle = settings.right_ear_icon_style ?? 'minimal';
   const isMac =
     typeof navigator !== 'undefined' &&
@@ -239,105 +248,44 @@ export function GuideView({ compact = false, onClose }: ViewProps) {
                   <span>{t('guide_view.diagram_left_callout')} · 72%</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-amber-300">
-                  <span>{t('guide_view.diagram_right_callout')} · 32%</span>
+                  <span>{t('guide_view.diagram_right_callout')} · 46%</span>
                   <span className="w-2 h-2 rounded-full bg-amber-400" />
                 </span>
               </div>
 
-              {/* Live Dual-Ring Mini Capsules (Compact 2-Icon + Stretched) */}
-              <div className="flex items-center justify-center gap-3 flex-wrap">
-                {/* Compact 2-icon capsule demo */}
-                <div
-                  data-guide-compact-demo="true"
-                  data-flush-top="false"
-                  className="relative toprail-pill-glass rounded-full w-[82px] h-[38px] px-2 flex items-center justify-between"
-                >
-                  <LeftEarAgentQuotaBadge
-                    agentId="claude_code"
-                    quota={DEMO_LEFT_QUOTA}
-                    tooltip={t('hud.quota_ring_tooltip', {
-                      agent: t('agents.claude_code'),
-                      remaining: 72,
-                      window: '5h',
-                    })}
-                    size={26}
-                  />
-                  <RightEarStatusIndicator
-                    kind="thinking"
-                    style={activeIconStyle}
-                    quota={DEMO_RIGHT_QUOTA}
-                    size={26}
-                  />
-                  <div className="pointer-events-none absolute bottom-[2.5px] left-1/2 -translate-x-1/2 flex items-center gap-[3.5px]">
-                    <span
-                      className="w-[8px] h-[3px] rounded-full"
-                      style={{ backgroundColor: '#a78bfa', boxShadow: '0 0 6px #a78bfa' }}
+              <div className="flex items-center justify-center gap-3 flex-wrap" inert>
+                {(['rest', 'compact-stretch'] as const).map((mode) => (
+                  <div
+                    key={mode}
+                    style={{ width: mode === 'rest' ? REST_WIDTH : readableWidth }}
+                    data-guide-compact-demo={mode === 'rest' ? 'true' : undefined}
+                    data-guide-capsule-demo={mode === 'compact-stretch' ? 'true' : undefined}
+                    className={`relative toprail-glass rounded-full ${mode === 'rest' ? 'h-[36px]' : 'h-[42px]'}`}
+                  >
+                    <CapsuleRow
+                      width={mode === 'rest' ? restWidth : stretchedWidth}
+                      readableWidth={readableWidth}
+                      lineWidth={lineWidth}
+                      onMeasure={setLineWidth}
+                      mode={mode}
+                      agentId="codex"
+                      kind="waiting_approval"
+                      iconStyle={activeIconStyle}
+                      primary={DEMO_LEFT_QUOTA}
+                      secondary={DEMO_RIGHT_QUOTA}
+                      showPercent={settings.show_collapsed_quota_percent}
+                      onCenter={() => {}}
+                      onQuota={() => {}}
                     />
-                    <span
-                      className="w-[3px] h-[3px] rounded-full opacity-85"
-                      style={{ backgroundColor: '#34d399', boxShadow: '0 0 3px #34d399' }}
-                    />
-                    <span
-                      className="w-[3px] h-[3px] rounded-full opacity-85"
-                      style={{ backgroundColor: '#fbbf24', boxShadow: '0 0 3px #fbbf24' }}
-                    />
+                    {mode === 'rest' && (
+                      <div className="absolute bottom-[2.5px] left-1/2 -translate-x-1/2 flex gap-[3px]">
+                        <span className="w-2 h-[3px] rounded-full bg-amber-400" />
+                        <span className="w-[3px] h-[3px] rounded-full bg-emerald-400" />
+                        <span className="w-[3px] h-[3px] rounded-full bg-violet-400" />
+                      </div>
+                    )}
                   </div>
-                </div>
-
-                {/* Stretched capsule demo */}
-                <div
-                  data-guide-capsule-demo="true"
-                  data-flush-top="false"
-                  className="relative toprail-pill-glass rounded-full w-[268px] h-[38px] px-2.5 flex items-center justify-between gap-2"
-                >
-                  <LeftEarAgentQuotaBadge
-                    agentId="claude_code"
-                    quota={DEMO_LEFT_QUOTA}
-                    tooltip={t('hud.quota_ring_tooltip', {
-                      agent: t('agents.claude_code'),
-                      remaining: 72,
-                      window: '5h',
-                    })}
-                    size={26}
-                  />
-
-                  <div className="flex flex-col items-center justify-center min-w-0 flex-1">
-                    <span className="text-[11.5px] font-semibold text-white/95 truncate leading-[1.12]">
-                      {t('agents.claude_code')}
-                    </span>
-                    <span className="text-[10.5px] font-medium text-emerald-400 truncate leading-[1.12] tabular-nums">
-                      Edit · HudShell.tsx
-                    </span>
-                  </div>
-
-                  <RightEarStatusIndicator
-                    kind="running_tool"
-                    style={activeIconStyle}
-                    quota={DEMO_RIGHT_QUOTA}
-                    tooltip={t('hud.quota_ring_tooltip', {
-                      agent: t('agents.claude_code'),
-                      remaining: 32,
-                      window: '7d',
-                    })}
-                    size={26}
-                  />
-
-                  {/* Live Bottom Multi-Agent Dots */}
-                  <div className="pointer-events-none absolute bottom-[2.5px] left-1/2 -translate-x-1/2 flex items-center gap-[3.5px]">
-                    <span
-                      className="w-[8px] h-[3px] rounded-full"
-                      style={{ backgroundColor: '#34d399', boxShadow: '0 0 6px #34d399' }}
-                    />
-                    <span
-                      className="w-[3px] h-[3px] rounded-full opacity-85"
-                      style={{ backgroundColor: '#a78bfa', boxShadow: '0 0 3px #a78bfa' }}
-                    />
-                    <span
-                      className="w-[3px] h-[3px] rounded-full opacity-85"
-                      style={{ backgroundColor: '#fbbf24', boxShadow: '0 0 3px #fbbf24' }}
-                    />
-                  </div>
-                </div>
+                ))}
               </div>
 
               <div className="text-[10.5px] font-semibold text-white/55">

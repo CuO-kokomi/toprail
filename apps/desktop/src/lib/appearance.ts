@@ -1,6 +1,6 @@
 import type { AppSettings, CollapsedGlassStyle, GlassTheme } from '@/types/protocol';
 
-export const themes: readonly GlassTheme[] = ['obsidian', 'frosted', 'light', 'pure_black', 'clear'];
+export const themes: readonly GlassTheme[] = ['obsidian', 'frosted', 'ice', 'light', 'pure_black', 'clear'];
 export const capsuleChoices: readonly CollapsedGlassStyle[] = ['auto', ...themes];
 
 // One resolver for the WebView root, the capsule icons and native backdrop reporting.

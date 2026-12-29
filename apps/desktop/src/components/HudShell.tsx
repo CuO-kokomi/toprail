@@ -17,6 +17,7 @@ import {
   Check,
   ChevronRight,
   Globe,
+  Gauge,
   History,
   Info,
   Languages,
@@ -25,6 +26,7 @@ import {
   LockOpen,
   Minimize2,
   MoreHorizontal,
+  PanelLeft,
   PanelTop,
   Plus,
   Power,
@@ -32,42 +34,34 @@ import {
   Settings,
   Sparkles,
   Wrench,
-  X,
 } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { AgentBrandIcon, getAgentAccentColor } from '@/components/AgentIcons';
+import { ApprovalPanel } from '@/components/ApprovalPanel';
+import { CapsuleRow } from '@/components/CapsuleRow';
+import { IslandStage } from '@/components/IslandStage';
 import { QuestionView } from '@/components/QuestionView';
+import { getSemanticKindColor, getSessionStateColor } from '@/components/StatusVisuals';
 import {
-  getSemanticKindColor,
+  capsuleSession,
   isSessionCompacting,
-  LeftEarAgentQuotaBadge,
+  quotaAgentWhileIdle,
   resolveCollapsedBottleneckQuota,
   resolveCollapsedSecondaryQuota,
   resolveRightEarKind,
-  RightEarStatusIndicator,
-  getSessionStateColor,
-  StatusOrb,
-} from '@/components/StatusVisuals';
+} from '@/lib/capsule';
 import type { TitleAlignment } from '@/components/WidgetCard';
 import { WidgetManagerDrawer } from '@/components/WidgetManagerDrawer';
 import { LOCALE_ENDONYMS, SUPPORTED_LOCALES } from '@/i18n';
-import { formatElapsedCompact } from '@/lib/format';
-import { isHighRiskApproval } from '@/lib/approvalSafety';
+import { capsuleWidth, islandTransition, REST_WIDTH } from '@/lib/islandMotion';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { ActiveRect, ContextMenuLabels, OverlayTab, WidgetId } from '@/types/protocol';
-import { AboutView } from '@/views/AboutView';
-import { CostDashboardView } from '@/views/CostDashboardView';
-import { GuideView } from '@/views/GuideView';
-import { HookDoctorView } from '@/views/HookDoctorView';
-import { SessionManagerView } from '@/views/SessionManagerView';
-import { SettingsView } from '@/views/SettingsView';
-import { TranslatorView } from '@/views/TranslatorView';
+import type { ActiveRect, ContextMenuLabels, OverlayTab, QuotaFocus, WidgetId } from '@/types/protocol';
+import { Workbench } from '@/views/Workbench';
 import { WIDGET_COMPONENTS } from '@/widgets';
 
 interface HudShellProps {
-  onOpenOverlayPreview?: (tab: OverlayTab) => void;
+  onOpenOverlayPreview?: (tab: OverlayTab, focus?: QuotaFocus) => void;
 }
 
 const DRAG_ACTIVATION_PX = 6;
@@ -80,19 +74,22 @@ const NATURAL_WIDGET_STRIP_HEIGHT_PX =
   CARD_HEIGHT_PX + STRIP_PAD_TOP_PX + STRIP_PAD_BOTTOM_PX;
 const COLLAPSED_FLUSH_HEIGHT_PX = 34;
 const COLLAPSED_FLOATING_HEIGHT_PX = 36;
+const READABLE_HEIGHT_PX = 42;
+const REVIEW_CAPSULE_TOP_PX = 7;
+const REVIEW_HEADER_GAP_PX = 6;
 const COLLAPSED_PEEK_HEIGHT_PX = 24;
-const COLLAPSED_BODY_WIDTH_PX = 260;
-const COLLAPSED_COMPACT_WIDTH_PX = 78;
 const EAR_WING_PX = 36;
 const MAX_ENVELOPE_INNER_WIDTH_PX = 1720;
 const FALLBACK_MENU_WIDTH_PX = 212;
-const FALLBACK_MENU_HEIGHT_PX = 430;
+const FALLBACK_MENU_HEIGHT_PX = 466;
 const FALLBACK_SUBMENU_WIDTH_PX = 152;
 const STATUS_PEEK_DURATION_MS = 1800;
 const COMPACT_STRETCH_DURATION_MS = 3200;
 const ATTENTION_PEEK_POST_CLEAR_MS = 900;
 const FLOATING_HOVER_EXPAND_DELAY_MS = 100;
-const COMPACT_POST_COLLAPSE_STAGE_MS = COMPACT_STRETCH_DURATION_MS;
+// Closing a panel only needs a brief landing, not a full status announcement.
+const COMPACT_POST_COLLAPSE_STAGE_MS = 620;
+const HOVER_EXIT_GRACE_MS = 50;
 const LONG_PRESS_REPOSITION_MS = 260;
 const REPOSITION_DRAG_ACTIVATION_PX = 4;
 
@@ -110,6 +107,22 @@ export function getNotchTitleAlignment(index: number, total: number): TitleAlign
   return 'center';
 }
 
+/** Activate immediately; cancel a pending return if the pointer comes back.
+ * The two holds are independent: moving the pointer out of a shrinking
+ * panel must not interrupt the landing at the readable width. */
+function useTrailingHold(active: boolean, durationMs: number) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (active || !durationMs) {
+      setHeld(active && durationMs > 0);
+    } else if (held) {
+      const timer = setTimeout(() => setHeld(false), durationMs);
+      return () => clearTimeout(timer);
+    }
+  }, [active, durationMs, held]);
+  return active || (held && durationMs > 0);
+}
+
 export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const { t } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
@@ -121,11 +134,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     hovered,
     inlineMode,
     completionFlash,
-    peekVisible,
     monitorMetrics,
     settings,
     fleet,
     pinnedSessionId,
+    selectedUsageAgent,
     costSummary,
     nowMs,
     isDemoMode,
@@ -147,8 +160,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
 
   const islandRef = useRef<HTMLDivElement | null>(null);
   const expandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const compactPostCollapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prevExpandedRef = useRef<boolean>(expanded);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekRetractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const baselinePeekKeyRef = useRef<string | null>(null);
@@ -167,7 +178,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const [draggingId, setDraggingId] = useState<WidgetId | null>(null);
   const [removeReady, setRemoveReady] = useState(false);
   const [statusPeeking, setStatusPeeking] = useState(false);
-  const [compactPostCollapsing, setCompactPostCollapsing] = useState(false);
   const [hudInputFocused, setHudInputFocused] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
@@ -255,30 +265,13 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     return () => window.removeEventListener('pointerdown', onDocPointerDown);
   }, [menuOpen]);
 
-  // Determine dominant active session with priority preemption:
-  // 1. Pending approval's session (highest priority)
-  // 2. User-pinned session (if still present in fleet)
-  // 3. Backend dominant_session_id -> error -> running -> thinking -> waiting -> first session
-  const dominantSession = useMemo(() => {
-    if (pendingApproval) {
-      const approvalSession = fleet.sessions.find((s) => s.id === pendingApproval.session_id);
-      if (approvalSession) return approvalSession;
-    }
-    if (pinnedSessionId) {
-      const pinned = fleet.sessions.find((s) => s.id === pinnedSessionId);
-      if (pinned) return pinned;
-    }
-    if (fleet.dominant_session_id) {
-      const found = fleet.sessions.find((s) => s.id === fleet.dominant_session_id);
-      if (found) return found;
-    }
-    return fleet.sessions[0] ?? null;
-  }, [fleet.dominant_session_id, fleet.sessions, pendingApproval, pinnedSessionId]);
-
-  const highRiskPendingApproval = useMemo(
-    () => isHighRiskApproval(pendingApproval),
-    [pendingApproval],
-  );
+  const { session: dominantSession, agentId: sessionAgent } = capsuleSession(fleet, pinnedSessionId);
+  // Keep useful quota visible while idle, but never borrow another agent's
+  // subscription when a live session or request has no quota of its own.
+  const idleAgent = !sessionAgent && settings.show_collapsed_quota_ring
+    ? quotaAgentWhileIdle(selectedUsageAgent, costSummary?.by_agent, nowMs)
+    : null;
+  const dominantAgentId = sessionAgent ?? idleAgent;
 
   // Subtle Apple-style bottom-rim micro-dots when >= 2 active sessions exist.
   const multiAgentDots = useMemo(() => {
@@ -382,11 +375,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     settings.peek_on_status_change,
   ]);
 
-  const activeAgentIds = useMemo(
-    () => Array.from(new Set(fleet.sessions.map((s) => s.agent_id))),
-    [fleet.sessions],
-  );
-
   // Only interactive text surfaces need OS keyboard focus. Clipboard-history opt-in is a
   // background watcher and must never turn a plain hover-expand into a focus grab.
   const wantsKeyboard =
@@ -395,9 +383,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       inlineMode === 'sessions' ||
       inlineMode === 'translator' ||
       inlineMode === 'settings' ||
+      inlineMode === 'approval' ||
       inlineMode === 'question' ||
       inlineMode === 'doctor' ||
       inlineMode === 'cost' ||
+      inlineMode === 'speed' ||
       inlineMode === 'guide' ||
       inlineMode === 'about');
 
@@ -420,7 +410,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   const collapsedGlassStyle = settings.collapsed_glass_style ?? 'auto';
   const activeTheme = hudTheme(settings, expanded);
   const useCollapsedGlass = activeTheme !== 'pure_black';
-  const isLightCollapsedPill = activeTheme === 'light';
   const hasCustomFloatingOffset =
     settings.floating_offset_x !== null || settings.floating_offset_y !== null;
 
@@ -456,42 +445,53 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       : 0;
   const isNotchedFlush = isFlush && notchWidthLogical > 0;
   const isCompactCapsule = Boolean(settings.compact_collapsed_pill) && !isNotchedFlush;
+  const softenReturn = isCompactCapsule && !prefersReducedMotion;
+  const hoverActive = useTrailingHold(hovered, softenReturn ? HOVER_EXIT_GRACE_MS : 0);
+  const panelActive = useTrailingHold(expanded, softenReturn ? COMPACT_POST_COLLAPSE_STAGE_MS : 0);
   const isCompactStatusStretched =
     !expanded &&
     isCompactCapsule &&
-    (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
+    (hasPendingAttention || statusPeeking || completionFlash);
   const isCompactStretched =
     isCompactStatusStretched ||
-    (!expanded && isCompactCapsule && (hovered || compactPostCollapsing));
+    (!expanded && isCompactCapsule && (hoverActive || panelActive));
   // Avoid double-axis downward peek while compact horizontal stretch is active —
   // horizontal sideways expansion IS the peek in compact capsule mode!
   const showPeekLine =
     !expanded &&
     !isCompactCapsule &&
     settings.peek_on_status_change &&
-    (hasPendingAttention || statusPeeking || peekVisible || completionFlash);
+    (hasPendingAttention || statusPeeking || completionFlash);
 
+  const inWorkbench = inlineMode !== 'widgets' && inlineMode !== 'add_widgets' &&
+    inlineMode !== 'approval' && inlineMode !== 'question';
   const expandedBodyWidth = useMemo(() => {
+    if (inlineMode === 'approval') return Math.min(392, maxExpandedWidth);
     if (inlineMode === 'question') return Math.min(740, maxExpandedWidth);
     if (inlineMode === 'add_widgets') return Math.min(640, maxExpandedWidth);
     if (inlineMode !== 'widgets') return Math.min(860, maxExpandedWidth);
     return scaledWidgetsWidth;
   }, [inlineMode, maxExpandedWidth, scaledWidgetsWidth]);
 
-  const expandedHeight = useMemo(() => {
-    if (inlineMode === 'question') return 220;
-    if (inlineMode === 'add_widgets') return 226;
-    if (inlineMode !== 'widgets') return 344;
-    return scaledWidgetsHeight;
-  }, [inlineMode, scaledWidgetsHeight]);
-
+  const [lineWidth, setLineWidth] = useState(0);
+  const snapshot = dominantAgentId ? costSummary?.by_agent[dominantAgentId] : null;
+  const primary = resolveCollapsedBottleneckQuota(
+    dominantAgentId, dominantSession?.model, snapshot, nowMs,
+    settings.show_collapsed_quota_ring, settings.collapsed_quota_ring_mode,
+  );
+  const secondary = resolveCollapsedSecondaryQuota(
+    dominantAgentId, dominantSession?.model, snapshot, nowMs,
+    settings.show_collapsed_quota_ring, primary?.windowId,
+  );
+  const showPercent = settings.show_collapsed_quota_percent && Boolean(primary || secondary);
+  const readableWidth = capsuleWidth(lineWidth, showPercent, maxExpandedWidth);
   const collapsedWidth = isNotchedFlush
     ? Math.round(notchWidthLogical + EAR_WING_PX * 2)
     : isCompactCapsule
       ? isCompactStretched
-        ? COLLAPSED_BODY_WIDTH_PX
-        : COLLAPSED_COMPACT_WIDTH_PX
-      : COLLAPSED_BODY_WIDTH_PX;
+        ? readableWidth
+        : REST_WIDTH
+      : readableWidth;
   const collapsedBaseHeight = isNotchedFlush
     ? Math.round(
         Math.max(
@@ -501,12 +501,23 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       )
     : isFlush
       ? COLLAPSED_FLUSH_HEIGHT_PX
-      : COLLAPSED_FLOATING_HEIGHT_PX;
+      : isCompactStretched || !isCompactCapsule
+        ? READABLE_HEIGHT_PX
+        : COLLAPSED_FLOATING_HEIGHT_PX;
+  const expandedHeight = useMemo(() => {
+    if (inlineMode === 'approval') return 254 + (isNotchedFlush ? collapsedBaseHeight : 0);
+    if (inlineMode === 'question') return 220;
+    if (inlineMode === 'add_widgets') return 226;
+    if (inlineMode !== 'widgets') return 344;
+    return scaledWidgetsHeight;
+  }, [inlineMode, scaledWidgetsHeight, isNotchedFlush, collapsedBaseHeight]);
   const collapsedHeight = showPeekLine
     ? collapsedBaseHeight + COLLAPSED_PEEK_HEIGHT_PX
     : collapsedBaseHeight;
   const targetWidth = expanded ? expandedBodyWidth : collapsedWidth;
   const targetHeight = expanded ? expandedHeight : collapsedHeight;
+  const shellWidth = useMotionValue(targetWidth);
+  const dotsOpacity = useTransform(shellWidth, [REST_WIDTH, 130], [1, 0]);
 
   const cornerRadius = expanded
     ? inlineMode === 'widgets' && fitScale < 1
@@ -514,7 +525,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       : 24
     : isFlush
       ? 17
-      : 18;
+      : collapsedBaseHeight / 2;
   const squareTopCorners =
     !expanded && isFlush && !settings.flush_collapsed_top_rounded;
 
@@ -522,9 +533,12 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   // to the Tauri backend on every mount, mode switch, resize, and spring morph frame.
   const syncActiveRect = useCallback(() => {
     const el = islandRef.current;
-    if (!el) return;
+    if (!inTauri || !el) return;
 
     const rect = el.getBoundingClientRect();
+    // Match the animated corner rather than jumping to the final radius
+    // while the native mask still has the previous shape.
+    const radius = Number.parseFloat(el.style.borderBottomLeftRadius);
     const next: ActiveRect = {
       x: Math.round(rect.left),
       y: Math.round(rect.top),
@@ -532,7 +546,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       height: Math.round(rect.height),
       wants_keyboard: wantsKeyboard,
       expanded,
-      corner_radius: cornerRadius,
+      corner_radius: Number.isFinite(radius) ? Math.round(radius * 2) / 2 : cornerRadius,
       top_ear_radius: topEarRadius,
       square_top_corners: squareTopCorners,
       vibrancy_enabled: hasBlur(activeTheme),
@@ -560,6 +574,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   }, [
     cornerRadius,
     expanded,
+    inTauri,
     reportActiveRect,
     activeTheme,
     collapsedGlassStyle,
@@ -658,6 +673,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
   ]);
 
   useEffect(() => {
+    if (!inTauri) return;
     syncActiveRect();
     const el = islandRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -669,10 +685,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     return () => obs.disconnect();
   }, [
     syncActiveRect,
+    inTauri,
     inlineMode,
     pendingApproval?.request_id,
     pendingQuestion?.request_id,
-    peekVisible,
     statusPeeking,
     settings.peek_on_status_change,
     settings.placement,
@@ -709,40 +725,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     prevPillStretchActiveRef.current = stretchActive;
   }, [isCompactStatusStretched, showPeekLine]);
 
-  // Run symmetric 2-stage collapse when leaving expanded state in compact capsule mode
-  // (expanded -> 260px stretched pill -> COMPACT_STRETCH_DURATION_MS dwell -> 78px compact capsule).
-  useEffect(() => {
-    const wasExpanded = prevExpandedRef.current;
-    prevExpandedRef.current = expanded;
-
-    if (expanded || !isCompactCapsule) {
-      if (compactPostCollapseTimerRef.current) {
-        clearTimeout(compactPostCollapseTimerRef.current);
-        compactPostCollapseTimerRef.current = null;
-      }
-      setCompactPostCollapsing(false);
-      return;
-    }
-
-    if (wasExpanded && !expanded) {
-      setCompactPostCollapsing(true);
-      if (compactPostCollapseTimerRef.current) {
-        clearTimeout(compactPostCollapseTimerRef.current);
-      }
-      compactPostCollapseTimerRef.current = setTimeout(() => {
-        compactPostCollapseTimerRef.current = null;
-        setCompactPostCollapsing(false);
-      }, COMPACT_POST_COLLAPSE_STAGE_MS);
-    }
-  }, [expanded, isCompactCapsule]);
-
   const triggerExpand = useCallback(() => {
     if (isRepositioningRef.current || repositionSessionRef.current !== null) return;
-    if (compactPostCollapseTimerRef.current) {
-      clearTimeout(compactPostCollapseTimerRef.current);
-      compactPostCollapseTimerRef.current = null;
-    }
-    setCompactPostCollapsing(false);
     setExpanded(true);
   }, [setExpanded]);
 
@@ -757,20 +741,15 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         clearTimeout(collapseTimerRef.current);
         collapseTimerRef.current = null;
       }
-      if (compactPostCollapseTimerRef.current) {
-        clearTimeout(compactPostCollapseTimerRef.current);
-        compactPostCollapseTimerRef.current = null;
-      }
-      setCompactPostCollapsing(false);
       const now = Date.now();
       const hitByAutoResize =
         now - lastAutoResizeAtRef.current < 550 && now - lastPointerMoveAtRef.current > 250;
-      // In compact 2-icon capsule mode, hovering stretches the pill to standard 260px
+      // In compact 2-icon capsule mode, hovering stretches the pill to full
       // width so you can glance at status; clicking expands into the full widget strip.
       if (
         !expanded &&
         !isCompactCapsule &&
-        !pendingApproval &&
+        !hasPendingAttention &&
         !hitByAutoResize &&
         !isRepositioningRef.current &&
         repositionSessionRef.current === null
@@ -795,6 +774,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         expandTimerRef.current = null;
       }
       if (
+        !expanded ||
         locked ||
         draggingId !== null ||
         isRepositioningRef.current ||
@@ -824,13 +804,17 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     isCompactCapsule,
     locked,
     menuOpen,
-    pendingApproval,
+    hasPendingAttention,
     setExpanded,
     settings.placement,
     triggerExpand,
   ]);
 
-  // Global keyboard shortcuts inside the island: Y / N / A for approvals, Esc to dismiss inline view.
+  // Approval keys only apply while the corresponding review surface is visible.
+  const reviewingApproval = expanded && (
+    inlineMode === 'approval' ||
+    (inlineMode === 'widgets' && activeWidgets.some((w) => w.id === 'agent_status'))
+  );
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
       const target = ev.target;
@@ -850,6 +834,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
           setLangSubmenuOpen(false);
           return;
         }
+        if (inlineMode === 'approval' && !locked) {
+          setExpanded(false);
+          return;
+        }
         if (inlineMode !== 'widgets') {
           closeInlineMode();
           return;
@@ -861,7 +849,10 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         return;
       }
 
-      if (isTyping || !pendingApproval) return;
+      if (isTyping || !reviewingApproval || !pendingApproval || menuOpen ||
+          islandRef.current?.querySelector('[data-confirming-always="true"]') ||
+          ev.repeat || ev.isComposing || ev.defaultPrevented || ev.altKey || ev.shiftKey ||
+          (target instanceof HTMLElement && target.isContentEditable)) return;
       // Modifier-guarded approval shortcuts only (Cmd/Ctrl+Enter allow, Cmd/Ctrl+Backspace deny)
       // so stray single-letter typing can never accidentally approve a command.
       if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') {
@@ -880,6 +871,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     locked,
     menuOpen,
     pendingApproval,
+    reviewingApproval,
     resolveApproval,
     setExpanded,
     setLocked,
@@ -1007,11 +999,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       clearTimeout(collapseTimerRef.current);
       collapseTimerRef.current = null;
     }
-    if (compactPostCollapseTimerRef.current) {
-      clearTimeout(compactPostCollapseTimerRef.current);
-      compactPostCollapseTimerRef.current = null;
-    }
-    setCompactPostCollapsing(false);
   }, []);
 
   useEffect(() => () => {
@@ -1300,11 +1287,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     const now = Date.now();
     const hitByAutoResize =
       now - lastAutoResizeAtRef.current < 550 && now - lastPointerMoveAtRef.current > 250;
-    // In compact 2-icon capsule mode, hovering stretches to standard 260px pill; click expands.
+    // In compact 2-icon capsule mode, hovering stretches to full pill; click expands.
     if (
       !expanded &&
       !isCompactCapsule &&
-      !pendingApproval &&
+      !hasPendingAttention &&
       !hitByAutoResize &&
       !isRepositioningRef.current &&
       repositionSessionRef.current === null
@@ -1328,6 +1315,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     setHovered(false);
     // Keep open when locked, dragging, repositioning, quick-menu open, typing inside a widget, or in inline view.
     if (
+      !expanded ||
       locked ||
       draggingId !== null ||
       isRepositioningRef.current ||
@@ -1346,20 +1334,23 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     }, 140);
   };
 
-  const handleTriggerOverlay = (tab: OverlayTab) => {
+  const handleTriggerOverlay = (tab: OverlayTab, focus?: QuotaFocus) => {
+    cancelPendingExpand();
+    cancelPendingCollapse();
     setMenuOpen(false);
     setLangSubmenuOpen(false);
     if (isDemoMode && settings.overlay_mode === 'centered_overlay' && onOpenOverlayPreview) {
-      onOpenOverlayPreview(tab);
+      onOpenOverlayPreview(tab, focus);
       return;
     }
-    void openFeatureView(tab);
+    void openFeatureView(tab, false, focus ? { quotaFocus: focus } : undefined);
   };
 
   const buildContextMenuLabels = useCallback((): ContextMenuLabels => {
     return {
       sessions: t('overlay.tabs.sessions'),
       cost: t('overlay.tabs.cost'),
+      speed: t('overlay.tabs.speed'),
       translator: t('overlay.tabs.translator'),
       doctor: t('overlay.tabs.doctor'),
       settings: t('overlay.tabs.settings'),
@@ -1370,6 +1361,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
       placement_floating_top: t('settings_view.placement_floating_top'),
       glass_obsidian: t('settings_view.glass_obsidian'),
       glass_frosted: t('settings_view.glass_frosted'),
+      glass_ice: t('settings_view.glass_ice'),
       glass_light: t('settings_view.glass_light'),
       glass_pure_black: t('settings_view.glass_pure_black'),
       glass_clear: t('settings_view.glass_clear'),
@@ -1425,140 +1417,44 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     borderBottomRightRadius: cornerRadius,
   };
 
-  const springTransition = prefersReducedMotion
-    ? { duration: 0.16 }
-    : expanded
-      ? { type: 'spring' as const, stiffness: 360, damping: 29, mass: 0.9 }
-      : isCompactCapsule
-        ? { type: 'spring' as const, stiffness: 380, damping: 30, mass: 0.85 }
-        : { type: 'spring' as const, stiffness: 430, damping: 34, mass: 0.85 };
+  const reduced = Boolean(prefersReducedMotion);
+  const transition = islandTransition(
+    expanded ? 'panel' : isCompactCapsule && !isCompactStretched ? 'rest' : 'pill',
+    reduced,
+  );
+  const showingReview = expanded && inlineMode === 'approval' && Boolean(pendingApproval);
+  const reviewTop = REVIEW_CAPSULE_TOP_PX + (isNotchedFlush ? collapsedBaseHeight : 0);
 
-  const dominantAgentName = dominantSession
-    ? t(`agents.${dominantSession.agent_id}`, { defaultValue: dominantSession.agent_id })
+  const dominantAgentName = dominantAgentId
+    ? t(`agents.${dominantAgentId}`, { defaultValue: dominantAgentId })
     : t('app.name');
-
-  const leftEarQuota = useMemo(
-    () =>
-      resolveCollapsedBottleneckQuota(
-        dominantSession?.agent_id,
-        dominantSession?.model,
-        dominantSession ? costSummary?.by_agent[dominantSession.agent_id] : null,
-        nowMs,
-        settings.show_collapsed_quota_ring,
-        settings.collapsed_quota_ring_mode ?? 'five_hour',
-      ),
-    [
-      costSummary,
-      dominantSession,
-      nowMs,
-      settings.collapsed_quota_ring_mode,
-      settings.show_collapsed_quota_ring,
-    ],
-  );
-
-  const leftEarTooltip = leftEarQuota
-    ? t('hud.quota_ring_tooltip', {
-        agent: dominantAgentName,
-        remaining: Math.round(leftEarQuota.remainingPercent),
-        window: leftEarQuota.windowLabel,
-      })
-    : dominantAgentName;
-
-  const rightEarQuota = useMemo(
-    () =>
-      resolveCollapsedSecondaryQuota(
-        dominantSession?.agent_id,
-        dominantSession?.model,
-        dominantSession ? costSummary?.by_agent[dominantSession.agent_id] : null,
-        nowMs,
-        settings.show_collapsed_quota_ring,
-        leftEarQuota?.windowId,
-      ),
-    [
-      costSummary,
-      dominantSession,
-      leftEarQuota?.windowId,
-      nowMs,
-      settings.show_collapsed_quota_ring,
-    ],
-  );
-
-  const rightEarKind = useMemo(
-    () =>
-      resolveRightEarKind(dominantSession, {
-        completionFlash,
-        hasPendingApproval: Boolean(pendingApproval),
-        hasPendingQuestion: Boolean(pendingQuestion),
-      }),
-    [completionFlash, dominantSession, pendingApproval, pendingQuestion],
-  );
-
-  const rightEarStyle = settings.right_ear_icon_style ?? 'minimal';
-
-  const rightEarTooltip = useMemo(() => {
-    const stateLabel = t(`states.${rightEarKind}`);
-    if (!rightEarQuota) return stateLabel;
-    const quotaLabel = t('hud.quota_ring_tooltip', {
-      agent: dominantAgentName,
-      remaining: Math.round(rightEarQuota.remainingPercent),
-      window: rightEarQuota.windowLabel,
-    });
-    return `${stateLabel} · ${quotaLabel}`;
-  }, [dominantAgentName, rightEarKind, rightEarQuota, t]);
-
-  const collapsedStatusLine = useMemo(() => {
-    if (completionFlash) return t('hud.completed_toast');
-    if (pendingQuestion) {
-      return t('hud.pending_questions', { count: fleet.pending_questions.length });
-    }
-    if (!dominantSession) return t('hud.idle');
-    if (isCompacting) return t('states.compacting');
-    if (dominantSession.state.kind === 'running_tool' && dominantSession.active_tool) {
-      const elapsed = formatElapsedCompact(dominantSession.active_tool.started_at, nowMs);
-      const target = dominantSession.active_tool.target ?? dominantSession.active_tool.name;
-      const short = target.length > 14 ? `${target.slice(0, 13)}…` : target;
-      return `${short} ${elapsed}`;
-    }
-    if (dominantSession.state.kind === 'error') {
-      return t(`errors.${dominantSession.state.code}`);
-    }
-    return t(`states.${dominantSession.state.kind}`);
-  }, [
+  const rightEarKind = resolveRightEarKind(dominantSession, {
     completionFlash,
-    dominantSession,
-    fleet.pending_questions.length,
-    isCompacting,
-    nowMs,
-    pendingQuestion,
-    t,
-  ]);
-
-  const collapsedStatusColor = useMemo(() => {
-    if (!isLightCollapsedPill) {
-      return getSemanticKindColor(rightEarKind);
-    }
-    switch (rightEarKind) {
-      case 'running_tool':
-      case 'completed':
-        return '#15803d';
-      case 'thinking':
-        return '#6d28d9';
-      case 'compacting':
-        return '#0369a1';
-      case 'waiting_approval':
-        return '#c2410c';
-      case 'waiting_answer':
-        return '#be185d';
-      case 'waiting_user':
-        return '#b45309';
-      case 'error':
-        return '#be123c';
-      case 'disconnected':
-      case 'idle':
-      default:
-        return '#475569';
-    }
-  }, [isLightCollapsedPill, rightEarKind]);
+    hasPendingApproval: Boolean(pendingApproval),
+    hasPendingQuestion: Boolean(pendingQuestion),
+  });
+  const collapsedStatusColor = getSemanticKindColor(rightEarKind);
+  const capsule = {
+    width: shellWidth,
+    agentId: dominantAgentId,
+    kind: rightEarKind,
+    iconStyle: settings.right_ear_icon_style ?? 'minimal',
+    primary,
+    secondary,
+    showPercent,
+    readableWidth,
+    lineWidth,
+    onMeasure: setLineWidth,
+    onQuota: (windowId: string) => {
+      if (!dominantAgentId || !primary) return;
+      handleTriggerOverlay('cost', {
+        agentId: dominantAgentId,
+        windowId,
+        windowIds: secondary ? [primary.windowId, secondary.windowId] : [primary.windowId],
+      });
+    },
+  };
+  const foldReview = () => locked ? closeInlineMode() : setExpanded(false);
 
   const peekDetailText = useMemo(() => {
     if (pendingApproval) {
@@ -1598,38 +1494,9 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     t,
   ]);
 
-  // On notched displays, the physical notch covers the top center so the downward peek row
-  // includes the agent name prefix. On non-notched displays, the top row merges into 1 centered
-  // agent line so the peek row carries only the crisp status/tool detail (zero redundancy).
-  const peekSummaryLine = useMemo(() => {
-    if (!hasHardwareNotch) {
-      return peekDetailText;
-    }
-    if (pendingApproval) {
-      const agent = t(`agents.${pendingApproval.agent_id}`, {
-        defaultValue: pendingApproval.agent_id,
-      });
-      return `${agent} · ${peekDetailText}`;
-    }
-    if (pendingQuestion) {
-      const agent = t(`agents.${pendingQuestion.agent_id}`, {
-        defaultValue: pendingQuestion.agent_id,
-      });
-      return `${agent} · ${peekDetailText}`;
-    }
-    if (!dominantSession) {
-      return `${t('app.name')} · ${peekDetailText}`;
-    }
-    return `${dominantAgentName} · ${peekDetailText}`;
-  }, [
-    dominantAgentName,
-    dominantSession,
-    hasHardwareNotch,
-    peekDetailText,
-    pendingApproval,
-    pendingQuestion,
-    t,
-  ]);
+  const peekSummaryLine = isNotchedFlush
+    ? `${dominantAgentName} · ${peekDetailText}`
+    : peekDetailText;
 
   return (
     <div
@@ -1649,6 +1516,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         data-compact-capsule={isCompactCapsule ? 'true' : 'false'}
         data-compact-stretched={isCompactStretched ? 'true' : 'false'}
         data-repositioning={isRepositioning ? 'true' : 'false'}
+        style={{ width: shellWidth }}
         animate={{
           width: targetWidth,
           height: targetHeight,
@@ -1657,8 +1525,12 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
           y: !inTauri && !isFlush && previewFloatingOffset ? previewFloatingOffset.y : 0,
           ...borderRadiusStyle,
         }}
-        transition={springTransition}
-        onUpdate={syncActiveRect}
+        transition={transition}
+        // ResizeObserver runs after layout. Only transform-only movement needs
+        // an extra read; don't force layout twice per spring frame.
+        onUpdate={inTauri ? ({ scale }) => {
+          if ((typeof scale === 'number' && scale !== 1) || typeof ResizeObserver === 'undefined') syncActiveRect();
+        } : undefined}
         onAnimationComplete={syncActiveRect}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -1694,292 +1566,43 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
         className={`pointer-events-auto relative overflow-hidden shrink-0 ${
           expanded || useCollapsedGlass ? 'toprail-glass' : 'toprail-pill-glass'
         } ${squareTopCorners ? 'rounded-t-none' : ''} ${
-          completionFlash && !expanded ? 'toprail-completion-glow' : ''
-        } ${
           isRepositioning
             ? 'cursor-grabbing ring-2 ring-sky-400/75 shadow-[0_0_24px_rgba(56,189,248,0.42)]'
             : ''
         }`}
       >
+        {completionFlash && !hasPendingAttention && !expanded && (
+          <span aria-hidden="true" className="toprail-completion-glow" />
+        )}
         <div className="relative z-10 flex flex-col w-full h-full box-border">
-          {!expanded ? (
-            <motion.div
-              key="collapsed"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: prefersReducedMotion ? 0.08 : 0.14 }}
-              className="flex flex-col w-full h-full"
-            >
-              {/* Primary slim collapsed notch pill row */}
-              <div
-                style={{ height: collapsedBaseHeight }}
-                className={`relative flex items-center justify-between shrink-0 ${
-                  isNotchedFlush
-                    ? 'px-0 gap-0'
-                    : isCompactCapsule && !isCompactStretched
-                      ? 'px-2 gap-1.5'
-                      : 'px-2.5 gap-2'
-                }`}
+          {/* A single persistent row travels into the approval header, so
+              quota arcs and live status animations never restart on a click. */}
+          <AnimatePresence initial={false}>
+            {(!expanded || showingReview) && (
+              <motion.div
+                key="capsule"
+                className="absolute top-0 z-20 self-center w-full"
+                style={{
+                  maxWidth: isNotchedFlush && !expanded ? collapsedWidth : readableWidth,
+                  height: isNotchedFlush && !expanded ? collapsedBaseHeight : '100%',
+                  maxHeight: isFlush && !showingReview ? collapsedBaseHeight : READABLE_HEIGHT_PX,
+                }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, pointerEvents: 'auto', y: showingReview ? reviewTop : 0 }}
+                transition={reduced ? { duration: 0 } : { ...transition, opacity: { duration: 0.14 } }}
+                exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: reduced ? 0 : 0.065 } }}
               >
-                {pendingApproval ? (
-                  isNotchedFlush ? (
-                    <>
-                      <div className="w-[36px] h-full flex items-center justify-center shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void resolveApproval(pendingApproval.request_id, { decision: 'allow' });
-                          }}
-                          aria-label={t('approval.allow_aria', { tool: pendingApproval.tool_name })}
-                          title={t('approval.allow')}
-                          className="w-[24px] h-[24px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
-                        >
-                          <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setExpanded(true)}
-                        aria-label={t('hud.peek_approval', { tool: pendingApproval.tool_name })}
-                        data-pill-center-mode="notch-spacer"
-                        style={{ width: notchWidthLogical }}
-                        className="shrink-0 h-full"
-                      />
-
-                      <div className="w-[36px] h-full flex items-center justify-center shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void resolveApproval(pendingApproval.request_id, {
-                              decision: 'deny',
-                              reason: null,
-                            });
-                          }}
-                          aria-label={t('approval.deny_aria', { tool: pendingApproval.tool_name })}
-                          title={t('approval.deny')}
-                          className="w-[24px] h-[24px] rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
-                        >
-                          <X className="w-3.5 h-3.5 stroke-[3]" />
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void resolveApproval(pendingApproval.request_id, { decision: 'allow' });
-                        }}
-                        aria-label={t('approval.allow_aria', { tool: pendingApproval.tool_name })}
-                        title={t('approval.allow')}
-                        className="w-[22px] h-[22px] rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
-                      >
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setExpanded(true)}
-                        className="flex flex-col items-center justify-center min-w-0 flex-1 text-center h-full"
-                      >
-                        <div className="flex items-center justify-center gap-1 max-w-full">
-                          <AgentBrandIcon agentId={pendingApproval.agent_id} size={showPeekLine ? 12 : 11} />
-                          <span
-                            className={`font-bold text-amber-300 truncate ${
-                              showPeekLine ? 'text-[12.5px] leading-none' : 'text-[11px] leading-[1.12]'
-                            }`}
-                          >
-                            {t('hud.peek_approval', { tool: pendingApproval.tool_name })}
-                          </span>
-                          {fleet.pending_approvals.length > 1 && (
-                            <span className="text-[10px] font-bold text-amber-200/80 shrink-0 tabular-nums leading-none">
-                              {t('hud.peek_queued', { count: fleet.pending_approvals.length - 1 })}
-                            </span>
-                          )}
-                        </div>
-                        {!showPeekLine && (
-                          <span className="text-[10px] font-mono text-white/75 truncate max-w-full leading-[1.12]">
-                            {pendingApproval.summary ?? t('approval.awaiting_detail')}
-                          </span>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void resolveApproval(pendingApproval.request_id, {
-                            decision: 'deny',
-                            reason: null,
-                          });
-                        }}
-                        aria-label={t('approval.deny_aria', { tool: pendingApproval.tool_name })}
-                        title={t('approval.deny')}
-                        className="w-[22px] h-[22px] rounded-full bg-rose-400 hover:bg-rose-300 text-slate-950 flex items-center justify-center shrink-0 transition-transform active:scale-95"
-                      >
-                        <X className="w-3 h-3 stroke-[3]" />
-                      </button>
-                    </>
-                  )
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => triggerExpand()}
-                    aria-label={t('hud.expand_hint')}
-                    className={`flex items-center justify-between w-full h-full text-center ${
-                      isNotchedFlush ? 'gap-0' : 'gap-2'
-                    }`}
-                  >
-                    <div
-                      className={`${
-                        isNotchedFlush ? 'w-[36px] h-full' : 'w-[26px] h-[26px]'
-                      } flex items-center justify-center shrink-0`}
-                    >
-                      {dominantSession ? (
-                        <LeftEarAgentQuotaBadge
-                          agentId={dominantSession.agent_id}
-                          quota={leftEarQuota}
-                          tooltip={leftEarTooltip}
-                          size={26}
-                        />
-                      ) : completionFlash ? (
-                        <StatusOrb state={{ kind: 'completed' }} compact completionCheck />
-                      ) : (
-                        <StatusOrb state={{ kind: 'idle' }} compact />
-                      )}
-                    </div>
-
-                    {isNotchedFlush ? (
-                      <div
-                        data-pill-center-mode="notch-spacer"
-                        aria-hidden="true"
-                        style={{ width: notchWidthLogical }}
-                        className="shrink-0 h-full"
-                      />
-                    ) : isCompactCapsule ? (
-                      <AnimatePresence initial={false}>
-                        {isCompactStretched && (
-                          <motion.div
-                            key="compact-stretch-center"
-                            data-pill-center-mode="compact-stretch"
-                            initial={{ opacity: 0, scale: prefersReducedMotion ? 1 : 0.92 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: prefersReducedMotion ? 1 : 0.92 }}
-                            transition={{
-                              duration: prefersReducedMotion ? 0.08 : 0.18,
-                              ease: [0.22, 1, 0.36, 1],
-                            }}
-                            className="flex flex-col items-center justify-center min-w-0 flex-1 h-full whitespace-nowrap overflow-hidden"
-                          >
-                            <div className="flex items-center gap-1.5 max-w-full overflow-hidden">
-                              <span className="text-[11.5px] font-semibold text-white/95 truncate leading-[1.12]">
-                                {dominantAgentName}
-                              </span>
-                              {activeAgentIds.length > 1 && (
-                                <span className="flex items-center gap-0.5 shrink-0">
-                                  {activeAgentIds.slice(0, 5).map((aid) => (
-                                    <span
-                                      key={aid}
-                                      className="w-1.5 h-1.5 rounded-full"
-                                      style={{ backgroundColor: getAgentAccentColor(aid) }}
-                                    />
-                                  ))}
-                                </span>
-                              )}
-                            </div>
-                            <span
-                              className="text-[10.5px] font-medium tabular-nums truncate max-w-full leading-[1.12]"
-                              style={{ color: collapsedStatusColor }}
-                            >
-                              {peekDetailText}
-                              {fleet.sessions.length >= 2 &&
-                                `  ${t('hud.session_multiplier', { count: fleet.sessions.length })}`}
-                            </span>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    ) : (
-                      <div
-                        data-pill-center-mode={showPeekLine && !hasHardwareNotch ? 'merged-single' : 'compact-dual'}
-                        className="flex flex-col items-center justify-center min-w-0 flex-1 h-full"
-                      >
-                        {showPeekLine && !hasHardwareNotch ? (
-                          <div className="flex items-center justify-center gap-1.5 max-w-full">
-                            <span className="text-[13px] font-semibold text-white/95 truncate leading-none tracking-[-0.01em]">
-                              {dominantAgentName}
-                            </span>
-                            {activeAgentIds.length > 1 && (
-                              <span className="flex items-center gap-0.5 shrink-0">
-                                {activeAgentIds.slice(0, 5).map((aid) => (
-                                  <span
-                                    key={aid}
-                                    className="w-1.5 h-1.5 rounded-full"
-                                    style={{ backgroundColor: getAgentAccentColor(aid) }}
-                                  />
-                                ))}
-                              </span>
-                            )}
-                            {fleet.sessions.length >= 2 && (
-                              <span className="text-[11.5px] font-semibold text-white/60 tabular-nums shrink-0 leading-none">
-                                {t('hud.session_multiplier', { count: fleet.sessions.length })}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <>
-                            <div className="flex items-center gap-1.5 max-w-full">
-                              <span className="text-[11.5px] font-semibold text-white/95 truncate leading-[1.12]">
-                                {dominantAgentName}
-                              </span>
-                              {activeAgentIds.length > 1 && (
-                                <span className="flex items-center gap-0.5 shrink-0">
-                                  {activeAgentIds.slice(0, 5).map((aid) => (
-                                    <span
-                                      key={aid}
-                                      className="w-1.5 h-1.5 rounded-full"
-                                      style={{ backgroundColor: getAgentAccentColor(aid) }}
-                                    />
-                                  ))}
-                                </span>
-                              )}
-                            </div>
-                            <span
-                              className="text-[10.5px] font-medium tabular-nums truncate max-w-full leading-[1.12]"
-                              style={{ color: collapsedStatusColor }}
-                            >
-                              {collapsedStatusLine}
-                              {fleet.sessions.length >= 2 &&
-                                `  ${t('hud.session_multiplier', { count: fleet.sessions.length })}`}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    <div
-                      className={`${
-                        isNotchedFlush ? 'w-[36px] h-full' : 'w-[26px] h-[26px]'
-                      } flex items-center justify-center shrink-0`}
-                    >
-                      <RightEarStatusIndicator
-                        kind={rightEarKind}
-                        style={rightEarStyle}
-                        quota={rightEarQuota}
-                        tooltip={rightEarTooltip}
-                        size={26}
-                      />
-                    </div>
-                  </button>
-                )}
-
-                {/* Apple-grade micro pill-dot indicator along bottom rim when >= 2 agents are active */}
-                {!pendingApproval && !isNotchedFlush && multiAgentDots.length >= 2 && (
-                  <div
+                <CapsuleRow
+                  {...capsule}
+                  mode={showingReview ? 'review' : isNotchedFlush ? 'notch' : isCompactStretched ? 'compact-stretch'
+                    : isCompactCapsule ? 'rest' : 'standard'}
+                  detail={peekDetailText}
+                  onCenter={showingReview ? foldReview : triggerExpand}
+                />
+                {isCompactCapsule && multiAgentDots.length >= 2 && (
+                  <motion.div
                     data-multi-agent-dots="true"
+                    style={{ opacity: dotsOpacity }}
                     className="pointer-events-none absolute bottom-[2.5px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-[3.5px]"
                   >
                     {multiAgentDots.map((dot) => (
@@ -1994,228 +1617,211 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                         }}
                       />
                     ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Optional 24px spring peek row below collapsed pill */}
-              <AnimatePresence initial={false}>
-                {showPeekLine && (
-                  <motion.div
-                    key="peek-row"
-                    data-peek-row="true"
-                    initial={{ opacity: 0, y: prefersReducedMotion ? 0 : -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: prefersReducedMotion ? 0 : -4 }}
-                    transition={{ duration: prefersReducedMotion ? 0.08 : 0.16 }}
-                    className="flex items-center justify-center gap-1.5 h-[24px] px-3 border-t border-white/[0.07] shrink-0"
-                  >
-                    {pendingApproval && pendingApproval.supports_always_allow && !highRiskPendingApproval ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void resolveApproval(pendingApproval.request_id, {
-                            decision: 'always_allow',
-                          });
-                        }}
-                        aria-label={t('approval.always_allow_aria', {
-                          tool: pendingApproval.tool_name,
-                        })}
-                        className="px-3.5 py-0.5 rounded-full bg-amber-400/90 hover:bg-amber-300 text-slate-950 text-[11.5px] font-bold transition-colors"
-                      >
-                        {t('approval.always_allow')}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setExpanded(true)}
-                        className="flex items-center justify-center gap-1.5 min-w-0 max-w-full"
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{
-                            backgroundColor: collapsedStatusColor,
-                            boxShadow: `0 0 6px ${collapsedStatusColor}`,
-                          }}
-                        />
-                        <span
-                          className="text-[11.5px] font-semibold truncate leading-none"
-                          style={{ color: collapsedStatusColor }}
-                        >
-                          {peekSummaryLine}
-                        </span>
-                      </button>
-                    )}
                   </motion.div>
                 )}
-              </AnimatePresence>
-            </motion.div>
-          ) : (
-            <motion.div
-              key={`expanded-${inlineMode}`}
-              initial={{ opacity: 0, scale: prefersReducedMotion ? 1 : 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: prefersReducedMotion ? 0.08 : 0.16 }}
-              className="relative flex flex-col w-full h-full"
-            >
-              {!isFlush && (
-                <div
-                  data-floating-drag-handle="true"
-                  onPointerDown={handleExpandedGrabPointerDown}
-                  className="group absolute top-0 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center w-16 h-3 cursor-grab active:cursor-grabbing"
+              </motion.div>
+            )}
+
+            {showPeekLine && (
+              <motion.div
+                key="peek-row"
+                data-peek-row="true"
+                style={{ top: collapsedBaseHeight }}
+                initial={{ opacity: 0, y: reduced ? 0 : -4 }}
+                animate={{ opacity: 1, y: 0, pointerEvents: 'auto' }}
+                exit={{ opacity: 0, y: reduced ? 0 : -4, pointerEvents: 'none' }}
+                transition={{ duration: reduced ? 0 : 0.16 }}
+                className="absolute inset-x-0 flex items-center justify-center gap-1.5 h-[24px] px-3 border-t border-white/[0.07]"
+              >
+                <button
+                  type="button"
+                  onClick={triggerExpand}
+                  className="flex items-center justify-center gap-1.5 min-w-0 max-w-full"
                 >
-                  <span className="w-9 h-[3px] rounded-full bg-white/25 group-hover:bg-white/60 transition-colors" />
-                </div>
-              )}
-              {inlineMode === 'question' && pendingQuestion ? (
-                <QuestionView
-                  request={pendingQuestion}
-                  projectName={
-                    fleet.sessions.find((s) => s.id === pendingQuestion.session_id)?.project_name ??
-                    null
-                  }
-                  onAnswer={(ans) => void answerQuestion(ans)}
-                  onDeferToTerminal={() =>
-                    void deferQuestionToTerminal(
-                      pendingQuestion.request_id,
-                      pendingQuestion.session_id,
-                    )
-                  }
-                />
-              ) : inlineMode === 'add_widgets' ? (
-                <WidgetManagerDrawer onDone={closeInlineMode} />
-              ) : inlineMode === 'sessions' ? (
-                <SessionManagerView compact onClose={closeInlineMode} />
-              ) : inlineMode === 'cost' ? (
-                <CostDashboardView compact onClose={closeInlineMode} />
-              ) : inlineMode === 'translator' ? (
-                <TranslatorView compact onClose={closeInlineMode} />
-              ) : inlineMode === 'doctor' ? (
-                <HookDoctorView compact onClose={closeInlineMode} />
-              ) : inlineMode === 'settings' ? (
-                <SettingsView compact onClose={closeInlineMode} />
-              ) : inlineMode === 'guide' ? (
-                <GuideView compact onClose={closeInlineMode} />
-              ) : inlineMode === 'about' ? (
-                <AboutView compact onClose={closeInlineMode} />
-              ) : (
-                /* Dynamic-Width Modular Widget Strip — locked 170×170 (1:1) cards, uniform fitScale when exceeding screen, zero scroll arrows */
-                <div className="relative flex items-start justify-center h-full w-full overflow-hidden">
-                  <div
-                    style={{
-                      width: scaledWidgetsWidth,
-                      height: scaledWidgetsHeight,
-                    }}
-                    className="relative shrink-0"
-                  >
+                  <span className="text-[11.5px] font-semibold truncate" style={{ color: collapsedStatusColor }}>
+                    {peekSummaryLine}
+                  </span>
+                </button>
+              </motion.div>
+            )}
+            {expanded && (
+              <IslandStage
+                key={inWorkbench ? 'expanded-workbench' : `expanded-${inlineMode}`}
+                width={expandedBodyWidth}
+                height={expandedHeight}
+              >
+                {inlineMode === 'approval' && pendingApproval ? (
+                  <ApprovalPanel
+                    key={pendingApproval.request_id}
+                    request={pendingApproval}
+                    session={dominantSession}
+                    contentTop={reviewTop + READABLE_HEIGHT_PX + REVIEW_HEADER_GAP_PX}
+                    onWorkbench={() => handleTriggerOverlay('sessions')}
+                    onClose={foldReview}
+                  />
+                ) : inlineMode === 'question' && pendingQuestion ? (
+                  <QuestionView
+                    request={pendingQuestion}
+                    projectName={
+                      fleet.sessions.find((s) => s.id === pendingQuestion.session_id)?.project_name ??
+                      null
+                    }
+                    onAnswer={(ans) => void answerQuestion(ans)}
+                    onDeferToTerminal={() =>
+                      void deferQuestionToTerminal(
+                        pendingQuestion.request_id,
+                        pendingQuestion.session_id,
+                      )
+                    }
+                  />
+                ) : inlineMode === 'add_widgets' ? (
+                  <WidgetManagerDrawer onDone={closeInlineMode} />
+                ) : inWorkbench ? (
+                  <Workbench
+                    tab={inlineMode}
+                    compact
+                    onSelect={setInlineMode}
+                    onReview={() => setInlineMode('approval')}
+                    onClose={closeInlineMode}
+                    notchInset={isNotchedFlush ? collapsedBaseHeight : 0}
+                  />
+                ) : (
+                  /* Dynamic-Width Modular Widget Strip — locked 170×170 (1:1) cards, uniform fitScale when exceeding screen, zero scroll arrows */
+                  <div className="relative flex items-start justify-center h-full w-full overflow-hidden">
                     <div
-                      data-widget-strip-stage="true"
-                      data-fit-scale={fitScale.toFixed(4)}
-                      data-widget-count={activeWidgets.length}
                       style={{
-                        width: naturalWidgetsWidth,
-                        height: NATURAL_WIDGET_STRIP_HEIGHT_PX,
-                        paddingLeft: padX,
-                        paddingRight: padX,
-                        paddingTop: STRIP_PAD_TOP_PX,
-                        paddingBottom: STRIP_PAD_BOTTOM_PX,
-                        transform: fitScale < 1 ? `scale(${fitScale})` : undefined,
-                        transformOrigin: 'top left',
+                        width: scaledWidgetsWidth,
+                        height: scaledWidgetsHeight,
                       }}
-                      className="relative flex flex-col box-border"
+                      className="relative shrink-0"
                     >
                       <div
-                        data-widget-strip="true"
-                        style={{ gap: cardGap }}
-                        className="flex items-center justify-center flex-1 min-h-0 w-full"
+                        data-widget-strip-stage="true"
+                        data-fit-scale={fitScale.toFixed(4)}
+                        data-widget-count={activeWidgets.length}
+                        style={{
+                          width: naturalWidgetsWidth,
+                          height: NATURAL_WIDGET_STRIP_HEIGHT_PX,
+                          paddingLeft: padX,
+                          paddingRight: padX,
+                          paddingTop: STRIP_PAD_TOP_PX,
+                          paddingBottom: STRIP_PAD_BOTTOM_PX,
+                          transform: fitScale < 1 ? `scale(${fitScale})` : undefined,
+                          transformOrigin: 'top left',
+                        }}
+                        className="relative flex flex-col box-border"
                       >
-                        {activeWidgets.map((cfg, index) => {
-                          const WidgetComp = WIDGET_COMPONENTS[cfg.id];
-                          if (!WidgetComp) return null;
-                          const isDragTarget = draggingId === cfg.id;
-                          const align = getNotchTitleAlignment(index, activeWidgets.length);
-                          return (
-                            <WidgetComp
-                              key={cfg.id}
-                              widgetId={cfg.id}
-                              titleAlignment={align}
-                              isDragging={isDragTarget}
-                              isRemoveReady={isDragTarget && removeReady}
-                              canRemove={activeWidgets.length > 2}
-                              onRemove={() => void toggleWidget(cfg.id)}
-                              onPointerDown={(e) => handleCardPointerDown(cfg.id, e)}
-                            />
-                          );
-                        })}
-                      </div>
+                        <div
+                          data-widget-strip="true"
+                          style={{ gap: cardGap }}
+                          className="flex items-center justify-center flex-1 min-h-0 w-full"
+                        >
+                          {activeWidgets.map((cfg, index) => {
+                            const WidgetComp = WIDGET_COMPONENTS[cfg.id];
+                            if (!WidgetComp) return null;
+                            const isDragTarget = draggingId === cfg.id;
+                            const align = getNotchTitleAlignment(index, activeWidgets.length);
+                            return (
+                              <WidgetComp
+                                key={cfg.id}
+                                widgetId={cfg.id}
+                                titleAlignment={align}
+                                isDragging={isDragTarget}
+                                isRemoveReady={isDragTarget && removeReady}
+                                canRemove={activeWidgets.length > 2}
+                                onRemove={() => void toggleWidget(cfg.id)}
+                                onPointerDown={(e) => handleCardPointerDown(cfg.id, e)}
+                              />
+                            );
+                          })}
+                        </div>
 
-                      {/* Minimalist original floating bottom-left Lock & bottom-right Quick Menu / + */}
-                      <button
-                        type="button"
-                        data-no-drag="true"
-                        onClick={() => setLocked(!locked)}
-                        aria-label={locked ? t('hud.unlock_open') : t('hud.lock_open')}
-                        title={locked ? t('hud.unlock_open') : t('hud.lock_open')}
-                        className={`absolute start-2.5 bottom-0.5 z-20 w-[16px] h-[16px] rounded-full flex items-center justify-center transition-colors ${
-                          locked
-                            ? 'bg-amber-400/20 text-amber-300'
-                            : 'bg-white/[0.06] text-white/40 hover:text-white/85 hover:bg-white/14'
-                        }`}
-                      >
-                        {locked ? <Lock className="w-2.5 h-2.5" /> : <LockOpen className="w-2.5 h-2.5" />}
-                      </button>
-
-                      <div
-                        data-hud-menu="true"
-                        data-no-drag="true"
-                        className="absolute end-2.5 bottom-0.5 z-20 flex items-center gap-1"
-                      >
+                        {/* Minimalist original floating bottom-left Lock & bottom-right Quick Menu / + */}
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (inTauri) {
-                              openContextMenuAt(0, 0);
-                              return;
-                            }
-                            if (menuOpen) {
-                              setMenuOpen(false);
-                              setLangSubmenuOpen(false);
-                              return;
-                            }
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            openContextMenuAt(rect.right - FALLBACK_MENU_WIDTH_PX, rect.bottom + 6);
-                          }}
-                          aria-label={t('hud.open_palette')}
-                          title={t('hud.open_palette')}
-                          className={`w-[16px] h-[16px] rounded-full flex items-center justify-center transition-colors ${
-                            menuOpen
-                              ? 'bg-white/20 text-white'
-                              : 'bg-white/[0.06] text-white/45 hover:text-white/90 hover:bg-white/14'
+                          data-no-drag="true"
+                          onClick={() => setLocked(!locked)}
+                          aria-label={locked ? t('hud.unlock_open') : t('hud.lock_open')}
+                          title={locked ? t('hud.unlock_open') : t('hud.lock_open')}
+                          className={`absolute start-2.5 bottom-0.5 z-20 w-[16px] h-[16px] rounded-full flex items-center justify-center transition-colors ${
+                            locked
+                              ? 'bg-amber-400/20 text-amber-300'
+                              : 'bg-white/[0.06] text-white/40 hover:text-white/85 hover:bg-white/14'
                           }`}
                         >
-                          <MoreHorizontal className="w-2.5 h-2.5" />
+                          {locked ? <Lock className="w-2.5 h-2.5" /> : <LockOpen className="w-2.5 h-2.5" />}
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setInlineMode('add_widgets');
-                          }}
-                          aria-label={t('hud.add_widgets')}
-                          title={t('hud.add_widgets')}
-                          className="w-[16px] h-[16px] rounded-full bg-white/[0.08] hover:bg-white/18 text-white/55 hover:text-white flex items-center justify-center transition-colors"
+                        <div
+                          data-hud-menu="true"
+                          data-no-drag="true"
+                          className="absolute end-2.5 bottom-0.5 z-20 flex items-center gap-1"
                         >
-                          <Plus className="w-2.5 h-2.5" />
-                        </button>
+                          <button
+                            type="button"
+                            aria-label={t('overlay.workbench')}
+                            title={t('overlay.workbench')}
+                            className="h-4 px-1.5 inline-flex items-center gap-1 rounded-full text-[10px] text-white/70 hover:bg-white/15"
+                            onClick={() => handleTriggerOverlay('sessions')}
+                          >
+                            <PanelLeft className="w-2.5 h-2.5" />
+                            {t('overlay.workbench')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (inTauri) {
+                                openContextMenuAt(0, 0);
+                                return;
+                              }
+                              if (menuOpen) {
+                                setMenuOpen(false);
+                                setLangSubmenuOpen(false);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              openContextMenuAt(rect.right - FALLBACK_MENU_WIDTH_PX, rect.bottom + 6);
+                            }}
+                            aria-label={t('hud.open_palette')}
+                            title={t('hud.open_palette')}
+                            className={`w-[16px] h-[16px] rounded-full flex items-center justify-center transition-colors ${
+                              menuOpen
+                                ? 'bg-white/20 text-white'
+                                : 'bg-white/[0.06] text-white/45 hover:text-white/90 hover:bg-white/14'
+                            }`}
+                          >
+                            <MoreHorizontal className="w-2.5 h-2.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setInlineMode('add_widgets');
+                            }}
+                            aria-label={t('hud.add_widgets')}
+                            title={t('hud.add_widgets')}
+                            className="w-[16px] h-[16px] rounded-full bg-white/[0.08] hover:bg-white/18 text-white/55 hover:text-white flex items-center justify-center transition-colors"
+                          >
+                            <Plus className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
-            </motion.div>
+                )}
+              </IslandStage>
+            )}
+          </AnimatePresence>
+          {expanded && !isFlush && (
+            <div
+              data-floating-drag-handle="true"
+              onPointerDown={handleExpandedGrabPointerDown}
+              className="group absolute top-0 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center w-16 h-3 cursor-grab active:cursor-grabbing"
+            >
+              <span className="w-9 h-[3px] rounded-full bg-white/25 group-hover:bg-white/60 transition-colors" />
+            </div>
           )}
         </div>
       </motion.div>
@@ -2253,7 +1859,8 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                   {(
                     [
                       { tab: 'sessions', Icon: History, label: t('overlay.tabs.sessions') },
-                      { tab: 'cost', Icon: Activity, label: t('overlay.tabs.cost') },
+                      { tab: 'cost', Icon: Gauge, label: t('overlay.tabs.cost') },
+                      { tab: 'speed', Icon: Activity, label: t('overlay.tabs.speed') },
                       { tab: 'translator', Icon: Languages, label: t('overlay.tabs.translator') },
                       { tab: 'doctor', Icon: Wrench, label: t('overlay.tabs.doctor') },
                       { tab: 'settings', Icon: Settings, label: t('overlay.tabs.settings') },

@@ -58,21 +58,7 @@
   --agent-aider: #4ade80;
 }
 
-[data-glass-theme="frosted"] {
-  --toprail-glass-bg: rgba(24, 28, 40, 0.68);
-  --toprail-glass-pill: rgba(5, 6, 9, 0.96);
-  --toprail-glass-blur: 36px;
-  --toprail-card-bg: rgba(255, 255, 255, 0.14);
-  --toprail-card-bg-hover: rgba(255, 255, 255, 0.185);
-  --toprail-tile-bg: rgba(255, 255, 255, 0.095);
-  --toprail-border: rgba(255, 255, 255, 0.1);
-  --toprail-border-strong: rgba(255, 255, 255, 0.16);
-  --toprail-rim-top: rgba(255, 255, 255, 0.08);
-  --toprail-rim-mid: rgba(255, 255, 255, 0.04);
-  --toprail-rim-bottom: rgba(255, 255, 255, 0.01);
-  --toprail-card-rim-top: rgba(255, 255, 255, 0.1);
-  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
-}
+/* Dark and translucent material recipes live in materials.css. */
 
 /* Light Frost theme: airy icy-white frosted glass with crisp milky-white cards (macOS VibrantLight feel). */
 [data-glass-theme="light"] {
@@ -189,32 +175,6 @@
 
 /* Native macOS NSVisualEffectView vibrancy:
  * Keep WebView tint ultra-sheer so the real desktop wallpaper & apps blur cleanly through. */
-[data-native-vibrancy="true"] {
-  --toprail-glass-bg: rgba(0, 0, 0, 0.2);
-  --toprail-glass-pill: rgba(0, 0, 0, 0.96);
-  --toprail-card-bg: rgba(255, 255, 255, 0.095);
-  --toprail-card-bg-hover: rgba(255, 255, 255, 0.135);
-  --toprail-tile-bg: rgba(255, 255, 255, 0.075);
-  --toprail-rim-top: rgba(255, 255, 255, 0.08);
-  --toprail-rim-mid: rgba(255, 255, 255, 0.035);
-  --toprail-rim-bottom: rgba(255, 255, 255, 0.01);
-  --toprail-card-rim-top: rgba(255, 255, 255, 0.08);
-  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.02);
-}
-
-[data-native-vibrancy="true"][data-glass-theme="frosted"] {
-  --toprail-glass-bg: rgba(0, 0, 0, 0.08);
-  --toprail-glass-pill: rgba(0, 0, 0, 0.96);
-  --toprail-card-bg: rgba(255, 255, 255, 0.14);
-  --toprail-card-bg-hover: rgba(255, 255, 255, 0.19);
-  --toprail-tile-bg: rgba(255, 255, 255, 0.1);
-  --toprail-rim-top: rgba(255, 255, 255, 0.08);
-  --toprail-rim-mid: rgba(255, 255, 255, 0.04);
-  --toprail-rim-bottom: rgba(255, 255, 255, 0.01);
-  --toprail-card-rim-top: rgba(255, 255, 255, 0.1);
-  --toprail-card-rim-bottom: rgba(255, 255, 255, 0.03);
-}
-
 [data-native-vibrancy="true"][data-glass-theme="light"] {
   --toprail-glass-bg: rgba(244, 248, 255, 0.14);
   --toprail-glass-pill: rgba(246, 249, 255, 0.52);
@@ -233,15 +193,6 @@
   font-family:
     "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Inter", "Noto Sans", system-ui,
     sans-serif;
-}
-
-/* Fallback opaque tint if native vibrancy is ever disabled on Windows (non-Clear/Light/PureBlack). */
-[data-platform="windows"][data-native-vibrancy="false"]:not([data-glass-theme="clear"]):not([data-glass-theme="light"]):not([data-glass-theme="pure_black"]) {
-  --toprail-glass-bg: rgba(14, 16, 22, 0.94);
-}
-
-[data-platform="windows"][data-native-vibrancy="false"][data-glass-theme="frosted"] {
-  --toprail-glass-bg: rgba(24, 28, 40, 0.9);
 }
 
 [data-platform="windows"][data-native-vibrancy="false"][data-glass-theme="light"] {
@@ -412,36 +363,25 @@ body,
   background: var(--toprail-tile-bg);
 }
 
-/* Completion emerald breathing glow */
-@keyframes toprail-completion-pulse {
-  0% {
-    box-shadow:
-      0 0 0 1.5px rgba(52, 211, 153, 0.95),
-      0 0 24px 4px rgba(52, 211, 153, 0.62);
-  }
-  50% {
-    box-shadow:
-      0 0 0 2px rgba(52, 211, 153, 0.45),
-      0 0 14px 1px rgba(52, 211, 153, 0.24);
-  }
-  100% {
-    box-shadow:
-      0 0 0 1.5px rgba(52, 211, 153, 0.95),
-      0 0 26px 5px rgba(52, 211, 153, 0.68);
-  }
-}
-
+/* Composite a fixed inner glow instead of repainting a large shadow and
+   replacing the material's own elevation at the start/end of every pulse. */
 .toprail-completion-glow {
-  animation: toprail-completion-pulse 1.1s ease-in-out 2;
+  pointer-events: none;
+  position: absolute;
+  z-index: 21;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px rgb(52 211 153 / .96), inset 0 0 14px 1px rgb(52 211 153 / .44);
+  opacity: .8;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .toprail-completion-glow {
-    animation: none;
-    box-shadow:
-      0 0 0 2px rgba(52, 211, 153, 0.85),
-      0 0 16px 2px rgba(52, 211, 153, 0.35);
-  }
+@media (prefers-reduced-motion: no-preference) {
+  .toprail-completion-glow { animation: toprail-completion-pulse 2.2s ease-in-out both; }
+}
+@keyframes toprail-completion-pulse {
+  0%, 100% { opacity: 0; }
+  16% { opacity: 1; }
+  43% { opacity: .32; }
+  63% { opacity: .8; }
 }
 
 /* Right-Ear Dynamic Semantic Micro-Icon Animations */
@@ -491,18 +431,12 @@ body,
 }
 
 @keyframes toprail-ear-alert-text-breathe {
-  0%, 100% {
-    opacity: 1;
-    filter: drop-shadow(0 0 2px rgba(251, 146, 60, 0.35));
-  }
-  50% {
-    opacity: 0.72;
-    filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.85));
-  }
+  0%, 100% { opacity: 1; }
+  50% { opacity: .78; }
 }
-
 .toprail-ear-alert-text-pulse {
-  animation: toprail-ear-alert-text-breathe 1.35s ease-in-out infinite;
+  filter: drop-shadow(0 0 2px rgb(251 146 60 / .45));
+  animation: toprail-ear-alert-text-breathe 1.65s ease-in-out infinite;
 }
 
 @keyframes toprail-ear-chevron-in-left {
@@ -535,10 +469,10 @@ body,
 }
 
 @keyframes toprail-ear-alert-glow {
-  0%, 100% {
+  0% {
     box-shadow: 0 0 0 0 rgba(251, 146, 60, 0.55);
   }
-  55% {
+  75%, 100% {
     box-shadow: 0 0 0 4px rgba(251, 146, 60, 0);
   }
 }
@@ -563,11 +497,11 @@ body,
 
 @keyframes toprail-ear-check-spring {
   0% {
-    transform: scale(0.45);
+    transform: scale(0.76);
     opacity: 0.35;
   }
   65% {
-    transform: scale(1.12);
+    transform: scale(1.05);
     opacity: 1;
   }
   100% {
@@ -665,13 +599,12 @@ body,
  * + comprehensive dark-ink legibility across HUD, Overlay, popovers, and inputs.
  * ============================================================================ */
 
-[data-glass-theme="light"].toprail-demo-backdrop,
-[data-glass-theme="light"] .toprail-demo-backdrop {
+/* Keep the wallpaper identical when comparing glass finishes in the browser. */
+:is([data-glass-theme="light"], [data-glass-theme="obsidian"], [data-glass-theme="frosted"], [data-glass-theme="ice"]).toprail-demo-backdrop {
   background:
-    radial-gradient(ellipse 75% 55% at 18% 12%, rgba(56, 189, 248, 0.42), transparent 62%),
-    radial-gradient(ellipse 70% 50% at 85% 20%, rgba(14, 165, 233, 0.34), transparent 58%),
-    radial-gradient(ellipse 80% 60% at 45% 92%, rgba(2, 132, 199, 0.32), transparent 65%),
-    linear-gradient(160deg, #bae6fd 0%, #7dd3fc 44%, #0284c7 100%);
+    radial-gradient(circle at 1px 1px, rgba(30, 56, 87, .12) 1px, transparent 1.15px) center / 18px 18px,
+    radial-gradient(ellipse at 88% 6%, #edf6fc, transparent 56%),
+    linear-gradient(155deg, #fff 0%, #f7f9fc 65%, #f2effb 100%);
 }
 
 [data-glass-theme="light"] .toprail-glass {

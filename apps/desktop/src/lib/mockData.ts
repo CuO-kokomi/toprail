@@ -77,6 +77,7 @@ export function createDefaultSettings(): AppSettings {
     peek_notifications: true,
     peek_on_status_change: false,
     show_collapsed_quota_ring: true,
+    show_collapsed_quota_percent: true,
     collapsed_quota_ring_mode: 'five_hour',
     flush_collapsed_top_rounded: false,
     collapsed_glass_style: 'auto',
@@ -300,7 +301,7 @@ export function createDemoFleet(): SessionFleetState {
   return {
     dominant_session_id: 'sess-codex-01',
     dominant_agent_id: 'codex',
-    dominant_state: { kind: 'running_tool' },
+    dominant_state: { kind: 'waiting_user' },
     active_cwd: '/Users/dev/workspace/toprail',
     updated_at: nowIso(),
     pending_approvals: [],
@@ -309,13 +310,8 @@ export function createDemoFleet(): SessionFleetState {
       {
         id: 'sess-codex-01',
         agent_id: 'codex',
-        state: { kind: 'running_tool' },
-        active_tool: {
-          name: 'Shell',
-          category: 'shell',
-          target: 'cargo test -p toprail-core',
-          started_at: nowIso(-14),
-        },
+        state: { kind: 'waiting_user' },
+        active_tool: null,
         cwd: '/Users/dev/workspace/toprail',
         project_name: 'toprail',
         git_branch: 'feat/multi-agent-hud',
@@ -585,8 +581,8 @@ export function createDemoCostSummary(): CostSummary {
       codex: {
         agent_id: 'codex',
         windows: [
-          { id: '5h', kind: { kind: 'rolling_hours', hours: 5 }, used_percent: 22, resets_at: nowIso(12100) },
-          { id: '7d', kind: { kind: 'rolling_days', days: 7 }, used_percent: 41, resets_at: nowIso(275000) },
+          { id: '5h', kind: { kind: 'rolling_hours', hours: 5 }, used_percent: 98, resets_at: nowIso(12100) },
+          { id: '7d', kind: { kind: 'rolling_days', days: 7 }, used_percent: 31, resets_at: nowIso(275000) },
         ],
         tokens_today: {
           input_tokens: 365_000,

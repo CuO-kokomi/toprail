@@ -1,3 +1,4 @@
+import { useIsPresent } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, CheckSquare, HelpCircle, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +19,7 @@ export function QuestionView({
   onDeferToTerminal,
 }: QuestionViewProps) {
   const { t } = useTranslation();
+  const present = useIsPresent();
   const agentName = useAgentDisplayName(request.agent_id);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
@@ -31,7 +33,6 @@ export function QuestionView({
   }, [request.request_id]);
 
   const item = request.questions[index];
-  if (!item) return null;
 
   const commitAnswer = (selectedLabels: string[]) => {
     const nextAnswers: Record<string, string[]> = {
@@ -70,6 +71,7 @@ export function QuestionView({
 
   // Number key quick-selection (1-4) + Enter confirm for multi-select.
   useEffect(() => {
+    if (!present || !item) return;
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) {
         return;
@@ -86,6 +88,8 @@ export function QuestionView({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
+
+  if (!item) return null;
 
   const gridClass =
     item.options.length <= 3

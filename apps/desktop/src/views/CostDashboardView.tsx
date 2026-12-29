@@ -384,10 +384,8 @@ export function CostDashboardView({ compact = false, onClose }: ViewProps) {
 
         <div className="rounded-xl toprail-tile px-3 py-2">
           <div className="text-[11.5px] text-white/55">{t('cost_view.hourly_burn')}</div>
-          <div className="text-[18.5px] font-bold tabular-nums text-amber-300">
-            {t('usage_cost.burn_rate', {
-              rate: formatCurrencyUsd(costSummary?.hourly_burn_rate_usd ?? 0, i18n.language),
-            })}
+          <div className="text-[18.5px] font-bold tabular-nums text-amber-300 truncate">
+            {formatCurrencyUsd(costSummary?.hourly_burn_rate_usd ?? 0, i18n.language)}
           </div>
           <span
             data-cost-cache-hit="true"

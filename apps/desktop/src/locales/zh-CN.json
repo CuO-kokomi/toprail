@@ -110,7 +110,8 @@
     "peek_queued": "+{{count}} 排队中",
     "scroll_left": "向左滚动组件",
     "scroll_right": "向右滚动组件",
-    "quota_ring_tooltip": "{{agent}} 额度：剩余 {{remaining}}%（{{window}}）"
+    "quota_ring_tooltip": "{{agent}} 额度：剩余 {{remaining}}%（{{window}}）",
+    "review": "待确认"
   },
   "approval": {
     "title": "需要权限审批",
@@ -118,15 +119,15 @@
     "deny": "拒绝",
     "always_allow": "始终允许",
     "dismiss_to_terminal": "转至终端处理",
-    "allow_aria": "允许 {{tool}}（快捷键 Y）",
-    "deny_aria": "拒绝 {{tool}}（快捷键 N）",
-    "always_allow_aria": "始终允许 {{tool}}（快捷键 A）",
-    "shortcut_allow": "Y",
-    "shortcut_deny": "N",
-    "shortcut_always": "A",
+    "allow_aria": "允许 {{tool}}",
+    "deny_aria": "拒绝 {{tool}}",
+    "always_allow_aria": "始终允许 {{tool}}",
     "queued_suffix": "{{tool}} · 另有 {{count}} 项排队",
     "awaiting_detail": "等待审批",
-    "high_risk_badge": "高危"
+    "high_risk_badge": "高危",
+    "allow_once": "允许一次",
+    "confirm_always": "确认始终允许",
+    "failed": "提交失败，请在终端核对请求。"
   },
   "question": {
     "asking": "{{agent}} 正在提问",
@@ -225,7 +226,8 @@
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
     "tokens_today": "今日 {{value}} tokens",
-    "agy_cli_quota_hint": "5h/7d 配额环需运行 agy CLI 状态行"
+    "agy_cli_quota_hint": "5h/7d 配额环需运行 agy CLI 状态行",
+    "remaining_title": "剩余额度"
   },
   "session_history": {
     "resume": "恢复",
@@ -425,13 +427,15 @@
     "tabs": {
       "sessions": "会话",
       "cost": "配额与费用",
+      "speed": "Token 速度",
       "translator": "翻译",
       "doctor": "Hook 诊断",
       "settings": "设置",
       "guide": "使用说明",
       "about": "关于"
     },
-    "shortcut_hint": "按 Esc 关闭"
+    "shortcut_hint": "按 Esc 关闭",
+    "workbench": "工作台"
   },
   "sessions_view": {
     "title": "跨 Agent 会话历史",
@@ -443,6 +447,33 @@
     "focus_button": "聚焦",
     "all_projects": "全部项目",
     "empty_search": "没有匹配的会话"
+  },
+  "speed": {
+    "method": "计算方式",
+    "generation": "仅生成",
+    "request": "含等待",
+    "range": "时间范围",
+    "today": "今天",
+    "week": "7 天",
+    "month": "30 天",
+    "average": "加权均速",
+    "samples": "请求数",
+    "output": "输出",
+    "median": "中位数",
+    "models": "模型对比",
+    "mean": "均速",
+    "elapsed": "耗时",
+    "trend": "逐次输出速度",
+    "recent": "最近 {{count}} 次",
+    "updated": "上次刷新 {{time}}",
+    "failed": "读取本地记录失败，请刷新重试。",
+    "skipped": "有 {{count}} 个文件未能读取，以下为部分结果。",
+    "empty": "暂无符合条件的记录",
+    "request_only": "另有 {{count}} 个模型可在「含等待」中查看",
+    "requirements": "选择更长的时间范围，或在 Codex、Claude Code 中完成一次输出至少 200 个 token 的请求。",
+    "formula": "按本地日志估算，只统计输出至少 200 个 token 的请求。均速 = 总输出 ÷ 总耗时；中位数和 P90 分别是第 50 和第 90 百分位的单次速度。",
+    "generation_hint": "仅生成：从首个输出开始计时。只统计能推算首字时间的请求。",
+    "request_hint": "含等待：从发出请求到输出结束，包含等待首字的时间。"
   },
   "cost_view": {
     "title": "统一费用与配额看板",
@@ -542,8 +573,9 @@
     "placement_flush_top": "紧贴屏幕顶部",
     "placement_floating_top": "顶部悬浮胶囊",
     "glass_label": "主题",
-    "glass_obsidian": "曜石黑（深邃）",
-    "glass_frosted": "雾面玻璃（通透）",
+    "glass_obsidian": "曜石黑（暖金切面）",
+    "glass_frosted": "雾面玻璃（经典通透）",
+    "glass_ice": "冰雾玻璃（冰蓝柔雾）",
     "glass_light": "浅色毛玻璃（清透）",
     "glass_pure_black": "纯黑流光（OLED）",
     "glass_clear": "透明（无毛玻璃）",
@@ -575,8 +607,8 @@
     "shortcut_selection_label": "划词 / 剪贴板翻译",
     "shortcut_screenshot_label": "截图 OCR 翻译",
     "shortcut_palette_label": "切换悬浮面板",
-    "collapsed_quota_ring_label": "收起态左耳额度环",
-    "collapsed_quota_ring_desc": "在收起态左侧 Agent 图标外圈显示剩余订阅额度进度环",
+    "collapsed_quota_ring_label": "胶囊额度环",
+    "collapsed_quota_ring_desc": "在 Agent 和状态图标外圈显示剩余额度。",
     "collapsed_top_rounding_label": "收起态顶部圆角",
     "collapsed_top_rounding_desc": "贴顶收起态左上/右上角改为圆角；关闭则保持直角，完全贴合屏幕边缘",
     "collapsed_quota_ring_mode_five_hour": "5 小时额度",
@@ -607,7 +639,8 @@
     "right_ear_style_label": "右耳状态图标风格",
     "right_ear_style_desc": "选择右耳额度环内状态图标的呈现样式",
     "right_ear_style_minimal": "极简符号",
-    "right_ear_style_solid": "实心徽章"
+    "right_ear_style_solid": "实心徽章",
+    "collapsed_quota_percent_label": "拉伸时显示百分比"
   },
   "demo": {
     "badge": "浏览器预览",
@@ -656,7 +689,7 @@
     "title": "Toprail 使用说明与视觉图例",
     "subtitle": "收起态双额度环、右耳状态图标、手势操作与快捷键一图速查",
     "section_capsule": "收起态胶囊与双额度环",
-    "capsule_desc": "左右双耳对称呈现实时订阅额度环，中间区域保持紧凑利落。",
+    "capsule_desc": "收起时显示图标，拉伸后显示 5h / 7d。点额度环查看重置时间。",
     "left_ring_title": "左耳环 · 主周期（5h / 月度）",
     "left_ring_desc": "环绕当前活跃 Agent 图标，显示剩余 5 小时或主周期配额。",
     "right_ring_title": "右耳环 · 次周期（7d / 附加）",
@@ -693,7 +726,7 @@
     "context_bar_desc": "常规（<60%）、偏高（60%–85% 琥珀黄）、接近上限（>85% 绯红）。",
     "section_gestures": "交互手势与胶囊控制",
     "gesture_hover_title": "悬停展开与点击",
-    "gesture_hover_desc": "悬停极简胶囊即可横向展开速览状态；点击展开完整组件顶部栏。",
+    "gesture_hover_desc": "悬停查看单行状态。点额度环查看剩余量和重置时间，点中间处理请求或展开组件。",
     "gesture_autotuck_title": "3.2 秒自动收拢",
     "gesture_autotuck_desc": "收起面板或状态变更提醒后，极简模式保持展开 3.2 秒再平滑缩回。",
     "gesture_drag_title": "长按自由拖动",

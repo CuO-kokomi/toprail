@@ -61,6 +61,7 @@ fn open_feature_from_menu(app: &AppHandle, tab: OverlayTab) {
         let action = match tab {
             OverlayTab::Sessions => "open_sessions",
             OverlayTab::Cost => "open_cost",
+            OverlayTab::Speed => "open_speed",
             OverlayTab::Translator => "open_translator",
             OverlayTab::Doctor => "open_doctor",
             OverlayTab::Settings => "open_settings",
@@ -81,6 +82,7 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
     match id {
         "ctx_sessions" => open_feature_from_menu(app, OverlayTab::Sessions),
         "ctx_cost" => open_feature_from_menu(app, OverlayTab::Cost),
+        "ctx_speed" => open_feature_from_menu(app, OverlayTab::Speed),
         "ctx_translator" => open_feature_from_menu(app, OverlayTab::Translator),
         "ctx_doctor" => open_feature_from_menu(app, OverlayTab::Doctor),
         "ctx_settings" => open_feature_from_menu(app, OverlayTab::Settings),
@@ -177,12 +179,14 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
         }
         "ctx_glass_obsidian"
         | "ctx_glass_frosted"
+        | "ctx_glass_ice"
         | "ctx_glass_light"
         | "ctx_glass_pure_black"
         | "ctx_glass_clear" => {
             let glass_theme = match id {
                 "ctx_glass_obsidian" => GlassTheme::Obsidian,
                 "ctx_glass_frosted" => GlassTheme::Frosted,
+                "ctx_glass_ice" => GlassTheme::Ice,
                 "ctx_glass_light" => GlassTheme::Light,
                 "ctx_glass_pure_black" => GlassTheme::PureBlack,
                 _ => GlassTheme::Clear,
@@ -207,12 +211,14 @@ pub fn handle_hud_context_menu_event(app: &AppHandle, event: tauri::menu::MenuEv
         "ctx_collapsed_glass_auto"
         | "ctx_collapsed_glass_obsidian"
         | "ctx_collapsed_glass_frosted"
+        | "ctx_collapsed_glass_ice"
         | "ctx_collapsed_glass_light"
         | "ctx_collapsed_glass_pure_black"
         | "ctx_collapsed_glass_clear" => {
             let style = match id {
                 "ctx_collapsed_glass_obsidian" => CollapsedGlassStyle::Obsidian,
                 "ctx_collapsed_glass_frosted" => CollapsedGlassStyle::Frosted,
+                "ctx_collapsed_glass_ice" => CollapsedGlassStyle::Ice,
                 "ctx_collapsed_glass_light" => CollapsedGlassStyle::Light,
                 "ctx_collapsed_glass_pure_black" => CollapsedGlassStyle::PureBlack,
                 "ctx_collapsed_glass_clear" => CollapsedGlassStyle::Clear,
@@ -273,6 +279,7 @@ pub fn open_or_toggle_overlay(
         tab: t,
         draft_text: None,
         auto_run: false,
+        quota_focus: None,
         focus_input: t == OverlayTab::Translator,
     });
     open_or_toggle_overlay_with_payload(app, visible, payload)
@@ -359,6 +366,7 @@ pub fn trigger_screenshot_ocr_translate(app: AppHandle, state: Arc<AppState>) {
                         tab: OverlayTab::Translator,
                         draft_text: Some(text),
                         auto_run: true,
+                        quota_focus: None,
                         focus_input: false,
                     }),
                 );
@@ -456,6 +464,7 @@ pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
                         tab: OverlayTab::Translator,
                         draft_text: None,
                         auto_run: false,
+                        quota_focus: None,
                         focus_input: true,
                     }),
                 );
@@ -497,6 +506,7 @@ pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
                             tab: OverlayTab::Translator,
                             draft_text,
                             auto_run: has_text,
+                            quota_focus: None,
                             focus_input: !has_text,
                         }),
                     );
@@ -513,6 +523,7 @@ pub fn sync_global_shortcuts(app: &AppHandle, state: &AppState) {
                         tab: OverlayTab::Translator,
                         draft_text,
                         auto_run: has_text,
+                        quota_focus: None,
                         focus_input: !has_text,
                     }),
                 );

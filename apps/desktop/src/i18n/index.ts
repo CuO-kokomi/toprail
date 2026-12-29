@@ -42,7 +42,12 @@ function detectInitialLocale(): SupportedLocale {
   if (typeof window === 'undefined') {
     return 'en';
   }
-  const stored = window.localStorage.getItem('toprail.locale');
+  let stored: string | null = null;
+  try {
+    stored = window.localStorage.getItem('toprail.locale');
+  } catch {
+    // Opaque origins (e.g. an offline preview) may not expose local storage.
+  }
   if (stored && (SUPPORTED_LOCALES as readonly string[]).includes(stored)) {
     return stored as SupportedLocale;
   }

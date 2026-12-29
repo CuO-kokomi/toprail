@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.3.0] — 2026-12-29
+
+- Workbench: a shared sidebar for the floating panel and inline island, with direct access to sessions, quota details, translation and tools.
+- Token speed: compare Codex and Claude Code models over today, 7 days or 30 days. See weighted average, median, P90 and recent requests. Generation and wait-inclusive estimates use local logs only and require at least 200 output tokens.
+- Capsule: keep the agent and status icons at rest. Stretch to reveal the actual 5h/7d windows, remaining percentages and a single status line sized for the active language.
+- Appearance: restore classic Frosted alongside Ice Mist, redesign Obsidian and smooth transitions while respecting reduced motion.
+- Approvals: keep pending requests paired with the correct session, including when the session snapshot arrives late.
+
 ## [1.2.3] — 2026-12-28
 
 - Linux: configure the actual GTK display before showing the HUD, position the X11 dock using monitor/work-area bounds, and prefer XWayland on GNOME when available. Hook Doctor reports the active backend.

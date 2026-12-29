@@ -128,7 +128,7 @@ const fn abgr(alpha: u8, r: u8, g: u8, b: u8) -> u32 {
 fn acrylic_gradient_for_theme(theme: GlassTheme) -> u32 {
     match theme {
         GlassTheme::Obsidian => abgr(0xB8, 12, 14, 20),
-        GlassTheme::Frosted => abgr(0x78, 24, 28, 40),
+        GlassTheme::Frosted | GlassTheme::Ice => abgr(0x78, 24, 28, 40),
         GlassTheme::Light => abgr(0xCC, 244, 247, 252),
         // Clear & PureBlack never enable native Acrylic; these tints are defensive fallbacks.
         GlassTheme::Clear => abgr(0x40, 8, 10, 14),

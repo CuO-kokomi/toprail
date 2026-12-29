@@ -6,9 +6,9 @@
 
 <div align="center">
 
-**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
+**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
 
-v1.2.3 · macOS · Windows · Linux · [MIT](LICENSE)
+v1.3.0 · macOS · Windows · Linux · [MIT](LICENSE)
 
 </div>
 
@@ -27,16 +27,16 @@ Halfway through typing `Hello, Toprail`, Claude Code asks to run `npm test`. Cli
 
 ## Download & Quick Start
 
-| Platform | [v1.2.3 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3) |
+| Platform | [v1.3.0 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_x64_en-US.msi) |
-| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.2.3/Toprail_1.2.3_arm64.deb) |
+| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64_en-US.msi) |
+| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_arm64.deb) |
 
 <details>
 <summary>Does macOS say “Toprail.app is damaged” on first launch?</summary>
 
-The v1.2.3 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.2.3) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
+The v1.3.0 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
 
 ```bash
 xattr -cr /Applications/Toprail.app
@@ -46,7 +46,7 @@ xattr -cr /Applications/Toprail.app
 
 1. **Launch Toprail.** Toprail opens in **Light Frost** glass with the compact dual-ring capsule and auto-detects your system language and installed agents. Press `⇧⌘K` (macOS) or `Ctrl+Shift+K` (Windows / Linux) to open the palette or the built-in **Guide**.
 2. **Connect your agents.** Detected hooks can be wired automatically on startup, or managed anytime from **Hook Doctor**.
-3. **Start a task.** Hover over the compact 2-icon pill to stretch it into the status bar, and click to expand the full widget strip. When a request appears, click the green check to allow it or the red cross to deny it.
+3. **Start a task.** Hover over the two icons to see status and remaining quota on one line. Click a ring for reset times or the center to open widgets. If a request is pending, the center opens a review panel with **Allow once** and **Deny**. Open **Workbench** for sessions, costs, translation, and settings.
 4. **Personalize.** The collapsed capsule follows the main theme unless you choose its own material. Click a shortcut to record a chord, or press Esc to cancel. A configured Hook is not a live session.
 
 <details>
@@ -99,11 +99,16 @@ All eight adapters implement [`AgentAdapter`](crates/toprail-adapters). No agent
 
 - **Quota.** See how much is left and when each window resets. In the film, Codex has 78% left for the five-hour window and 59% for the seven-day window.
 - **Cost.** Switch between **Today**, **Last 7d**, and **Last 30d** to filter per-agent and per-model breakdowns below, and toggle between **USD Cost** and **Token** rankings. Figures marked `API $` use API-equivalent pricing. **They are not your subscription bill.**
+- **Token speed.** Compare output speed by agent and model for today, the past 7 days, or the past 30 days. Select a model for the weighted mean (total output tokens divided by total seconds), median, P90, and up to 24 recent requests. **Generation** starts at the estimated first output; **With wait** starts at the request. The two views can have different sample counts.
 - **Sessions.** Search by keyword, project, or agent. Select **Resume** to pick up a supported session in your terminal.
+
+Speeds are estimates from local **Codex and Claude Code** timestamps and output counts. No proxy is required. Requests must have at least 200 output tokens and valid timing of at most 10 minutes. Missing and implausible timings are excluded. The speed view reads logs on demand, caches results in memory, and receives no message content or file paths.
 
 ## 11 modular widgets
 
-Turn on what you need and drag the widgets into order. Hidden widgets pause their background polling. Switch freely between **Light Frost**, **Obsidian**, **Frosted**, **Pitch Black**, and **Clear** themes, dock at the top edge or float anywhere, and glance at the symmetrical dual-ring compact capsule (left 5h ring + right 7d ring & live status icon).
+Turn on what you need and drag the widgets into order. Hidden widgets pause their background polling. Dock at the top edge or float anywhere. Hover over the agent and status icons to reveal the quota periods (5h on the left and 7d on the right by default), remaining percentages, and a single status line. Select a ring to see when it resets.
+
+Choose **Frosted** for the original translucent finish, **Ice Mist** for soft ice-blue glass, or **Obsidian** for faceted charcoal and warm gold controls. **Light Frost**, **Pitch Black**, and **Clear** remain available. The capsule follows the panel theme unless you choose a separate finish. With reduced motion enabled in your system settings, the capsule changes size immediately.
 
 ![Eleven movable widgets: agent activity, usage, sessions, Git, focus timer, system stats, ports, Docker, translator, quick launch, and clipboard](docs/media/widgets-en.jpg)
 

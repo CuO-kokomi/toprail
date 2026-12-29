@@ -110,7 +110,8 @@
     "peek_queued": "+{{count}} queued",
     "scroll_left": "Scroll widgets left",
     "scroll_right": "Scroll widgets right",
-    "quota_ring_tooltip": "{{agent}} quota: {{remaining}}% remaining ({{window}})"
+    "quota_ring_tooltip": "{{agent}} quota: {{remaining}}% remaining ({{window}})",
+    "review": "Review"
   },
   "approval": {
     "title": "Permission Required",
@@ -118,15 +119,15 @@
     "deny": "Deny",
     "always_allow": "Always Allow",
     "dismiss_to_terminal": "Handle in Terminal",
-    "allow_aria": "Allow {{tool}} (Shortcut Y)",
-    "deny_aria": "Deny {{tool}} (Shortcut N)",
-    "always_allow_aria": "Always allow {{tool}} (Shortcut A)",
-    "shortcut_allow": "Y",
-    "shortcut_deny": "N",
-    "shortcut_always": "A",
+    "allow_aria": "Allow {{tool}}",
+    "deny_aria": "Deny {{tool}}",
+    "always_allow_aria": "Always allow {{tool}}",
     "queued_suffix": "{{tool}} · {{count}} more queued",
     "awaiting_detail": "Waiting for approval",
-    "high_risk_badge": "High Risk"
+    "high_risk_badge": "High Risk",
+    "allow_once": "Allow once",
+    "confirm_always": "Always allow this tool",
+    "failed": "Could not send your decision. Check the terminal."
   },
   "question": {
     "asking": "{{agent}} is asking",
@@ -225,7 +226,8 @@
     "pool_gemini_short": "Gemini",
     "pool_claude_short": "Claude",
     "tokens_today": "{{value}} tokens today",
-    "agy_cli_quota_hint": "Live 5h/7d rings via agy CLI statusLine"
+    "agy_cli_quota_hint": "Live 5h/7d rings via agy CLI statusLine",
+    "remaining_title": "Remaining quota"
   },
   "session_history": {
     "resume": "Resume",
@@ -425,13 +427,15 @@
     "tabs": {
       "sessions": "Sessions",
       "cost": "Cost & Quota",
+      "speed": "Token speed",
       "translator": "Translator",
       "doctor": "Hook Setup",
       "settings": "Settings",
       "guide": "Guide",
       "about": "About"
     },
-    "shortcut_hint": "Press Esc to close"
+    "shortcut_hint": "Press Esc to close",
+    "workbench": "Workbench"
   },
   "sessions_view": {
     "title": "Cross-Agent Session History",
@@ -443,6 +447,33 @@
     "focus_button": "Focus",
     "all_projects": "All Projects",
     "empty_search": "No sessions match your filter"
+  },
+  "speed": {
+    "method": "How speed is calculated",
+    "generation": "Generation",
+    "request": "With wait",
+    "range": "Time range",
+    "today": "Today",
+    "week": "7 days",
+    "month": "30 days",
+    "average": "Weighted average",
+    "samples": "Requests",
+    "output": "Output",
+    "median": "Median",
+    "models": "Compare models",
+    "mean": "Avg",
+    "elapsed": "Duration",
+    "trend": "Output speed by request",
+    "recent": "Latest {{count}}",
+    "updated": "Updated {{time}}",
+    "failed": "Could not read local records. Refresh to retry.",
+    "skipped": "Partial results: skipped {{count}} unreadable files.",
+    "empty": "No matching requests",
+    "request_only": "More models with wait time: {{count}}",
+    "requirements": "Try a longer range or complete a Codex or Claude Code request with at least 200 output tokens.",
+    "formula": "Estimates from local logs, for requests with at least 200 output tokens. Average = total output ÷ total time. Median and P90 are the 50th and 90th percentiles of individual speeds.",
+    "generation_hint": "Generation starts at the first output token. Only requests with an identifiable first-token time are included.",
+    "request_hint": "With wait measures from request start to output completion, including time to first token."
   },
   "cost_view": {
     "title": "Unified Cost & Quota Dashboard",
@@ -542,8 +573,9 @@
     "placement_flush_top": "Flush to Top Edge",
     "placement_floating_top": "Floating Pill",
     "glass_label": "Theme",
-    "glass_obsidian": "Obsidian (Deep)",
-    "glass_frosted": "Frosted (Sheer)",
+    "glass_obsidian": "Obsidian (Warm gold)",
+    "glass_frosted": "Frosted (Classic)",
+    "glass_ice": "Ice Mist (Blue)",
     "glass_light": "Light Frost (Bright)",
     "glass_pure_black": "Pitch Black (OLED)",
     "glass_clear": "Clear (Transparent)",
@@ -575,8 +607,8 @@
     "shortcut_selection_label": "Translate Selection / Clipboard",
     "shortcut_screenshot_label": "Screenshot OCR Translate",
     "shortcut_palette_label": "Toggle Spotlight Palette",
-    "collapsed_quota_ring_label": "Collapsed Quota Ring",
-    "collapsed_quota_ring_desc": "Show remaining subscription quota ring around the collapsed left-ear agent icon",
+    "collapsed_quota_ring_label": "Quota rings",
+    "collapsed_quota_ring_desc": "Show remaining quota around the agent and status icons.",
     "collapsed_top_rounding_label": "Rounded collapsed top corners",
     "collapsed_top_rounding_desc": "Round the top-left/top-right corners of the collapsed flush-top pill; off keeps a square edge flush with the screen.",
     "collapsed_quota_ring_mode_five_hour": "5h Quota",
@@ -607,7 +639,8 @@
     "right_ear_style_label": "Right-Ear Status Style",
     "right_ear_style_desc": "Choose how status icons render inside the right-ear quota ring",
     "right_ear_style_minimal": "Minimal Symbols",
-    "right_ear_style_solid": "Solid Badges"
+    "right_ear_style_solid": "Solid Badges",
+    "collapsed_quota_percent_label": "Show percentages when stretched"
   },
   "demo": {
     "badge": "Browser Preview",
@@ -656,7 +689,7 @@
     "title": "Toprail Guide & Visual Legend",
     "subtitle": "Quick reference for collapsed capsule rings, right-ear status icons, gestures, and shortcuts",
     "section_capsule": "Collapsed Capsule & Dual Quota Rings",
-    "capsule_desc": "Both ears frame live subscription quotas symmetrically while the center stays compact.",
+    "capsule_desc": "Stretch to reveal 5h / 7d in place of the icons. Select a ring to see its reset time.",
     "left_ring_title": "Left Ring · Primary (5h / Monthly)",
     "left_ring_desc": "Surrounds the active agent icon with remaining 5-hour or primary window quota.",
     "right_ring_title": "Right Ring · Secondary (7d / Extra)",
@@ -693,7 +726,7 @@
     "context_bar_desc": "Normal (<60%), filling up (60%–85% amber), near limit (>85% rose).",
     "section_gestures": "Gestures & Capsule Controls",
     "gesture_hover_title": "Hover & Click",
-    "gesture_hover_desc": "Hover compact pill to stretch and glance at status; click to expand the full widget rail.",
+    "gesture_hover_desc": "Hover for a single-line status. Click a ring for quota details, or the middle to review a request or open widgets.",
     "gesture_autotuck_title": "3.2s Auto-Tuck",
     "gesture_autotuck_desc": "After collapsing or status alerts, compact mode holds stretched for 3.2s before tucking back.",
     "gesture_drag_title": "Long-Press Reposition",
