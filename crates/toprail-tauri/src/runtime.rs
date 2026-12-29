@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tokio::sync::mpsc;
 use toprail_adapters::{AntigravityAdapter, ClaudeCodeAdapter};
+use toprail_core::activity::Receipt;
 use toprail_core::{
     AgentId, CollapsedGlassStyle, GlassTheme, NormalizedAgentEvent, OverlayMode, PlacementMode,
     RawHookEvent, SessionState,
@@ -758,8 +759,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
     match toprail_core::config::normalize_locale_tag(locale).as_str() {
         "zh-CN" => TrayLabels {
             toggle_hud: "显示/隐藏 Toprail 灵动岛",
-            sessions: "会话历史与搜索",
-            cost: "配额与费用仪表盘",
+            sessions: "任务中心",
+            cost: "用量分析",
             translator: "翻译",
             doctor: "Hook 诊断",
             settings: "设置",
@@ -769,8 +770,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         "zh-TW" => TrayLabels {
             toggle_hud: "顯示/隱藏 Toprail 靈動島",
-            sessions: "工作階段記錄與搜尋",
-            cost: "配額與費用儀表板",
+            sessions: "任務中心",
+            cost: "用量分析",
             translator: "翻譯",
             doctor: "Hook 診斷",
             settings: "設定",
@@ -780,8 +781,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         "ja" => TrayLabels {
             toggle_hud: "Toprail HUD を表示/非表示",
-            sessions: "セッション履歴と検索",
-            cost: "使用量・コストダッシュボード",
+            sessions: "タスク管理",
+            cost: "利用状況",
             translator: "翻訳",
             doctor: "Hook 診断",
             settings: "設定",
@@ -791,8 +792,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         "ko" => TrayLabels {
             toggle_hud: "Toprail HUD 표시/숨기기",
-            sessions: "세션 기록 및 검색",
-            cost: "사용량 및 비용 대시보드",
+            sessions: "작업 센터",
+            cost: "사용량 분석",
             translator: "번역기",
             doctor: "Hook 진단",
             settings: "설정",
@@ -802,8 +803,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         "de" => TrayLabels {
             toggle_hud: "Toprail HUD ein-/ausblenden",
-            sessions: "Sitzungsverlauf & Suche",
-            cost: "Nutzung & Kosten",
+            sessions: "Aufgaben",
+            cost: "Nutzung",
             translator: "Übersetzer",
             doctor: "Hook-Diagnose",
             settings: "Einstellungen",
@@ -813,8 +814,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         "fr" => TrayLabels {
             toggle_hud: "Afficher/Masquer Toprail HUD",
-            sessions: "Historique des sessions et recherche",
-            cost: "Utilisation et coûts",
+            sessions: "Tâches",
+            cost: "Utilisation",
             translator: "Traducteur",
             doctor: "Diagnostic des Hooks",
             settings: "Paramètres",
@@ -824,8 +825,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         "es" => TrayLabels {
             toggle_hud: "Mostrar/Ocultar Toprail HUD",
-            sessions: "Historial de sesiones y búsqueda",
-            cost: "Uso y costos",
+            sessions: "Tareas",
+            cost: "Uso",
             translator: "Traductor",
             doctor: "Diagnóstico de Hooks",
             settings: "Ajustes",
@@ -835,8 +836,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         "pt-BR" => TrayLabels {
             toggle_hud: "Mostrar/Ocultar Toprail HUD",
-            sessions: "Histórico de sessões e busca",
-            cost: "Uso e custos",
+            sessions: "Tarefas",
+            cost: "Uso",
             translator: "Tradutor",
             doctor: "Diagnóstico de Hooks",
             settings: "Ajustes",
@@ -846,8 +847,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         "ru" => TrayLabels {
             toggle_hud: "Показать/Скрыть Toprail HUD",
-            sessions: "История сессий и поиск",
-            cost: "Квота и расходы",
+            sessions: "Задачи",
+            cost: "Расход",
             translator: "Переводчик",
             doctor: "Диагностика Hooks",
             settings: "Настройки",
@@ -857,8 +858,8 @@ pub fn tray_labels_for_locale(locale: &str) -> TrayLabels {
         },
         _ => TrayLabels {
             toggle_hud: "Toggle Toprail HUD",
-            sessions: "Session History & Search",
-            cost: "Usage & Cost Dashboard",
+            sessions: "Task center",
+            cost: "Usage",
             translator: "Translator",
             doctor: "Hook Doctor",
             settings: "Settings",
@@ -1112,11 +1113,15 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
             let passive = state_poll.adapters.poll_all_passive_sessions().await;
             let now = Utc::now();
             let mut changed = false;
+            let mut receipts = Vec::new();
             if let Ok(mut agg) = state_poll.fleet.lock() {
                 for session in passive {
                     let events = agg.upsert_session_at(session, now);
                     changed = true;
                     for ev in events {
+                        if let Some(receipt) = Receipt::capture(&agg, &ev) {
+                            receipts.push(receipt);
+                        }
                         let _ = app_poll.emit(EVENT_HUD_EVENT, ev);
                     }
                 }
@@ -1128,6 +1133,7 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
                     changed = true;
                 }
             }
+            save_receipts(&app_poll, &state_poll, receipts);
             if changed {
                 emit_fleet_snapshot(&app_poll, &state_poll);
             }
@@ -1331,6 +1337,37 @@ pub fn start_background_services(app: AppHandle, state: Arc<AppState>) {
     }
 }
 
+// Snapshot metadata while the event and fleet still agree. Write only after
+// releasing the fleet lock, so simultaneous completions cannot overwrite one another.
+fn save_receipts(app: &AppHandle, state: &AppState, receipts: Vec<Receipt>) {
+    if receipts.is_empty() {
+        return;
+    }
+    let mut changed = false;
+    if let Ok(journal) = state.journal.lock() {
+        for receipt in receipts {
+            match journal.add(&receipt) {
+                Ok(added) => changed |= added,
+                Err(_) => tracing::warn!("could not persist task receipt"),
+            }
+        }
+    }
+    if changed {
+        let _ = app.emit("toprail://reviews-updated", ());
+    }
+}
+
+fn observe_quota(state: &AppState, snapshot: &toprail_core::AgentUsageSnapshot) {
+    if snapshot.windows.is_empty() {
+        return;
+    }
+    if let Ok(journal) = state.journal.lock() {
+        if journal.observe(snapshot, Utc::now()).is_err() {
+            tracing::warn!("could not save quota observation");
+        }
+    }
+}
+
 fn apply_normalized_event(
     app: &AppHandle,
     state: &AppState,
@@ -1343,6 +1380,7 @@ fn apply_normalized_event(
     // Keep cached per-agent usage snapshots updated when statusline/usage reports arrive,
     // and push the updated CostSummary immediately so quota rings update without waiting 60s.
     if let NormalizedAgentEvent::UsageReported { ref snapshot } = normalized {
+        observe_quota(state, snapshot);
         let merged = if let Ok(mut map) = state.agent_usage.lock() {
             let next = merge_usage_snapshot(map.get(&snapshot.agent_id), snapshot.clone(), now);
             map.insert(snapshot.agent_id.clone(), next.clone());
@@ -1372,11 +1410,19 @@ fn apply_normalized_event(
         _ => {}
     }
 
-    let events = state
+    let (events, receipts) = state
         .fleet
         .lock()
-        .map(|mut agg| agg.apply_event_at(normalized, now))
+        .map(|mut agg| {
+            let events = agg.apply_event_at(normalized, now);
+            let receipts = events
+                .iter()
+                .filter_map(|ev| Receipt::capture(&agg, ev))
+                .collect();
+            (events, receipts)
+        })
         .unwrap_or_default();
+    save_receipts(app, state, receipts);
 
     for ev in events {
         let _ = hud_tx.send(ev.clone());
@@ -1416,15 +1462,16 @@ fn merge_usage_snapshot(
                 incoming.source = prev.source;
             }
         }
-        if prev.tokens_today.total_tokens() > incoming.tokens_today.total_tokens()
-            && prev.updated_at.date_naive() == incoming.updated_at.date_naive()
-        {
+        let same_day = prev.updated_at.with_timezone(&chrono::Local).date_naive()
+            == incoming
+                .updated_at
+                .with_timezone(&chrono::Local)
+                .date_naive();
+        if prev.tokens_today.total_tokens() > incoming.tokens_today.total_tokens() && same_day {
             incoming.tokens_today = prev.tokens_today;
         }
         if let Some(prev_cost) = prev.cost_today_usd {
-            if prev.updated_at.date_naive() == incoming.updated_at.date_naive()
-                && prev_cost > incoming.cost_today_usd.unwrap_or(0.0)
-            {
+            if same_day && prev_cost > incoming.cost_today_usd.unwrap_or(0.0) {
                 incoming.cost_today_usd = Some(prev_cost);
             }
         }
@@ -1500,6 +1547,7 @@ pub fn trigger_claude_cli_usage_if_needed(app: &AppHandle, state: &Arc<AppState>
                 windows = snap.windows.len(),
                 "populated Claude Code 5h/7d quota windows via official claude -p /usage"
             );
+            observe_quota(&state_clone, &snap);
             let updated_snap = {
                 let mut map = state_clone
                     .agent_usage
@@ -1583,6 +1631,7 @@ pub fn trigger_agy_cli_usage_if_needed(app: &AppHandle, state: &Arc<AppState>, f
                 windows = snap.windows.len(),
                 "populated Antigravity 5h/7d quota windows via official agy usage --json"
             );
+            observe_quota(&state_clone, &snap);
             let updated_snap = {
                 let mut map = state_clone
                     .agent_usage
@@ -1609,11 +1658,7 @@ pub async fn refresh_history_and_cost(
     force_today_rescan: bool,
 ) -> toprail_core::CostSummary {
     let now = Utc::now();
-    let start_of_today = now
-        .date_naive()
-        .and_hms_opt(0, 0, 0)
-        .map(|naive| chrono::DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
-        .unwrap_or(now - chrono::Duration::hours(24));
+    let start_of_today = toprail_core::usage::local_day_start(now);
 
     // Use incremental mtime cutoffs whenever we already have indexed sessions so large
     // multi-GB local history archives are never re-parsed from scratch every 60 seconds.
@@ -1667,9 +1712,10 @@ pub async fn refresh_history_and_cost(
         *guard = Some(now);
     }
 
+    let mut history_changed = false;
     let indexed_entries = if let Ok(mut index) = state.session_index.lock() {
         if !entries.is_empty() {
-            let _ = index.upsert_entries(&entries);
+            history_changed = index.upsert_entries(&entries).is_ok_and(|n| n > 0);
         }
         index
             .search(&toprail_core::SessionSearchQuery {
@@ -1684,6 +1730,9 @@ pub async fn refresh_history_and_cost(
         entries
     };
 
+    for snap in fetched_usage.values() {
+        observe_quota(state, snap);
+    }
     let merged_usage = {
         let mut map = state.agent_usage.lock().unwrap_or_else(|e| e.into_inner());
         for (id, snap) in fetched_usage {
@@ -1733,6 +1782,9 @@ pub async fn refresh_history_and_cost(
         *guard = summary.clone();
     }
     if let Some(app_handle) = app {
+        if history_changed {
+            let _ = app_handle.emit("toprail://history-updated", ());
+        }
         let _ = app_handle.emit(EVENT_COST_UPDATED, &summary);
     }
     summary
@@ -1741,6 +1793,20 @@ pub async fn refresh_history_and_cost(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_destinations_match_the_workbench_in_every_language() {
+        let locale_root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src/locales");
+        for locale in toprail_core::config::SUPPORTED_LOCALES {
+            let labels = tray_labels_for_locale(locale);
+            let json = std::fs::read(locale_root.join(format!("{locale}.json"))).unwrap();
+            let messages: serde_json::Value = serde_json::from_slice(&json).unwrap();
+            let tabs = &messages["overlay"]["tabs"];
+            assert_eq!(tabs["sessions"], labels.sessions, "task center: {locale}");
+            assert_eq!(tabs["cost"], labels.cost, "usage: {locale}");
+        }
+    }
 
     #[test]
     fn tray_labels_cover_all_ten_supported_locales_and_fallback() {

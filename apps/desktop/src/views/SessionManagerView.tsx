@@ -1,252 +1,241 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, ChevronRight, Play, Search, X } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
-import { AgentBrandIcon, getAgentAccentColor } from '@/components/AgentIcons';
-import { getSessionAgentFilterIds } from '@/lib/agentPriority';
 import {
-  formatCompactNumber,
-  formatCurrencyUsd,
-  formatRelativeTime,
-  projectPastelColor,
-} from '@/lib/format';
-import { tauriBridge } from '@/lib/tauriBridge';
+  Archive, ArrowUpRight, Check, ChevronDown, ChevronRight, CircleCheck, Folder, GitBranch,
+  Inbox, Layers3, Pin, PinOff, Play, RefreshCw, RotateCcw, Timer, Wrench, X,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { AgentBrandIcon, getAgentShortName } from '@/components/AgentIcons';
+import { getSemanticKindColor } from '@/components/StatusVisuals';
+import { availableHistory, canFocus, isBusySession, sameSession, sessionKey, taskGroups, type Review } from '@/lib/activity';
+import { formatClockSecs, formatElapsedCompact, formatRelativeTime } from '@/lib/format';
+import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
 import { useHudStore } from '@/stores/hudStore';
-import type { AgentId, SessionHistoryEntry } from '@/types/protocol';
+import { unreadCount, useReviews } from '@/stores/reviewStore';
+import type { AgentId, AgentSession, SessionHistoryEntry } from '@/types/protocol';
+import { HistoryList } from './HistoryList';
+import './tasks.css';
 
+type Section = 'live' | 'inbox' | 'history';
 interface ViewProps {
   compact?: boolean;
-  onClose?: () => void;
-  onReview?: () => void;
+  onReview: (kind?: 'approval' | 'question') => void;
+}
+export type Jump = (agent: AgentId, id: string, resume?: boolean) => void;
+
+function LiveRow({ session: s, jump }: { session: AgentSession; jump: Jump }) {
+  const { t } = useTranslation();
+  const now = useHudStore(state => state.nowMs);
+  const pin = useHudStore(state => state.setPinnedSessionId);
+  const pinned = useHudStore(state => state.pinnedSessionId === s.id &&
+    (!state.pinnedAgentId || state.pinnedAgentId === s.agent_id));
+  const state = useHudStore(({ fleet }) => {
+    const matches = (r: { agent_id: AgentId; session_id: string | null }) =>
+      s.id === r.session_id && s.agent_id === r.agent_id;
+    if (fleet.pending_approvals.some(matches)) return 'waiting_approval';
+    if (fleet.pending_questions.some(matches)) return 'waiting_answer';
+    return s.state.kind;
+  });
+  const detail = [s.active_tool?.name, s.active_tool?.target].filter(Boolean).join(' · ') || s.last_summary;
+  const pinLabel = t(pinned ? 'common.unpin' : 'tasks.pin');
+  return <article className="tr-task-row" data-pinned={pinned}>
+    <AgentBrandIcon agentId={s.agent_id} size={21} />
+    <div className="tr-task-copy">
+      <div>
+        <strong>{getAgentShortName(s.agent_id)}</strong>
+        <span className="tr-task-state" style={{ color: getSemanticKindColor(state) }}>{t('states.' + state)}</span>
+        <time>{formatElapsedCompact(s.started_at, now)}</time>
+      </div>
+      <small title={[s.model, detail, s.git_branch].filter(Boolean).join(' · ')}>
+        {[!isBusySession(s) && s.project_name, s.model, detail || s.git_branch, s.context && t('agent_status.context_inline', { percent: Math.round(s.context.used_percent) })].filter(Boolean).join(' · ')}
+      </small>
+    </div>
+    <div className="tr-task-actions">
+      <button type="button" title={pinLabel} aria-label={pinLabel} aria-pressed={pinned}
+        onClick={() => pinned ? pin(null) : pin(s.id, s.agent_id)}>
+        {pinned ? <PinOff size={14} /> : <Pin size={14} />}
+      </button>
+      {canFocus(s) && <button type="button" className="tr-task-link" title={t('tasks.jump')} aria-label={t('tasks.jump')}
+        onClick={() => jump(s.agent_id, s.id)}><ArrowUpRight size={15} /><span>{t('tasks.jump')}</span></button>}
+    </div>
+  </article>;
 }
 
-export function SessionManagerView({ compact = false, onClose, onReview }: ViewProps) {
+function ReceiptDetail({ row, jump }: { row: Review; jump: Jump }) {
   const { t, i18n } = useTranslation();
-  const { recentSessions, nowMs, resumeSession, focusSession, fleet } = useHudStore();
-  const pending = fleet.pending_approvals[0];
-
-  const [queryText, setQueryText] = useState('');
-  const [agentFilter, setAgentFilter] = useState<AgentId | null>(null);
-  const [projectFilter, setProjectFilter] = useState<string | null>(null);
-  const [results, setResults] = useState<SessionHistoryEntry[]>(recentSessions);
-
+  const match = useHudStore(state => availableHistory(state.recentSessions, row.agent_id, row.session_id));
+  const live = useHudStore(state => state.fleet.sessions.find(s => sameSession(s, row.agent_id, row.session_id)));
+  const [indexed, setIndexed] = useState<SessionHistoryEntry | null>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (match) return;
     let active = true;
-    const handle = setTimeout(() => {
-      void tauriBridge
-        .searchSessions({
-          text: queryText.trim() || null,
-          agent_id: agentFilter,
-          project_name: projectFilter,
-          limit: 50,
-          offset: 0,
-        })
-        .then((rows) => {
-          if (active) setResults(rows);
-        });
-    }, 100);
-    return () => {
-      active = false;
-      clearTimeout(handle);
-    };
-  }, [queryText, agentFilter, projectFilter, recentSessions]);
-
-  const projects = useMemo(
-    () => Array.from(new Set(recentSessions.map((s) => s.project_name))).sort(),
-    [recentSessions],
-  );
-  const sessionAgents = useMemo(() => {
-    const ids = getSessionAgentFilterIds(recentSessions);
-    if (agentFilter && !ids.includes(agentFilter)) {
-      return [agentFilter, ...ids];
-    }
-    return ids;
-  }, [agentFilter, recentSessions]);
-  const agentName = (id: AgentId) => {
-    const key = `agents.${id}`;
-    const v = t(key);
-    return v === key ? id : v;
-  };
-
-  return (
-    <div className={`flex flex-col h-full w-full text-start ${compact ? 'px-4 py-3 gap-2' : 'gap-3'}`}>
-      <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-[15.5px] font-bold text-white truncate">{t('sessions_view.title')}</h2>
-          <span className="px-2 py-0.5 rounded-full bg-white/10 text-[12px] font-semibold tabular-nums text-white/70 shrink-0">
-            {t('sessions_view.result_count', { count: results.length })}
-          </span>
-        </div>
-
-        {compact && onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
-
-      {/* Search & multi-agent filter bar */}
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
-        <div className="relative flex-1 min-w-[180px]">
-          <Search className="w-3.5 h-3.5 text-white/45 absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={queryText}
-            onChange={(e) => setQueryText(e.target.value)}
-            placeholder={t('sessions_view.search_placeholder')}
-            className="w-full bg-white/[0.07] border border-white/12 focus:border-[var(--toprail-accent)]/70 rounded-xl ps-8 pe-3 py-1.5 text-[13.5px] text-white placeholder:text-white/40 outline-none"
-          />
-        </div>
-
-        <div className="flex items-center gap-1 max-w-full overflow-x-auto toprail-scroll">
-          <button
-            type="button"
-            onClick={() => setAgentFilter(null)}
-            className={`px-2.5 py-1 rounded-full text-[12.5px] font-semibold transition-colors ${
-              agentFilter === null
-                ? 'bg-white/20 text-white'
-                : 'bg-white/[0.06] text-white/60 hover:text-white'
-            }`}
-          >
-            {t('common.all')}
-          </button>
-          {sessionAgents.map((id) => {
-            const active = agentFilter === id;
-            const tint = getAgentAccentColor(id);
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setAgentFilter(active ? null : id)}
-                title={agentName(id)}
-                aria-label={agentName(id)}
-                className="w-7 h-7 rounded-full flex items-center justify-center transition-all border shrink-0"
-                style={{
-                  backgroundColor: active
-                    ? `color-mix(in srgb, ${tint} 22%, transparent)`
-                    : 'var(--toprail-dock-pill-bg)',
-                  borderColor: active
-                    ? `color-mix(in srgb, ${tint} 58%, transparent)`
-                    : 'transparent',
-                }}
-              >
-                <AgentBrandIcon agentId={id} size={13} dimmed={!active && agentFilter !== null} />
-              </button>
-            );
-          })}
-        </div>
-
-        {projects.length > 1 && (
-          <select
-            value={projectFilter ?? ''}
-            onChange={(e) => setProjectFilter(e.target.value || null)}
-            aria-label={t('sessions_view.all_projects')}
-            className="max-w-full truncate bg-white/[0.08] border border-white/12 rounded-xl px-2.5 py-1.5 text-[13px] text-white/90 outline-none"
-          >
-            <option value="" className="bg-slate-900">
-              {t('sessions_view.all_projects')}
-            </option>
-            {projects.map((p) => (
-              <option key={p} value={p} className="bg-slate-900">
-                {p}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      {/* Results list */}
-      <div className="flex-1 min-h-0 overflow-y-auto toprail-scroll pe-1 flex flex-col gap-1.5">
-        {pending && onReview && !queryText && !agentFilter && !projectFilter && (
-          <button type="button" onClick={onReview} className="tr-pending-session">
-            <AgentBrandIcon agentId={pending.agent_id} size={18} />
-            <span>
-              <b>{agentName(pending.agent_id)} · {t('hud.peek_approval', { tool: pending.tool_name })}</b>
-              {pending.summary && <small>{pending.summary}</small>}
-            </span>
-            <strong>{t('hud.review')}</strong>
-            <ChevronRight size={15} aria-hidden />
-          </button>
-        )}
-        {results.length === 0 ? (
-          <div className="flex items-center justify-center flex-1 text-[13.5px] text-white/50">
-            {t('sessions_view.empty_search')}
-          </div>
-        ) : (
-          results.map((entry) => {
-            const dot = projectPastelColor(entry.project_name);
-            const totalTokens =
-              entry.tokens.input_tokens +
-              entry.tokens.output_tokens +
-              entry.tokens.cache_read_tokens;
-            return (
-              <div
-                key={entry.id}
-                className="flex items-center justify-between gap-3 rounded-xl toprail-tile hover:bg-white/[0.11] px-3 py-2 transition-colors"
-              >
-                <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: dot }} />
-                    <AgentBrandIcon agentId={entry.agent_id} size={13} />
-                    <span className="text-[12px] max-w-[32%] font-semibold truncate shrink-0" title={entry.project_name}>
-                      {entry.project_name}
-                    </span>
-                    <span className="text-[14px] font-semibold text-white truncate" title={entry.title}>
-                      {entry.title}
-                    </span>
-                  </div>
-
-                  {entry.snippet && (
-                    <p className="text-[12.5px] text-white/55 truncate ps-3.5">{entry.snippet}</p>
-                  )}
-
-                  <div className="tr-session-meta flex items-center gap-2 text-[11.5px] text-white/55 tabular-nums ps-3.5">
-                    <span>{agentName(entry.agent_id)}</span>
-                    {entry.model && <span className="font-mono truncate" title={entry.model}>{entry.model}</span>}
-                    <span>{t('sessions_view.messages_count', { count: entry.message_count })}</span>
-                    <span>
-                      {t('sessions_view.tokens_count', {
-                        value: formatCompactNumber(totalTokens, i18n.language),
-                      })}
-                    </span>
-                    {entry.cost_usd !== null && (
-                      <span className="text-emerald-300/85 font-semibold">
-                        {formatCurrencyUsd(entry.cost_usd, i18n.language)}
-                      </span>
-                    )}
-                    <span>{formatRelativeTime(entry.updated_at, i18n.language, nowMs)}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void focusSession(entry.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/18 text-[12.5px] font-semibold text-white/85 transition-colors"
-                  >
-                    <span>{t('sessions_view.focus_button')}</span>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </button>
-                  {entry.resumable && (
-                    <button
-                      type="button"
-                      onClick={() => void resumeSession(entry.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--toprail-accent)] hover:brightness-110 text-[12.5px] font-bold text-slate-950 transition-all"
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span>{t('sessions_view.resume_button')}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+    void tauriBridge.indexedSession(row.agent_id, row.session_id)
+      .then(entry => { if (active) setIndexed(entry); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [row.agent_id, row.session_id, match]);
+  const entry = match ?? indexed;
+  const canJump = canFocus(live);
+  return <div className="tr-task-detail">
+    {!match && entry?.title && <p>{entry.title}</p>}
+    {match?.title && row.model && <p>{row.model}</p>}
+    {row.error && <p className="tr-task-failure">{t('errors.' + row.error, { defaultValue: row.error })}</p>}
+    <div className="tr-receipt-data">
+      {row.elapsed_secs != null && <span><Timer size={13} />{formatClockSecs(row.elapsed_secs)}</span>}
+      <span><Wrench size={13} />{t('tasks.tools', { value: row.tools })}</span>
+      {row.last_output != null && <span>{t('tasks.lastOutput', { value: row.last_output.toLocaleString(i18n.language) })}</span>}
+      {row.branch && <span><GitBranch size={13} />{row.branch}</span>}
     </div>
-  );
+    {row.breakdown && row.tools > 0 && <div className="tr-receipt-data tr-tool-summary">
+      {(['reads', 'edits', 'commands', 'other'] as const).map(k => row.breakdown?.[k]
+        ? <span key={k}>{t('tasks.' + k)} <b>{row.breakdown[k]}</b></span> : null)}
+    </div>}
+    <div className="tr-receipt-foot">
+      <small title={row.session_id}>{new Date(row.finished_at).toLocaleString(i18n.language)} · {row.session_id.slice(-8)}</small>
+      {canJump || entry?.resumable ? (
+        <button type="button" className="tr-task-link" onClick={() => jump(row.agent_id, row.session_id, !canJump)}>
+          {canJump ? <ArrowUpRight size={14} /> : <Play size={12} />}{t(canJump ? 'tasks.jump' : 'tasks.resume')}
+        </button>
+      ) : <small>{t(failed ? 'tasks.loadFailed' : entry === undefined ? 'common.loading' : 'tasks.noResume')}</small>}
+    </div>
+  </div>;
+}
+
+function InboxList({ jump }: { jump: Jump }) {
+  const { t, i18n } = useTranslation();
+  const { rows, mark } = useReviews();
+  const recent = useHudStore(state => state.recentSessions);
+  const now = useHudStore(state => state.nowMs);
+  const [archived, setArchived] = useState(false);
+  const [open, setOpen] = useState<number>();
+  const [limit, setLimit] = useState(32);
+  const items = rows.filter(r => r.handled === archived);
+  return <>
+    <div className="tr-inbox-bar">
+      <span>{t(archived ? 'tasks.archiveHint' : 'tasks.local')}</span>
+      <button type="button" onClick={() => { setArchived(!archived); setOpen(undefined); setLimit(32); }}>
+        {archived ? <Inbox size={14} /> : <Archive size={14} />}{t(archived ? 'tasks.inbox' : 'tasks.archive')}
+      </button>
+    </div>
+    <div key={String(archived)} className="tr-task-scroll toprail-scroll">
+      {!items.length && <div className="tr-task-empty"><CircleCheck size={23} />{t(archived ? 'common.no_data' : 'tasks.clear')}</div>}
+      {items.slice(0, limit).map(row => {
+        const expanded = open === row.id;
+        const title = availableHistory(recent, row.agent_id, row.session_id)?.title;
+        const description = [row.project, title || row.model || row.session_id.slice(-8)].filter(Boolean).join(' · ');
+        return <article className="tr-task-card" key={row.id} data-open={expanded}>
+          <div className="tr-task-row">
+            <button type="button" className="tr-task-main" aria-expanded={expanded}
+              onClick={() => setOpen(expanded ? undefined : row.id)}>
+              <AgentBrandIcon agentId={row.agent_id} size={20} />
+              <div className="tr-task-copy">
+                <div><strong>{getAgentShortName(row.agent_id)}</strong>
+                  <span className="tr-task-state" style={{ color: getSemanticKindColor(row.error ? 'error' : 'completed') }}>
+                    {t(row.error ? 'states.error' : 'states.completed')}
+                  </span>
+                  <time title={new Date(row.finished_at).toLocaleString(i18n.language)}>{formatRelativeTime(row.finished_at, i18n.language, now)}</time>
+                </div>
+                <small title={description}>{description}</small>
+              </div>
+              {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+            <button type="button" className="tr-task-link" aria-label={t(archived ? 'tasks.restore' : 'tasks.handle')}
+              title={t(archived ? 'tasks.restore' : 'tasks.handle')} onClick={() => void mark(row.id, !row.handled)}>
+              {archived ? <RotateCcw size={14} /> : <Check size={14} />}
+              <span>{t(archived ? 'tasks.restore' : 'tasks.handle')}</span>
+            </button>
+          </div>
+          {expanded && <ReceiptDetail row={row} jump={jump} />}
+        </article>;
+      })}
+      {limit < items.length && <button type="button" onClick={() => setLimit(limit + 32)}>{t('common.more_count', { count: items.length - limit })}</button>}
+    </div>
+  </>;
+}
+
+export function SessionManagerView({ compact = false, onReview }: ViewProps) {
+  const { t } = useTranslation();
+  const fleet = useHudStore(state => state.fleet);
+  const pending = useReviews(unreadCount);
+  const failed = useReviews(state => state.failed);
+  const volatile = useReviews(state => state.volatile);
+  const groups = useMemo(() => taskGroups(fleet.sessions), [fleet.sessions]);
+  const terminals = fleet.sessions.filter(s => !isBusySession(s) && canFocus(s));
+  const count = groups.reduce((sum, [, rows]) => sum + rows.length, 0);
+  const approval = fleet.pending_approvals[0], question = fleet.pending_questions[0];
+  const [section, setSection] = useState<Section>(() => !count && !approval && !question && pending ? 'inbox' : 'live');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [fallback, setFallback] = useState<SessionHistoryEntry>();
+  useEffect(() => { setFallback(undefined); }, [section]);
+  const select = (tab: Section) => { setSection(tab); setMessage(''); };
+  const jump: Jump = async (agent, id, resume = false) => {
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    setFallback(undefined);
+    const action = resume ? useHudStore.getState().resumeSession : useHudStore.getState().focusSession;
+    const ok = await action(id, agent).catch(() => false);
+    if (!ok) {
+      setMessage(resume ? 'tasks.resumeFailed' : 'tasks.focusFailed');
+      if (!resume) {
+        const indexed = await tauriBridge.indexedSession(agent, id).catch(() => null);
+        if (indexed?.resumable) setFallback(indexed);
+      }
+    } else if (!isTauriRuntime()) setMessage('tasks.preview');
+    else if (!compact) await tauriBridge.toggleOverlayWindow(false);
+    setBusy(false);
+  };
+  return <section className="tr-tasks" aria-busy={busy}>
+    <header>
+      <h2>{t('overlay.tabs.sessions')}</h2>
+      <div className="tr-task-sections">
+        {(['live', 'inbox', 'history'] as const).map(tab => {
+          const n = tab === 'live' ? count : tab === 'inbox' ? pending : 0;
+          return <button key={tab} type="button" onClick={() => select(tab)} aria-pressed={section === tab}>
+            {t('tasks.' + tab)}{n > 0 && <b data-unread={tab === 'inbox'}>{n}</b>}
+          </button>;
+        })}
+      </div>
+    </header>
+    {(message || failed || volatile) && <div className="tr-task-message" role="status">
+      {t(message || (failed ? 'tasks.loadFailed' : 'tasks.volatile'))}
+      {message === 'tasks.focusFailed' && fallback &&
+        <button type="button" className="tr-task-link" onClick={() => jump(fallback.agent_id, fallback.id, true)}>
+          <Play size={12} />{t('tasks.resume')}
+        </button>}
+      {failed && <button type="button" title={t('common.refresh')} onClick={() => void useReviews.getState().refresh()}><RefreshCw size={14} /></button>}
+      {message && <button type="button" aria-label={t('common.close')} onClick={() => setMessage('')}><X size={13} /></button>}
+    </div>}
+    {section === 'live' && <div className="tr-task-scroll toprail-scroll">
+      {approval && <button type="button" className="tr-task-request" onClick={() => onReview('approval')}>
+        <AgentBrandIcon agentId={approval.agent_id} size={17} />
+        <strong>{t('states.waiting_approval')} · {fleet.pending_approvals.length}</strong>
+        <span>{approval.tool_name} · {approval.summary || getAgentShortName(approval.agent_id)}</span><ChevronRight size={14} />
+      </button>}
+      {question && <button type="button" className="tr-task-request" onClick={() => onReview('question')}>
+        <AgentBrandIcon agentId={question.agent_id} size={17} />
+        <strong>{t('states.waiting_answer')} · {fleet.pending_questions.length}</strong>
+        <span>{question.questions[0]?.question ?? getAgentShortName(question.agent_id)}</span><ChevronRight size={14} />
+      </button>}
+      {!groups.length && !terminals.length && !approval && !question && <div className="tr-task-empty"><Layers3 size={24} />{t('tasks.empty')}
+        {!!pending && <button type="button" className="tr-task-link" onClick={() => select('inbox')}>
+          <Inbox size={14} />{t('tasks.inbox')} · {pending}
+        </button>}
+      </div>}
+      {groups.map(([key, items]) => <section className="tr-task-group" key={key}>
+        <h3 title={items[0].cwd ?? undefined}>
+          <Folder size={13} /><strong>{items[0].project_name || items[0].cwd || getAgentShortName(items[0].agent_id)}</strong>
+          <span>{items.length}</span>
+        </h3>
+        <div className="tr-task-card">{items.map(s => <LiveRow key={sessionKey(s)} session={s} jump={jump} />)}</div>
+      </section>)}
+      {terminals.length > 0 && <details className="tr-task-standby" open={!groups.length || undefined}>
+        <summary>{t('tasks.available')} · {terminals.length}</summary>
+        <div className="tr-task-card">{terminals.map(s => <LiveRow key={sessionKey(s)} session={s} jump={jump} />)}</div>
+      </details>}
+    </div>}
+    {section === 'inbox' && <InboxList jump={jump} />}
+    {section === 'history' && <HistoryList jump={jump} />}
+  </section>;
 }

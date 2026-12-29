@@ -6,13 +6,13 @@
 
 <div align="center">
 
-**[下载 v1.3.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)** · [▶ 短片 · MP4](https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
+**[下载 v1.4.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.4.0)** · [▶ 1.3 短片 · MP4](https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
 
-v1.3.0 · macOS · Windows · Linux · [MIT 开源](LICENSE)
+v1.4.0 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 </div>
 
-**Toprail 把 AI 编程助手的进度、额度和审批放在屏幕顶部。** 鼠标悬停，两个图标展开成一行：Codex 在做什么，5 小时和 7 天额度各剩多少。打开工作台，还能按模型对比 Token 速度。
+**Toprail 把 AI 编程助手的进度、额度和审批放在屏幕顶部。** 鼠标悬停，两个图标展开成一行：Codex 在做什么，5 小时和 7 天额度各剩多少。打开工作台，逐条回看完成的任务，在同一页对比不同模型的用量、费用和 Token 速度。
 
 短片里，Claude Code 请求运行 `npm test`。核对命令，点「允许一次」，接着输入 `Toprail 1.3`。光标还在第 18 行。
 
@@ -27,16 +27,16 @@ v1.3.0 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 ## 下载与快速开始
 
-| 系统 | [v1.3.0 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0) |
+| 系统 | [v1.4.0 安装包](https://github.com/CuO-kokomi/toprail/releases/tag/v1.4.0) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64_en-US.msi) |
-| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_arm64.deb) |
+| **macOS**<br>DMG | [Apple 芯片](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_x64_en-US.msi) |
+| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_arm64.deb) |
 
 <details>
 <summary>macOS 首次打开提示「Toprail.app 已损坏」？</summary>
 
-v1.3.0 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
+v1.4.0 社区构建尚未经过 Apple 公证。请先确认文件来自本项目的 [Releases](https://github.com/CuO-kokomi/toprail/releases/tag/v1.4.0)，并核对安装包和 `SHA256SUMS.txt` 中的校验值。确认来源和文件无误后，将 `Toprail.app` 拖入「应用程序」。如果仍有上述提示，可对这个应用执行一次：
 
 ```bash
 xattr -cr /Applications/Toprail.app
@@ -46,7 +46,7 @@ xattr -cr /Applications/Toprail.app
 
 1. **启动 Toprail。** 默认采用「浅色毛玻璃 + 透底双图标极简胶囊」，首次启动自动跟随系统语言并接入已检测到的智能体。按 `⇧⌘K`（macOS）或 `Ctrl+Shift+K`（Windows / Linux）可打开命令面板或内置「使用说明」。
 2. **管理接入。** 随时在「Hook 诊断」中查看连接状态或一键接入/卸载 Hook。
-3. **开始一次任务。** 悬停在双图标胶囊上，查看单行状态与两侧剩余额度。点额度环可查看重置时间；点中间展开组件，有审批时先核对请求，再选「允许一次」或「拒绝」。从「工作台」进入会话、费用、翻译和设置。
+3. **开始一次任务。** 悬停在双图标胶囊上，查看单行状态与两侧剩余额度。点额度环可查看重置时间；点中间展开组件，有审批时先核对请求，再选「允许一次」或「拒绝」。从「工作台」进入任务中心、用量分析、翻译和设置。
 4. **调整外观与快捷键。** 收起时默认跟随主主题，也可以在同一张主题卡片下指定独立材质。点快捷键后直接按组合键，按 Esc 取消。Hook 诊断的“已配置”指配置存在，不代表会话正在运行。
 
 <details>
@@ -93,24 +93,41 @@ toprail doctor              # 检查 Hook 和本地连接
 
 </details>
 
-## 还剩多少额度？上次聊到哪了？
+## 任务中心：哪些任务还在跑，哪些需要回看？
 
-鼠标悬停时，两个环里的图标换成对应的额度周期。鼠标移开，胶囊就收回到两个图标。
+打开 **工作台 → 任务中心**，按项目查看进行中的会话。把当前任务固定到岛上，或在收起的岛体上滚动切换。终端仍在运行时可以直接切回；要继续之前的工作，在「历史会话」里按关键词、项目或智能体查找并恢复支持的会话。
+
+多个任务同时结束时，打开 **待回看**。每次观察到的完成或错误各占一条，展开查看不会将它移走。点「标记处理」才归档，点「已处理」可找回最近 30 天内最多 100 条记录，也能移回待回看。
+
+- 报告只整理本地事件，不调用模型，不额外消耗 Token。工具次数统计观察到的调用，最近输出不代表整个任务的总消耗。独立的 `activity.db` 不保存对话正文或命令参数。
+- 按住工作台顶部标题或空白区域可移动窗口。按钮和输入框仍可正常操作。
+- 在「设置 → 岛体中间文字」中选择项目、模型、会话时长、最近速度、智能切换或状态。可自定义四种普通状态，清空恢复默认。审批、提问、错误和完成提示始终优先。
+
+## 用量分析：额度还能用多久？哪个模型更快？
+
+打开 **工作台 → 用量分析**，按模型、智能体或项目查看开销。点顶部费用或 Token 展开趋势和缓存明细，点模型行查看逐次请求、分时速度和首字等待估计。从费用小组件进入时，保留所选智能体和时间范围。
+
+悬浮时，拉伸胶囊可看到两个额度周期；贴顶或位于刘海处时保留智能体和状态图标。点任一额度环查看对应套餐周期的剩余额度、重置时间和预测。
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hover-zh-CN.jpg">
   <img src="docs/media/hover-zh-CN.webp" width="100%" alt="Codex 图标和思考中的三个圆点展开成单行状态，左侧 5h 剩 72%，右侧 7d 剩 46%。">
 </picture>
 
-- **配额**：片中 Codex 的 5 小时额度还剩 72%，7 天额度还剩 46%。点右边的环，就能看到距离重置还有 3 天 4 小时。
-- **费用**：点击「今日 / 近 7 天 / 近 30 天」同步切换下方按智能体与按模型的明细，支持按「费用」或「Token 数」排行。标为 `API $` 的金额按 API 价格估算，**不是订阅账单**。
-- **会话**：按关键词、项目或智能体找回之前的对话。对支持恢复的会话，点「恢复」就能接着做。
+<details>
+<summary>额度预测、费用和热力图怎么算？</summary>
+
+- **额度预测**按当前套餐周期计算，不随历史筛选变化。同一周期至少需要 3 个不同用量值，累计变化达到 1 个百分点，并覆盖至少 10 分钟（周额度为 1 小时），才会按近期消耗速度估算。重置、用量回退或数据过期后会重新采样。
+- **用量和费用**按本地会话最后更新时间统计。今天从本地零点开始，7 天和 30 天为滚动窗口，首尾可能不是完整日期。美元金额为估算值，**不是订阅账单**。缺少价格时标记为部分统计，「—」表示缺少对应数据。
+- **速度**按请求结束时间统计。热力图覆盖最近 26 周，也包含有输出但缺少计时的请求；这些请求不参与均速计算。
+
+</details>
 
 ![配额卡显示 Codex 的 5 小时和 7 天剩余额度，费用卡按时间段估算开销，会话卡可恢复上次的任务](docs/media/usage-zh-CN.jpg)
 
-## 按模型对比 Token 速度
+### 按模型对比 Token 速度
 
-在工作台打开「Token 速度」，选择今天、近 7 天或近 30 天，比较各模型的加权均速、中位数和 P90。点开一个模型，可以查看最近 24 次请求的输出量和耗时。
+在工作台打开「用量分析 → Token 速度」，选择今天、近 7 天或近 30 天，比较各模型的加权均速、中位数和 P90。点开一个模型，可以查看最近 24 次请求的输出量和耗时。
 
 ![工作台的 Token 速度页：近 7 天共 109 次请求，加权均速约 73.4 tok/s。下方按模型列出请求数、均速、中位数和 P90。](docs/media/speed-zh-CN.jpg)
 
@@ -124,7 +141,7 @@ toprail doctor              # 检查 Hook 和本地连接
 
 加权均速是总输出 token 数除以总耗时（秒）。两种计时方式分别统计，样本数可能不同。
 
-速度根据 **Codex 和 Claude Code 本地日志**中的时间及输出量估算，不需要代理。只统计输出至少 200 个 token、有效耗时不超过 10 分钟的请求，排除缺少计时依据和异常的记录。仅在打开速度页时读取，缓存在内存中；速度面板不接收对话正文或文件路径。
+速度根据 **Codex 和 Claude Code 本地日志**中的时间及输出量估算，不需要代理。只统计输出至少 200 个 token、有效耗时不超过 10 分钟的请求，排除缺少计时依据和异常的记录。速度统计按需读取，缓存在内存中，返回的速度报告不含对话正文或文件路径。用量概览、速度、热力图及展开的费用小组件按需读取对应统计；单独打开配额页不会触发速度扫描。
 
 </details>
 
@@ -149,7 +166,7 @@ toprail doctor              # 检查 Hook 和本地连接
 | 组件与 ID | 用途 |
 | :--- | :--- |
 | 智能体与审批<br>`agent_status` | 活跃工具、子智能体、上下文、缓存倒计时与审批 |
-| 配额与费用<br>`usage_cost` | 滚动窗口、重置时间、Token 和费用估算 |
+| 配额与费用<br>`usage_cost` | 查看重置时间、额度预测、Token、均速和费用估算 |
 | 会话历史<br>`session_history` | 跨智能体搜索、筛选、定位与恢复 |
 | Git 状态<br>`git_status` | 跟随活跃项目，查看分支、提交差异和改动文件 |
 | 专注计时器<br>`focus_timer` | 秒表、倒计时、番茄钟与桌面提醒 |

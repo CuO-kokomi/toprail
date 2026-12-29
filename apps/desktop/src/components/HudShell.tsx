@@ -1,3 +1,7 @@
+import { centreText, cycleSession, isBusySession, sessionKey, statusLabel } from '@/lib/activity';
+import { useRecentRate } from '@/lib/useRecentRate';
+import { formatClockSecs } from '@/lib/format';
+import { unreadCount, useReviews } from '@/stores/reviewStore';
 import { capsuleChoices, hasBlur, hudTheme, themes } from '@/lib/appearance';
 import {
   type PointerEvent as ReactPointerEvent,
@@ -11,13 +15,12 @@ import { createPortal } from 'react-dom';
 import { listen } from '@tauri-apps/api/event';
 import { cursorPosition, getCurrentWindow } from '@tauri-apps/api/window';
 import {
-  Activity,
   BellRing,
   BookOpen,
   Check,
   ChevronRight,
   Globe,
-  Gauge,
+  ChartNoAxesCombined,
   History,
   Info,
   Languages,
@@ -137,7 +140,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     monitorMetrics,
     settings,
     fleet,
-    pinnedSessionId,
+    pinnedSessionId, pinnedAgentId,
     selectedUsageAgent,
     costSummary,
     nowMs,
@@ -265,7 +268,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     return () => window.removeEventListener('pointerdown', onDocPointerDown);
   }, [menuOpen]);
 
-  const { session: dominantSession, agentId: sessionAgent } = capsuleSession(fleet, pinnedSessionId);
+  const { session: dominantSession, agentId: sessionAgent } = capsuleSession(fleet, pinnedSessionId, pinnedAgentId);
   // Keep useful quota visible while idle, but never borrow another agent's
   // subscription when a live session or request has no quota of its own.
   const idleAgent = !sessionAgent && settings.show_collapsed_quota_ring
@@ -279,11 +282,11 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     const active = fleet.sessions.filter((s) => s.state.kind !== 'idle');
     const source = active.length >= 2 ? active : fleet.sessions;
     return source.slice(0, 3).map((s) => ({
-      id: s.id,
-      isDominant: dominantSession?.id === s.id,
+      id: sessionKey(s),
+      isDominant: dominantSession?.id === s.id && dominantSession.agent_id === s.agent_id,
       color: getSessionStateColor(s.state),
     }));
-  }, [dominantSession?.id, fleet.sessions]);
+  }, [dominantSession?.id, dominantSession?.agent_id, fleet.sessions]);
 
   const isCompacting = isSessionCompacting(dominantSession);
   const hasPendingAttention =
@@ -1350,7 +1353,6 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     return {
       sessions: t('overlay.tabs.sessions'),
       cost: t('overlay.tabs.cost'),
-      speed: t('overlay.tabs.speed'),
       translator: t('overlay.tabs.translator'),
       doctor: t('overlay.tabs.doctor'),
       settings: t('overlay.tabs.settings'),
@@ -1434,7 +1436,22 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
     hasPendingQuestion: Boolean(pendingQuestion),
   });
   const collapsedStatusColor = getSemanticKindColor(rightEarKind);
+  const pendingReports = useReviews(unreadCount);
+  const rate = useRecentRate(dominantSession, !isNotchedFlush && !expanded && (!isCompactCapsule || isCompactStretched) &&
+    (rightEarKind === 'thinking' || rightEarKind === 'running_tool') &&
+    (settings.capsule_text === 'speed' || settings.capsule_text === 'smart'));
+  const started = dominantSession ? Date.parse(dominantSession.started_at) : NaN;
+  const canCycle = !expanded && !hasPendingAttention && !completionFlash &&
+    fleet.sessions.filter(isBusySession).length > 1;
   const capsule = {
+    flush: isFlush,
+    onCycle: canCycle ? (direction: number) => {
+      const next = cycleSession(fleet.sessions, dominantSession, direction);
+      if (next) useHudStore.getState().setPinnedSessionId(next.id, next.agent_id);
+    } : undefined,
+    customText: centreText(settings.capsule_text, dominantSession, rightEarKind,
+      statusLabel(rightEarKind, rightEarKind === 'waiting_approval' ? t('hud.review') : t('states.' + rightEarKind), settings.capsule_labels),
+      Number.isFinite(started) ? formatClockSecs(Math.max(0, Math.floor((nowMs - started) / 1000))) : '', rate),
     width: shellWidth,
     agentId: dominantAgentId,
     kind: rightEarKind,
@@ -1681,7 +1698,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                     tab={inlineMode}
                     compact
                     onSelect={setInlineMode}
-                    onReview={() => setInlineMode('approval')}
+                    onReview={(kind = 'approval') => setInlineMode(kind)}
                     onClose={closeInlineMode}
                     notchInset={isNotchedFlush ? collapsedBaseHeight : 0}
                   />
@@ -1766,6 +1783,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                           >
                             <PanelLeft className="w-2.5 h-2.5" />
                             {t('overlay.workbench')}
+                            {pendingReports > 0 && <b className="text-[var(--toprail-accent)]">{pendingReports}</b>}
                           </button>
                           <button
                             type="button"
@@ -1859,8 +1877,7 @@ export function HudShell({ onOpenOverlayPreview }: HudShellProps) {
                   {(
                     [
                       { tab: 'sessions', Icon: History, label: t('overlay.tabs.sessions') },
-                      { tab: 'cost', Icon: Gauge, label: t('overlay.tabs.cost') },
-                      { tab: 'speed', Icon: Activity, label: t('overlay.tabs.speed') },
+                      { tab: 'cost', Icon: ChartNoAxesCombined, label: t('overlay.tabs.cost') },
                       { tab: 'translator', Icon: Languages, label: t('overlay.tabs.translator') },
                       { tab: 'doctor', Icon: Wrench, label: t('overlay.tabs.doctor') },
                       { tab: 'settings', Icon: Settings, label: t('overlay.tabs.settings') },

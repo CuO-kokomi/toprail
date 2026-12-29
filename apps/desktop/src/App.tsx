@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { DemoPreviewDock } from '@/components/DemoPreviewDock';
 import { HudShell } from '@/components/HudShell';
 import { isTauriRuntime, tauriBridge } from '@/lib/tauriBridge';
+import { useReviews } from '@/stores/reviewStore';
 import { useHudStore } from '@/stores/hudStore';
 import type { OverlayTab, QuotaFocus } from '@/types/protocol';
 import { OverlayShell } from '@/views/OverlayShell';
@@ -64,10 +65,14 @@ export default function App() {
   // Hydrate state + subscribe to Tauri push events.
   useEffect(() => {
     void hydrate();
+    let disposed = false;
     let unlisten: (() => void) | null = null;
     void tauriBridge
       .subscribe({
         onFleetUpdated: applyFleetUpdate,
+        onHistoryUpdated: () => void useHudStore.getState().refreshRecentSessions(),
+        onReviewsUpdated: () => void useReviews.getState().refresh(),
+        onPin: ({ id, agent }) => useHudStore.setState({ pinnedSessionId: id, pinnedAgentId: agent }),
         onHudEvent: applyHudEvent,
         onCostUpdated: applyCostUpdate,
         onHoverChanged: (inside) => {
@@ -91,7 +96,11 @@ export default function App() {
         },
         onHudContextAction: (action) => {
           const store = useHudStore.getState();
-          if (action === 'review_approval') {
+          if (action === 'review_question') {
+            if (parseHashRoute(window.location.hash).shell === 'hud' && store.fleet.pending_questions.length) {
+              store.setInlineMode('question');
+            }
+          } else if (action === 'review_approval') {
             if (parseHashRoute(window.location.hash).shell === 'hud' && store.fleet.pending_approvals.length) {
               store.setInlineMode('approval');
             }
@@ -110,10 +119,13 @@ export default function App() {
         },
       })
       .then((fn) => {
+        if (disposed) return fn();
         unlisten = fn;
+        void useReviews.getState().refresh();
       });
 
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, [

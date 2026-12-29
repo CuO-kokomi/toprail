@@ -83,9 +83,9 @@ export function DemoPreviewDock({ previewShell, onSwitchShell }: DemoPreviewDock
 
         {previewShell === 'hud' && (
           <>
-            <button type="button" data-demo-speed onClick={() => onSwitchShell('overlay', 'speed')}
+            <button type="button" data-demo-usage onClick={() => onSwitchShell('overlay', 'cost')}
               className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold text-[var(--toprail-accent)] bg-[var(--toprail-accent)]/10">
-              <ChartNoAxesCombined size={14} aria-hidden />{t('overlay.tabs.speed')}
+              <ChartNoAxesCombined size={14} aria-hidden />{t('overlay.tabs.cost')}
             </button>
             <button
               type="button"

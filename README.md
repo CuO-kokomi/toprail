@@ -6,13 +6,13 @@
 
 <div align="center">
 
-**[Download v1.3.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)** · [▶ Film · MP4](https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
+**[Download v1.4.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.4.0)** · [▶ 1.3 film · MP4](https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
 
-v1.3.0 · macOS · Windows · Linux · [MIT](LICENSE)
+v1.4.0 · macOS · Windows · Linux · [MIT](LICENSE)
 
 </div>
 
-**Toprail puts agent activity, quotas, and approvals at the top of your screen.** Hover over the two icons to see what Codex is doing and how much of your 5-hour and 7-day quotas you have left. Open the workbench to compare token speeds by model.
+**Toprail puts agent activity, quotas, and approvals at the top of your screen.** Hover over the two icons to see what Codex is doing and how much of your 5-hour and 7-day quotas you have left. Open the workbench to review finished tasks and compare usage, cost, and token speed by model.
 
 In the film, Claude Code asks to run `npm test`. Review the command, click **Allow once**, and type `Toprail 1.3`. The cursor is still on line 18.
 
@@ -27,16 +27,16 @@ In the film, Claude Code asks to run `npm test`. Review the command, click **All
 
 ## Download & Quick Start
 
-| Platform | [v1.3.0 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0) |
+| Platform | [v1.4.0 installers](https://github.com/CuO-kokomi/toprail/releases/tag/v1.4.0) |
 | :--- | :--- |
-| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64.dmg) |
-| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_x64_en-US.msi) |
-| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.3.0/Toprail_1.3.0_arm64.deb) |
+| **macOS**<br>DMG | [Apple Silicon](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_aarch64.dmg) / [Intel](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_x64.dmg) |
+| **Windows**<br>10 / 11 · x64 | [EXE](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_x64-setup.exe) / [MSI](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_x64_en-US.msi) |
+| **Linux**<br>amd64 / arm64 | [AppImage (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_amd64.AppImage) / [DEB (amd64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_amd64.deb) / [DEB (arm64)](https://github.com/CuO-kokomi/toprail/releases/download/v1.4.0/Toprail_1.4.0_arm64.deb) |
 
 <details>
 <summary>Does macOS say “Toprail.app is damaged” on first launch?</summary>
 
-The v1.3.0 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
+The v1.4.0 community build is not notarized by Apple. First confirm the installer came from this project's [release page](https://github.com/CuO-kokomi/toprail/releases/tag/v1.4.0) and verify it against `SHA256SUMS.txt`. If the source and checksum match, drag `Toprail.app` to Applications. If the warning persists, you can clear the quarantine attribute for that app once:
 
 ```bash
 xattr -cr /Applications/Toprail.app
@@ -46,7 +46,7 @@ xattr -cr /Applications/Toprail.app
 
 1. **Launch Toprail.** Toprail opens in **Light Frost** glass with the compact dual-ring capsule and auto-detects your system language and installed agents. Press `⇧⌘K` (macOS) or `Ctrl+Shift+K` (Windows / Linux) to open the palette or the built-in **Guide**.
 2. **Connect your agents.** Detected hooks can be wired automatically on startup, or managed anytime from **Hook Doctor**.
-3. **Start a task.** Hover over the two icons to see status and remaining quota on one line. Click a ring for reset times or the center to open widgets. If a request is pending, the center opens a review panel with **Allow once** and **Deny**. Open **Workbench** for sessions, costs, translation, and settings.
+3. **Start a task.** Hover over the two icons to see status and remaining quota on one line. Click a ring for reset times or the center to open widgets. If a request is pending, the center opens a review panel with **Allow once** and **Deny**. Open **Workbench** for Task center, Usage, translation, and settings.
 4. **Personalize.** The collapsed capsule follows the main theme unless you choose its own material. Click a shortcut to record a chord, or press Esc to cancel. A configured Hook is not a live session.
 
 <details>
@@ -93,24 +93,41 @@ All eight adapters implement [`AgentAdapter`](crates/toprail-adapters). No agent
 
 </details>
 
-## Check usage and pick up a session
+## Task center: what’s running and what needs a review?
 
-Hover over the capsule to swap the agent and status icons for the quota windows. Move away to bring the icons back.
+Open **Workbench → Task center** to see live sessions by project. Pin a task to the island, scroll over the collapsed island to switch tasks, or jump back to a running terminal. Search history by keyword, project, or agent to resume a supported session.
+
+When several tasks finish at once, check **To review**. Each observed completion or failure gets its own entry. Reading a report leaves it in the queue. Select **Mark reviewed** to archive it. **Reviewed** shows up to 100 entries from the last 30 days and lets you move one back.
+
+- Reports use local events, not a model call or extra tokens. Tool counts reflect observed starts. Last output is not a task total. The separate `activity.db` stores no transcript text or command arguments.
+- Drag the workbench by its title or empty header space. Buttons and inputs remain interactive.
+- In **Settings → Island center text**, choose project, model, session time, last speed, adaptive, or status. Customize four everyday labels or leave them blank for defaults. Approvals, questions, errors, and completions take priority.
+
+## Usage: how much quota is left and which model is faster?
+
+Open **Workbench → Usage** to group costs by model, agent, or project. Select the cost or token total to expand trends and cache details. Select a model to view individual requests, speed by time of day, and estimated first-token waits. The cost widget carries the chosen agent and period into the workbench.
+
+Stretch the floating capsule to see the quota windows. When docked at the top or around a notch, it keeps the agent and state icons. Select either ring for remaining quota, reset time, and a forecast for that cycle.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hover-en.jpg">
   <img src="docs/media/hover-en.webp" width="100%" alt="The Codex icon and thinking dots expand into a single line, showing 72% left for 5 hours and 46% for 7 days.">
 </picture>
 
-- **Quota.** In the film, Codex has 72% left in the 5-hour window and 46% in the 7-day window. Click the right ring to see when the weekly quota resets: in 3 days and 4 hours.
-- **Cost.** Switch between **Today**, **Last 7d**, and **Last 30d** to filter per-agent and per-model breakdowns below, and toggle between **USD Cost** and **Token** rankings. Figures marked `API $` use API-equivalent pricing. **They are not your subscription bill.**
-- **Sessions.** Search by keyword, project, or agent. Select **Resume** to pick up a supported session in your terminal.
+<details>
+<summary>How do forecasts, costs, and the heatmap work?</summary>
+
+- **Forecasts** use the current plan cycle, independently of the history range. A projection needs three distinct levels, at least one percentage point of change, and 10 minutes of observations (one hour for weekly quotas). A reset, decrease, or stale data interrupts the series.
+- **Usage and cost** use each session’s last update. Today starts at local midnight. Rolling 7- and 30-day ranges can include partial dates at either end. USD estimates are **not your subscription bill**. Missing prices are flagged. A dash indicates missing data.
+- **Speed** uses completion time. The 26-week heatmap includes requests with output but no timing. Those requests do not contribute to average speed.
+
+</details>
 
 ![Three widgets show the remaining Codex quotas, estimated API costs by period, and recent sessions in the orbit project.](docs/media/usage-en.jpg)
 
-## Compare token speeds by model
+### Compare token speeds by model
 
-Open **Token speed** in the workbench to compare the weighted average, median, and P90 for today, the past 7 days, or the past 30 days. Select a model to see output counts and durations for up to 24 recent requests.
+Open **Workbench → Usage → Token speed** to compare the weighted average, median, and P90 for today, the past 7 days, or the past 30 days. Select a model to see output counts and durations for up to 24 recent requests.
 
 ![The Token speed view shows 109 requests over 7 days, averaging about 73.4 tok/s. Each model has a request count, average speed, median, and P90.](docs/media/speed-en.jpg)
 
@@ -124,7 +141,7 @@ How much difference does waiting make? In the film, the same 41 requests to `gpt
 
 The weighted average is the total number of output tokens divided by the total time in seconds. Each timing mode counts qualifying requests separately, so sample sizes may differ.
 
-Speeds are estimates from local **Codex and Claude Code** timestamps and output counts. No proxy is required. Requests must have at least 200 output tokens and valid timing of at most 10 minutes. Missing and implausible timings are excluded. The speed view reads logs on demand, caches results in memory, and receives no message content or file paths.
+Speeds are estimates from local **Codex and Claude Code** timestamps and output counts. No proxy is required. Requests must have at least 200 output tokens and valid timing of at most 10 minutes. Missing and implausible timings are excluded. Speed reports are computed on demand, cached in memory and contain no messages or paths. The overview, speed, heatmap and visible cost widget request these reports. Opening the quota page directly does not start a speed scan.
 
 </details>
 
@@ -149,7 +166,7 @@ Choose **Frosted** for the original translucent finish, **Ice Mist** for soft ic
 | Widget & ID | What you can do |
 | :--- | :--- |
 | AI Fleet & Approvals<br>`agent_status` | Track tools, subagents, context, and cache expiry. Answer requests. |
-| Quota & Cost<br>`usage_cost` | Check rolling windows, reset times, tokens, and estimated cost. |
+| Usage & Cost<br>`usage_cost` | Check reset times, quota forecasts, tokens, average speed, and estimated cost. |
 | Session History<br>`session_history` | Find, filter, open, and resume sessions across agents. |
 | Git Status<br>`git_status` | Follow the active project’s branch, commits ahead or behind, and changed files. |
 | Focus Timer<br>`focus_timer` | Run a stopwatch, countdown, or Pomodoro timer with desktop notifications. |

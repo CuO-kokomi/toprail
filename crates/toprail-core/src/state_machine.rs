@@ -153,6 +153,7 @@ pub fn is_pid_alive(pid: u32) -> bool {
 pub struct FleetAggregator {
     sessions: HashMap<String, AgentSession>,
     prev_states: HashMap<String, SessionState>,
+    tool_count: HashMap<String, crate::activity::ToolSummary>,
     task_started_at: HashMap<String, DateTime<Utc>>,
     ended_sessions: HashMap<String, DateTime<Utc>>,
     fired_quota_alerts: HashSet<String>,
@@ -198,6 +199,33 @@ impl FleetAggregator {
 
         self.ended_sessions.remove(&key);
 
+        // Waiting for a decision pauses a turn; it does not start a new task.
+        let in_turn = |s: &SessionState| {
+            s.is_active()
+                || matches!(
+                    s,
+                    SessionState::WaitingApproval | SessionState::WaitingAnswer
+                )
+        };
+        let new_turn = in_turn(&session.state) && !self.prev_states.get(&key).is_some_and(in_turn);
+        if new_turn {
+            self.task_started_at.insert(key.clone(), now);
+            self.tool_count.remove(&key);
+        }
+        if let Some(tool) = &session.active_tool {
+            let previous = self.sessions.get(&key).and_then(|s| s.active_tool.as_ref());
+            if session.state.is_active()
+                && (new_turn
+                    || !previous
+                        .is_some_and(|t| t.name == tool.name && t.started_at == tool.started_at))
+            {
+                self.tool_count
+                    .entry(key.clone())
+                    .or_default()
+                    .observe(tool.category);
+            }
+        }
+
         // Preserve previously known metadata when partial hook events omit optional fields.
         if let Some(existing) = self.sessions.get(&key) {
             if session.started_at > existing.started_at {
@@ -236,7 +264,7 @@ impl FleetAggregator {
                     session.subagents = existing.subagents.clone();
                 }
             }
-            if session.turn_tokens.is_none() {
+            if !new_turn && session.turn_tokens.is_none() {
                 session.turn_tokens = existing.turn_tokens;
             }
             if session.estimated_cost_usd.is_none() {
@@ -292,11 +320,8 @@ impl FleetAggregator {
 
         // Emit one-shot state transition events.
         if let Some(prev) = self.prev_states.get(&key) {
-            if session.state.is_active() && !prev.is_active() {
-                self.task_started_at.insert(key.clone(), now);
-            }
             match (&session.state, prev) {
-                (SessionState::WaitingUser | SessionState::Completed, p) if p.is_active() => {
+                (SessionState::WaitingUser | SessionState::Completed, p) if in_turn(p) => {
                     let elapsed_secs = self
                         .task_started_at
                         .get(&key)
@@ -317,8 +342,6 @@ impl FleetAggregator {
                 }
                 _ => {}
             }
-        } else if session.state.is_active() {
-            self.task_started_at.insert(key.clone(), now);
         }
 
         self.prev_states.insert(key.clone(), session.state.clone());
@@ -449,6 +472,7 @@ impl FleetAggregator {
         self.sessions.remove(&key);
         self.prev_states.remove(&key);
         self.task_started_at.remove(&key);
+        self.tool_count.remove(&key);
         self.ended_sessions.insert(key, now);
     }
 
@@ -514,6 +538,7 @@ impl FleetAggregator {
             self.sessions.remove(&key);
             self.prev_states.remove(&key);
             self.task_started_at.remove(&key);
+            self.tool_count.remove(&key);
             self.ended_sessions.insert(key, now);
             removed.push((agent_id, session_id));
         }
@@ -543,6 +568,7 @@ impl FleetAggregator {
             self.sessions.remove(&key);
             self.prev_states.remove(&key);
             self.task_started_at.remove(&key);
+            self.tool_count.remove(&key);
             self.ended_sessions.insert(key, now);
             removed.push((agent_id, session_id));
         }
@@ -620,6 +646,13 @@ impl FleetAggregator {
             true
         });
         dismissed
+    }
+
+    pub fn observed_tools(&self, agent: &AgentId, id: &str) -> crate::activity::ToolSummary {
+        self.tool_count
+            .get(&Self::session_key(agent, id))
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn get_session(&self, agent_id: &AgentId, session_id: &str) -> Option<&AgentSession> {
@@ -803,6 +836,73 @@ mod tests {
             ]
         );
         assert_eq!(snap.dominant_session_id.as_deref(), Some("s-appr"));
+    }
+
+    #[test]
+    fn simultaneous_turns_keep_distinct_receipts_through_decisions_and_retries() {
+        use crate::activity::{Journal, Receipt};
+        let mut fleet = FleetAggregator::new();
+        let journal = Journal::open(std::path::Path::new(":memory:")).unwrap();
+        let start = Utc::now();
+        let at = |seconds: i64| start + Duration::seconds(seconds);
+        for (agent, category) in [
+            (AgentId::Codex, ToolCategory::Shell),
+            (AgentId::ClaudeCode, ToolCategory::FileRead),
+        ] {
+            let mut s = make_session(agent, "shared", SessionState::RunningTool, start);
+            s.active_tool = Some(ActiveTool {
+                name: "private-tool".into(),
+                target: Some("private-argument".into()),
+                category,
+                started_at: start,
+            });
+            s.turn_tokens = Some(TokenTotals {
+                output_tokens: 450,
+                ..Default::default()
+            });
+            assert!(fleet.upsert_session_at(s.clone(), start).is_empty());
+            assert!(fleet.upsert_session_at(s.clone(), at(1)).is_empty());
+            s.updated_at = at(2);
+            s.state = SessionState::WaitingApproval;
+            s.active_tool = None;
+            s.turn_tokens = None;
+            assert!(fleet.upsert_session_at(s.clone(), at(2)).is_empty());
+            s.state = SessionState::Thinking;
+            s.updated_at = at(5);
+            assert!(fleet.upsert_session_at(s, at(5)).is_empty());
+        }
+        let done = at(20);
+        for agent in [AgentId::Codex, AgentId::ClaudeCode] {
+            let s = make_session(agent, "shared", SessionState::WaitingUser, done);
+            let events = fleet.upsert_session_at(s.clone(), done);
+            assert_eq!(events.len(), 1);
+            let receipt = Receipt::capture(&fleet, &events[0]).unwrap();
+            assert_eq!(receipt.elapsed_secs, Some(20));
+            assert_eq!(receipt.tools, 1);
+            assert_eq!(receipt.last_output, Some(450));
+            assert!(!serde_json::to_string(&receipt)
+                .unwrap()
+                .contains("private-"));
+            assert!(journal.add(&receipt).unwrap());
+            assert!(!journal.add(&receipt).unwrap());
+            assert!(fleet.upsert_session_at(s, at(22)).is_empty());
+        }
+        let rows = journal.reviews().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].receipt.breakdown.reads, 1);
+        assert_eq!(rows[1].receipt.breakdown.commands, 1);
+        assert!(journal.set_handled(rows[1].id, true).unwrap());
+        assert!(!journal.reviews().unwrap()[0].handled);
+        let next = make_session(AgentId::Codex, "shared", SessionState::Thinking, at(30));
+        fleet.upsert_session_at(next, at(30));
+        let end = make_session(AgentId::Codex, "shared", SessionState::Completed, at(35));
+        let events = fleet.upsert_session_at(end, at(35));
+        let receipt = Receipt::capture(&fleet, &events[0]).unwrap();
+        assert_eq!(receipt.elapsed_secs, Some(5));
+        assert_eq!(receipt.tools, 0);
+        assert_eq!(receipt.last_output, None);
+        assert!(journal.add(&receipt).unwrap());
+        assert_eq!(journal.reviews().unwrap().len(), 3);
     }
 
     #[test]

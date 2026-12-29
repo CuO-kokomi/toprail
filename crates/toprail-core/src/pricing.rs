@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, Local, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::AgentId;
@@ -9,7 +9,7 @@ use crate::error::CoreError;
 use crate::history::SessionHistoryEntry;
 use crate::usage::{
     AgentCostBreakdown, AgentUsageSnapshot, CostBasis, CostSummary, CostWindowBreakdown,
-    ModelBreakdown, ProjectBreakdown, TelemetrySource, TokenTotals,
+    ModelBreakdown, ProjectBreakdown, SpendBucket, TelemetrySource, TokenTotals,
 };
 
 /// Default disk cache freshness TTL for fetched LiteLLM pricing snapshots (24 hours).
@@ -850,11 +850,7 @@ impl PricingTable {
         mut agent_snapshots: HashMap<AgentId, AgentUsageSnapshot>,
         now: DateTime<Utc>,
     ) -> CostSummary {
-        let start_of_today = now
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
-            .unwrap_or(now - Duration::hours(24));
+        let start_of_today = crate::usage::local_day_start(now);
         let cutoff_1h = now - Duration::hours(1);
         let cutoff_7d = now - Duration::days(7);
         let cutoff_30d = now - Duration::days(30);
@@ -870,7 +866,6 @@ impl PricingTable {
         let mut last_7d_acc = WindowAccumulator::default();
         let mut last_30d_acc = WindowAccumulator::default();
 
-        let mut model_map: HashMap<(AgentId, String), ModelBreakdown> = HashMap::new();
         let mut project_map: HashMap<String, ProjectBreakdown> = HashMap::new();
         let mut agent_today_tokens: HashMap<AgentId, TokenTotals> = HashMap::new();
         let mut agent_today_usd: HashMap<AgentId, f64> = HashMap::new();
@@ -878,6 +873,9 @@ impl PricingTable {
         let mut agent_basis: HashMap<AgentId, CostBasis> = HashMap::new();
 
         for rec in records {
+            if rec.timestamp > now || rec.timestamp < cutoff_30d {
+                continue;
+            }
             // Recompute via PricingTable whenever reported cost is absent or a stale 0.0 on non-zero tokens.
             let cost_usd = rec
                 .reported_cost_usd
@@ -886,56 +884,26 @@ impl PricingTable {
                     rec.model
                         .as_deref()
                         .and_then(|m| self.calculate_cost_usd(m, &rec.tokens))
-                })
-                .unwrap_or(0.0);
-
-            if rec.timestamp >= cutoff_30d {
-                last_30d_usd += cost_usd;
-                last_30d_acc.add(rec, cost_usd);
-
-                let model_name = rec.model.clone().unwrap_or_else(|| "unknown".to_string());
-                let m_entry = model_map
-                    .entry((rec.agent_id.clone(), model_name.clone()))
-                    .or_insert_with(|| ModelBreakdown {
-                        model: model_name.clone(),
-                        agent_id: rec.agent_id.clone(),
-                        tokens: TokenTotals::default(),
-                        cost_usd: 0.0,
-                        session_count: 0,
-                    });
-                m_entry.tokens += rec.tokens;
-                m_entry.cost_usd += cost_usd;
-                m_entry.session_count = m_entry.session_count.saturating_add(1);
-
-                let project_key = if rec.cwd.is_empty() {
-                    rec.project_name.clone()
-                } else {
-                    rec.cwd.clone()
-                };
-                let p_entry = project_map
-                    .entry(project_key)
-                    .or_insert_with(|| ProjectBreakdown {
-                        project_name: rec.project_name.clone(),
-                        cwd: rec.cwd.clone(),
-                        tokens: TokenTotals::default(),
-                        cost_usd: 0.0,
-                        session_count: 0,
-                    });
-                p_entry.tokens += rec.tokens;
-                p_entry.cost_usd += cost_usd;
-                p_entry.session_count = p_entry.session_count.saturating_add(1);
-            }
+                });
+            let unpriced = cost_usd.is_none() && rec.tokens.total_tokens() > 0;
+            let cost_usd = cost_usd.unwrap_or(0.0);
+            last_30d_usd += cost_usd;
+            let local = rec.timestamp.with_timezone(&Local);
+            let day = local.date_naive().to_string();
+            last_30d_acc.add(rec, cost_usd, unpriced, &day);
+            // Keep the legacy fleet-wide 30d list for older consumers.
+            add_project(&mut project_map, rec, cost_usd, unpriced);
 
             if rec.timestamp >= cutoff_7d {
                 last_7d_usd += cost_usd;
                 last_7d_tokens += rec.tokens;
-                last_7d_acc.add(rec, cost_usd);
+                last_7d_acc.add(rec, cost_usd, unpriced, &day);
             }
 
             if rec.timestamp >= start_of_today {
                 today_usd += cost_usd;
                 today_tokens += rec.tokens;
-                today_acc.add(rec, cost_usd);
+                today_acc.add(rec, cost_usd, unpriced, &(local.hour() / 6).to_string());
                 *agent_today_tokens.entry(rec.agent_id.clone()).or_default() += rec.tokens;
                 *agent_today_usd.entry(rec.agent_id.clone()).or_insert(0.0) += cost_usd;
                 agent_basis
@@ -1018,19 +986,9 @@ impl PricingTable {
             0.0
         };
 
-        let mut by_model: Vec<ModelBreakdown> = model_map.into_values().collect();
-        by_model.sort_by(|a, b| {
-            b.cost_usd
-                .total_cmp(&a.cost_usd)
-                .then_with(|| a.model.cmp(&b.model))
-        });
-
-        let mut by_project: Vec<ProjectBreakdown> = project_map.into_values().collect();
-        by_project.sort_by(|a, b| {
-            b.cost_usd
-                .total_cmp(&a.cost_usd)
-                .then_with(|| a.project_name.cmp(&b.project_name))
-        });
+        let last_30d_breakdown = last_30d_acc.into_breakdown();
+        let by_model = last_30d_breakdown.by_model.clone();
+        let by_project = sorted_projects(project_map);
 
         CostSummary {
             today_usd,
@@ -1044,7 +1002,7 @@ impl PricingTable {
             by_agent: agent_snapshots,
             today_breakdown: today_acc.into_breakdown(),
             last_7d_breakdown: last_7d_acc.into_breakdown(),
-            last_30d_breakdown: last_30d_acc.into_breakdown(),
+            last_30d_breakdown,
             pricing_updated_at: self.updated_at,
             updated_at: now,
         }
@@ -1075,8 +1033,45 @@ impl PricingTable {
     }
 }
 
+type ProjectMap = HashMap<String, ProjectBreakdown>;
+
+fn add_project(projects: &mut ProjectMap, rec: &UsageRecord, cost_usd: f64, unpriced: bool) {
+    let key = if rec.cwd.is_empty() {
+        &rec.project_name
+    } else {
+        &rec.cwd
+    };
+    let project = projects
+        .entry(key.clone())
+        .or_insert_with(|| ProjectBreakdown {
+            project_name: rec.project_name.clone(),
+            cwd: rec.cwd.clone(),
+            tokens: TokenTotals::default(),
+            cost_usd: 0.0,
+            session_count: 0,
+            unpriced: false,
+        });
+    project.tokens += rec.tokens;
+    project.cost_usd += cost_usd;
+    project.unpriced |= unpriced;
+    project.session_count = project.session_count.saturating_add(1);
+}
+
+fn sorted_projects(projects: ProjectMap) -> Vec<ProjectBreakdown> {
+    let mut rows: Vec<_> = projects.into_values().collect();
+    rows.sort_by(|a, b| {
+        b.cost_usd
+            .total_cmp(&a.cost_usd)
+            .then_with(|| a.project_name.cmp(&b.project_name))
+            .then_with(|| a.cwd.cmp(&b.cwd))
+    });
+    rows
+}
+
 #[derive(Default)]
 struct WindowAccumulator {
+    projects: HashMap<AgentId, ProjectMap>,
+    by_time: HashMap<AgentId, HashMap<String, SpendBucket>>,
     total_usd: f64,
     tokens: TokenTotals,
     by_agent: HashMap<AgentId, AgentCostBreakdown>,
@@ -1084,7 +1079,22 @@ struct WindowAccumulator {
 }
 
 impl WindowAccumulator {
-    fn add(&mut self, rec: &UsageRecord, cost_usd: f64) {
+    fn add(&mut self, rec: &UsageRecord, cost_usd: f64, unpriced: bool, period: &str) {
+        let bucket = self
+            .by_time
+            .entry(rec.agent_id.clone())
+            .or_default()
+            .entry(period.to_owned())
+            .or_default();
+        bucket.cost_usd += cost_usd;
+        bucket.tokens = bucket.tokens.saturating_add(rec.tokens.total_tokens());
+        bucket.unpriced |= unpriced;
+        add_project(
+            self.projects.entry(rec.agent_id.clone()).or_default(),
+            rec,
+            cost_usd,
+            unpriced,
+        );
         self.total_usd += cost_usd;
         self.tokens += rec.tokens;
 
@@ -1096,9 +1106,11 @@ impl WindowAccumulator {
                 tokens: TokenTotals::default(),
                 cost_usd: 0.0,
                 session_count: 0,
+                unpriced: false,
             });
         a_entry.tokens += rec.tokens;
         a_entry.cost_usd += cost_usd;
+        a_entry.unpriced |= unpriced;
         a_entry.session_count = a_entry.session_count.saturating_add(1);
 
         let model_name = rec.model.clone().unwrap_or_else(|| "unknown".to_string());
@@ -1111,9 +1123,11 @@ impl WindowAccumulator {
                 tokens: TokenTotals::default(),
                 cost_usd: 0.0,
                 session_count: 0,
+                unpriced: false,
             });
         m_entry.tokens += rec.tokens;
         m_entry.cost_usd += cost_usd;
+        m_entry.unpriced |= unpriced;
         m_entry.session_count = m_entry.session_count.saturating_add(1);
     }
 
@@ -1135,6 +1149,12 @@ impl WindowAccumulator {
         });
 
         CostWindowBreakdown {
+            by_time: self.by_time,
+            projects_by_agent: self
+                .projects
+                .into_iter()
+                .map(|(id, projects)| (id, sorted_projects(projects)))
+                .collect(),
             total_usd: self.total_usd,
             tokens: self.tokens,
             by_agent,
@@ -1233,6 +1253,17 @@ mod tests {
     use super::*;
     use crate::usage::{QuotaWindow, QuotaWindowKind};
 
+    fn local_noon() -> DateTime<Utc> {
+        chrono::NaiveDate::from_ymd_opt(2026, 12, 24)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_local_timezone(chrono::Local)
+            .single()
+            .unwrap()
+            .to_utc()
+    }
+
     #[test]
     fn resolves_provider_prefixes_dots_dates_and_longest_prefix() {
         let table = PricingTable::with_builtin_defaults();
@@ -1301,7 +1332,7 @@ mod tests {
     #[test]
     fn aggregate_upgrades_zero_cost_snapshots_and_drops_empty_zero_token_agents() {
         let table = PricingTable::with_builtin_defaults();
-        let now = Utc::now();
+        let now = local_noon();
 
         let records = vec![
             UsageRecord {
@@ -1484,7 +1515,7 @@ mod tests {
     #[test]
     fn aggregates_cost_summary_preserving_subscription_vs_api_equiv() {
         let table = PricingTable::with_builtin_defaults();
-        let now = Utc::now();
+        let now = local_noon();
 
         let records = vec![
             UsageRecord {
@@ -1577,12 +1608,85 @@ mod tests {
     }
 
     #[test]
+    fn dashboard_windows_use_local_dates_scoped_projects_and_known_prices_only() {
+        let now = local_noon();
+        let midnight = crate::usage::local_day_start(now);
+        assert_eq!(now - midnight, Duration::hours(12));
+        let record = |agent_id: AgentId, timestamp: DateTime<Utc>, usd, model: &str| UsageRecord {
+            agent_id,
+            session_id: timestamp.to_string(),
+            cwd: "/repo/shared".into(),
+            project_name: "shared".into(),
+            model: Some(model.to_string()),
+            tokens: TokenTotals {
+                input_tokens: 5000,
+                ..Default::default()
+            },
+            reported_cost_usd: usd,
+            cost_basis: CostBasis::ApiEquivalent,
+            timestamp,
+        };
+        let records = [
+            record(AgentId::Codex, midnight, Some(2.), "model"),
+            record(AgentId::Codex, now, None, "unpriced-model"),
+            record(
+                AgentId::ClaudeCode,
+                midnight - Duration::milliseconds(1),
+                Some(4.),
+                "model",
+            ),
+            record(AgentId::Codex, now - Duration::days(8), Some(8.), "model"),
+            record(
+                AgentId::Codex,
+                now + Duration::seconds(1),
+                Some(16.),
+                "model",
+            ),
+        ];
+        let summary = PricingTable::default().aggregate_cost_summary(&records, HashMap::new(), now);
+        let today = &summary.today_breakdown;
+        assert_eq!(today.total_usd, 2.);
+        assert_eq!(today.tokens.input_tokens, 10000);
+        assert_eq!(today.projects_by_agent.len(), 1);
+        let bands = &today.by_time[&AgentId::Codex];
+        assert_eq!(bands.len(), 2);
+        assert_eq!(bands["0"].cost_usd, 2.);
+        assert_eq!(bands["0"].tokens, 5000);
+        assert!(bands["2"].unpriced);
+        assert_eq!(today.projects_by_agent[&AgentId::Codex][0].session_count, 2);
+        assert!(today.by_agent[0].unpriced);
+        assert!(today
+            .by_model
+            .iter()
+            .any(|m| m.model == "unpriced-model" && m.unpriced));
+        let week = &summary.last_7d_breakdown;
+        assert_eq!(week.total_usd, 6.);
+        assert_eq!(week.by_time[&AgentId::Codex]["2026-12-24"].tokens, 10000);
+        assert_eq!(
+            week.by_time[&AgentId::ClaudeCode]["2026-12-23"].cost_usd,
+            4.
+        );
+        assert_eq!(week.projects_by_agent[&AgentId::ClaudeCode][0].cost_usd, 4.);
+        assert!(!week.projects_by_agent[&AgentId::ClaudeCode][0].unpriced);
+        assert_eq!(
+            summary.last_30d_breakdown.projects_by_agent[&AgentId::Codex][0].cost_usd,
+            10.
+        );
+        assert_eq!(summary.by_project.len(), 1);
+        assert!(summary.by_project[0].unpriced);
+        assert_eq!(summary.by_project[0].cost_usd, 14.);
+        assert_eq!(summary.by_model, summary.last_30d_breakdown.by_model);
+        let serialized = serde_json::to_value(&summary).unwrap();
+        assert_eq!(
+            serialized["today_breakdown"]["projects_by_agent"]["codex"][0]["unpriced"],
+            true
+        );
+    }
+
+    #[test]
     fn aggregates_time_range_breakdowns_for_today_7d_and_30d() {
         let table = PricingTable::with_builtin_defaults();
-        // Use noon UTC so `now - 2h` is deterministically within today.
-        let now = DateTime::parse_from_rfc3339("2026-12-24T12:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let now = local_noon();
 
         let records = vec![
             // Today: WorkBuddy ($1.00, 100k tokens)

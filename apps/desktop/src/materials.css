@@ -144,7 +144,7 @@
   background: var(--tr-light), var(--tr-menu);
   box-shadow: inset 0 0 0 1px var(--toprail-border-strong), var(--tr-surface-shadow);
 }
-:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) :is(.toprail-card, .toprail-tile, .tr-quota-view article) {
+:is([data-glass-theme="obsidian"], [data-glass-theme="ice"]) :is(.toprail-card, .toprail-tile, button.tr-quota-group, .tr-quota-view[data-preview="false"] .tr-quota-meter) {
   box-shadow:
     inset 0 1px 0 var(--tr-card-edge),
     inset 0 0 0 1px var(--toprail-border),
@@ -230,7 +230,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .toprail-glass, .toprail-tile, .tr-rail, .tr-review-summary, .tr-quota-view article {
+  .toprail-glass, .toprail-tile, .tr-rail, .tr-review-summary, :is(button.tr-quota-group, .tr-quota-view[data-preview="false"] .tr-quota-meter) {
     transition: background-color .18s ease-out, color .16s ease-out;
   }
   .tr-page { animation: tr-page-in .18s cubic-bezier(.2,.75,.25,1); }

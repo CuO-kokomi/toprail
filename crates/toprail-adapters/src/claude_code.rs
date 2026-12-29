@@ -1471,11 +1471,7 @@ impl AgentAdapter for ClaudeCodeAdapter {
         }
         candidate_files.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-        let start_of_today = now
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
-            .unwrap_or(now - Duration::hours(24));
+        let start_of_today = toprail_core::usage::local_day_start(now);
 
         // Prefer the newest file carrying fresh (non-expired) `rate_limits` windows so a newer
         // session without quota fields never hides an earlier session's valid 5h/7d windows,

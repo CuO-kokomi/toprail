@@ -74,8 +74,13 @@ fn codex_prefers_actual_response_and_preserves_next_start_across_snapshot() {
     assert_eq!(rows[1].model, "model-two");
     assert_eq!(rows[1].request, Some(5000));
     assert_eq!(rows[1].generation, None);
-    let stats = report(rows.iter(), T, T + 70000, 0);
-    assert_eq!(stats.generation.all.unwrap().average, 200.0);
+    let stats = report(rows.iter(), T, T + 70000, 0, false);
+    let gen = stats.generation.all.unwrap();
+    assert_eq!(gen.average, 200.0);
+    assert_eq!(gen.first_ms, Some(1000.));
+    assert_eq!(gen.paired, 1);
+    assert_eq!(gen.bands.iter().map(|band| band.output).sum::<u64>(), 600);
+    assert_eq!(stats.days.iter().map(|day| day.output).sum::<u64>(), 1100);
     assert_eq!(stats.request.models.len(), 2);
 }
 
@@ -166,7 +171,7 @@ fn claude_retries_and_multiple_blocks_yield_one_request_per_model() {
 }
 
 #[test]
-fn rejects_missing_or_unreliable_samples() {
+fn rejects_missing_or_unreliable_timings_but_counts_observed_output() {
     for (tokens, delta) in [
         (199, 1000),
         (900, 0),
@@ -174,18 +179,23 @@ fn rejects_missing_or_unreliable_samples() {
         (300, 700_000),
         (300, 1),
     ] {
-        assert!(Sample::new(
+        let s = Sample::new(
             AgentId::Codex,
             "a",
             "x".into(),
             tokens,
             T,
             Some(T - delta),
-            None
+            None,
         )
-        .is_none());
+        .unwrap();
+        assert!(s.request.is_none() && s.generation.is_none());
     }
-    assert!(Sample::new(AgentId::Codex, "a", "x".into(), 300, T, None, None).is_none());
+    let s = Sample::new(AgentId::Codex, "a", "x".into(), 300, T, None, None).unwrap();
+    assert!(s.request.is_none() && s.generation.is_none());
+    let r = report([&s].into_iter(), T, T, 0, false);
+    assert_eq!(r.days[0].output, 300);
+    assert!(r.request.all.is_none() && r.generation.all.is_none());
     assert!(Sample::new(AgentId::Codex, "", "x".into(), 300, T, None, Some(T - 1000)).is_none());
     assert!(Sample::new(
         AgentId::Codex,
@@ -220,7 +230,7 @@ fn speed_is_token_time_weighted_and_periods_filter_on_response_time() {
         sample("two", T + 1, 900, 9000),
         sample("future", T + 3, 600, 1000),
     ];
-    let data = report(rows.iter(), T, T + 2, 0);
+    let data = report(rows.iter(), T, T + 2, 0, false);
     let s = data.request.all.unwrap();
     assert_eq!(s.count, 2);
     assert_eq!(s.output_tokens, 1300);
@@ -261,8 +271,8 @@ fn forked_sessions_prefer_complete_results_regardless_of_scan_order() {
         response(AgentId::ClaudeCode, 400, T + 3500, Some(T + 1500)),
         response(AgentId::Codex, 600, T + 3500, None),
     ];
-    let data = report(rows.iter(), T, T + 4000, 0);
-    let reverse = report(rows.iter().rev(), T, T + 4000, 0);
+    let data = report(rows.iter(), T, T + 4000, 0, false);
+    let reverse = report(rows.iter().rev(), T, T + 4000, 0, false);
     assert_eq!(
         serde_json::to_value(&data).unwrap(),
         serde_json::to_value(&reverse).unwrap()
@@ -289,7 +299,7 @@ fn each_trend_has_a_chronological_tail_not_just_the_fastest_responses() {
             .unwrap()
         })
         .collect::<Vec<_>>();
-    let result = report(rows.iter(), T, T + 60, 0).request;
+    let result = report(rows.iter(), T, T + 60, 0, false).request;
     let all = result.all.unwrap();
     assert_eq!(all.count, 60);
     assert_eq!(all.recent.len(), RECENT);
@@ -383,4 +393,125 @@ fn panel_cache_handles_appends_truncation_and_deletion_without_disclosing_ids() 
     fs::remove_file(&file).unwrap();
     assert!(scan().request.all.is_none());
     fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn calendar_covers_local_days_and_unmeasured_requests_without_biasing_rates() {
+    let now = DateTime::<Utc>::from_timestamp_millis(T).unwrap();
+    let local = now.with_timezone(&Local);
+    let date = local.date_naive();
+    let midnight = date
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_local_timezone(Local)
+        .earliest()
+        .unwrap()
+        .timestamp_millis();
+    let sample = |key: &str, agent: AgentId, ms: i64, output: u64, wait: Option<i64>| {
+        Sample::new(
+            agent,
+            "model-a",
+            key.to_string(),
+            output,
+            ms,
+            wait.map(|w| ms - 5000 - w),
+            wait.map(|_| ms - 5000),
+        )
+        .unwrap()
+    };
+    let samples = [
+        sample("a", AgentId::Codex, midnight - 1, 500, Some(2000)),
+        sample("b", AgentId::Codex, midnight + 1, 200, Some(1000)),
+        sample("b", AgentId::Codex, midnight + 1, 200, Some(1000)),
+        sample("b", AgentId::ClaudeCode, midnight + 1, 90, None),
+        sample("c", AgentId::Codex, midnight + 2, 80, Some(400)),
+        sample("d", AgentId::Codex, midnight + 3, 900, None),
+        sample("future", AgentId::Codex, midnight + 9000, 200, Some(0)),
+        sample(
+            "old",
+            AgentId::Codex,
+            midnight - 190 * 86_400_000,
+            200,
+            Some(0),
+        ),
+    ];
+    let data = report(
+        samples.iter(),
+        SpeedRange::Calendar.cutoff(now),
+        midnight + 8000,
+        0,
+        false,
+    );
+    let calendar = report(
+        samples.iter(),
+        SpeedRange::Calendar.cutoff(now),
+        midnight + 8000,
+        0,
+        true,
+    );
+    assert!(calendar.request.all.is_none() && calendar.generation.by_agent.is_empty());
+    assert!(calendar
+        .days
+        .iter()
+        .all(|d| d.request.is_none() && d.generation.is_none()));
+    assert_eq!(
+        calendar.days.iter().map(|d| d.output).sum::<u64>(),
+        data.days.iter().map(|d| d.output).sum::<u64>()
+    );
+    let timed_output = data
+        .days
+        .iter()
+        .filter_map(|d| d.generation.as_ref())
+        .map(|g| g.output)
+        .sum::<u64>();
+    assert_eq!(timed_output, 700);
+    assert!(timed_output < data.days.iter().map(|d| d.output).sum::<u64>());
+    assert_eq!(data.days.len(), 3);
+    assert_eq!(data.days[0].date, date.pred_opt().unwrap().to_string());
+    assert_eq!(data.days[1].date, date.to_string());
+    assert_eq!(data.days.iter().map(|d| d.requests).sum::<usize>(), 5);
+    assert_eq!(data.days.iter().map(|d| d.output).sum::<u64>(), 1770);
+    let gen = data.generation.all.unwrap();
+    assert_eq!(gen.count, 2);
+    assert_eq!((gen.p10, gen.p90), (40., 100.));
+    assert_eq!(gen.first_ms, Some(1500.));
+    assert_eq!(gen.bands[3].count, 1);
+    assert_eq!(gen.bands[0].output, 200);
+    assert_eq!(gen.bands[0].duration_ms, 5000);
+    assert_eq!(data.request.all.unwrap().output_tokens, 700);
+}
+
+#[test]
+fn agent_speed_is_weighted_from_all_its_samples_and_never_crosses_agents() {
+    let make = |agent, model: &str, key: &str, output, duration| {
+        Sample::new(
+            agent,
+            model,
+            key.into(),
+            output,
+            T,
+            Some(T - duration - 400),
+            Some(T - duration),
+        )
+        .unwrap()
+    };
+    let rows = [
+        make(AgentId::Codex, "a", "one", 1000, 10000),
+        make(AgentId::Codex, "b", "two", 500, 1000),
+        make(AgentId::ClaudeCode, "a", "one", 4000, 20000),
+    ];
+    let data = report(rows.iter(), T - 60000, T, 0, false);
+    let agent = &data.generation.by_agent[&AgentId::Codex];
+    assert_eq!(agent.count, 2);
+    assert_eq!(agent.average, 1500. / 11.);
+    assert_eq!(agent.median, 300.);
+    assert_eq!(agent.p90, 500.);
+    assert_eq!(agent.first_ms, Some(400.));
+    assert!(agent.recent.iter().all(|p| p.agent_id == AgentId::Codex));
+    assert_eq!(data.request.by_agent[&AgentId::ClaudeCode].count, 1);
+    assert_eq!(data.generation.all.as_ref().unwrap().count, 3);
+    assert_eq!(
+        serde_json::to_value(&data).unwrap()["generation"]["by_agent"]["codex"]["count"],
+        2
+    );
 }

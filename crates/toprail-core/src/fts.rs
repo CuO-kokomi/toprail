@@ -474,6 +474,26 @@ impl SessionIndex {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// Resolve a resume target directly, even beyond the recent page. Never
+    /// guess if a legacy caller supplies an ID shared by different agents.
+    pub fn by_id(
+        &self,
+        id: &str,
+        agent: Option<&AgentId>,
+    ) -> Result<Option<SessionHistoryEntry>, CoreError> {
+        let mut stmt = self.conn.prepare("SELECT
+            id,agent_id,cwd,project_name,title,snippet,model,input_tokens,output_tokens,cache_read_tokens,
+            cache_write_tokens,reasoning_tokens,cost_usd,message_count,started_at,updated_at,source_path,resumable
+            FROM sessions WHERE id=?1 AND (?2 IS NULL OR agent_id=?2) LIMIT 2")?;
+        let mut rows = stmt.query_map(params![id, agent.map(AgentId::as_str)], map_session_row)?;
+        let entry = rows.next().transpose()?;
+        Ok(if rows.next().transpose()?.is_some() {
+            None
+        } else {
+            entry
+        })
+    }
+
     pub fn total_count(&self) -> Result<usize, CoreError> {
         let count: i64 = self
             .conn
@@ -661,6 +681,64 @@ mod tests {
             .unwrap();
         assert_eq!(branch_hit.len(), 1);
         assert_eq!(branch_hit[0].id, "s-branch");
+    }
+
+    #[test]
+    fn direct_lookup_reaches_old_sessions_and_never_guesses_the_agent() {
+        let mut idx = SessionIndex::open_in_memory().unwrap();
+        let now = Utc::now();
+        let mut rows: Vec<_> = (1..=510)
+            .map(|n| {
+                make_entry(
+                    &n.to_string(),
+                    AgentId::Codex,
+                    "test",
+                    "/test",
+                    "current",
+                    now,
+                    "/tmp/session.jsonl",
+                )
+            })
+            .collect();
+        rows.push(make_entry(
+            "old",
+            AgentId::Codex,
+            "test",
+            "/test",
+            "first",
+            now - Duration::days(3),
+            "/tmp/first.jsonl",
+        ));
+        rows.push(make_entry(
+            "old",
+            AgentId::ClaudeCode,
+            "test",
+            "/test",
+            "second",
+            now - Duration::days(2),
+            "/tmp/second.jsonl",
+        ));
+        idx.upsert_entries(&rows).unwrap();
+        assert!(idx.by_id("old", None).unwrap().is_none());
+        assert_eq!(
+            idx.by_id("old", Some(&AgentId::Codex))
+                .unwrap()
+                .unwrap()
+                .title,
+            "first"
+        );
+        assert_eq!(
+            idx.by_id("old", Some(&AgentId::ClaudeCode))
+                .unwrap()
+                .unwrap()
+                .title,
+            "second"
+        );
+        assert!(idx
+            .by_id("old", Some(&AgentId::GeminiCli))
+            .unwrap()
+            .is_none());
+        assert_eq!(idx.by_id("25", None).unwrap().unwrap().id, "25");
     }
 
     #[test]

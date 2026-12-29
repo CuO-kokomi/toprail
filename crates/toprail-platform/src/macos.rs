@@ -1958,8 +1958,13 @@ pub fn focus_session_terminal_macos(
                 }
 
                 #[allow(deprecated)]
-                let _ = app.activateWithOptions(NSApplicationActivationOptions::empty());
-                return Ok(());
+                let activated = app.activateWithOptions(NSApplicationActivationOptions::empty());
+                if activated || app.isActive() {
+                    return Ok(());
+                }
+                return Err(PlatformError::Failed {
+                    detail: "host_activation_denied".into(),
+                });
             }
         }
     }

@@ -731,11 +731,7 @@ impl AgentAdapter for CodexAdapter {
 
     async fn fetch_usage_telemetry(&self) -> Option<AgentUsageSnapshot> {
         let now = Utc::now();
-        let start_of_today = now
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
-            .unwrap_or(now - Duration::hours(24));
+        let start_of_today = toprail_core::usage::local_day_start(now);
 
         let mut files: Vec<(DateTime<Utc>, PathBuf)> = self
             .collect_rollout_files()

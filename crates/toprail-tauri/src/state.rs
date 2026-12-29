@@ -73,12 +73,33 @@ pub struct QuotaFocus {
     pub window_ids: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageRange {
+    Today,
+    Week,
+    Month,
+}
+
+/// Keep existing ring payloads unchanged, while allowing the same route to
+/// open a historical window from the widget rather than a live quota pool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UsageFocus {
+    Quota(QuotaFocus),
+    History {
+        #[serde(rename = "agentId")]
+        agent_id: Option<String>,
+        range: UsageRange,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenOverlayTabPayload {
     pub tab: OverlayTab,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub quota_focus: Option<QuotaFocus>,
+    pub quota_focus: Option<UsageFocus>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_text: Option<String>,
     #[serde(default)]
@@ -140,6 +161,7 @@ pub struct AppState {
     pub overlay_positioned: AtomicBool,
     pub last_overlay_tab: Mutex<OverlayTab>,
     pub cost_summary: Mutex<CostSummary>,
+    pub journal: Mutex<toprail_core::activity::Journal>,
     pub speed_cache: Mutex<toprail_adapters::speed::SpeedCache>,
     pub settings: Mutex<AppSettings>,
     pub window_manager: Arc<ToprailWindowManager>,
@@ -214,6 +236,15 @@ impl AppState {
             overlay_positioned: AtomicBool::new(false),
             last_overlay_tab: Mutex::new(OverlayTab::Sessions),
             cost_summary: Mutex::new(CostSummary::default()),
+            journal: Mutex::new(
+                toprail_core::activity::Journal::open(&cfg_dir.join("activity.db")).unwrap_or_else(
+                    |_| {
+                        tracing::warn!("Activity store unavailable; keeping receipts in memory");
+                        toprail_core::activity::Journal::open(std::path::Path::new(":memory:"))
+                            .expect("in-memory activity journal")
+                    },
+                ),
+            ),
             speed_cache: Mutex::default(),
             settings: Mutex::new(settings),
             window_manager,
@@ -473,11 +504,11 @@ mod tests {
         let legacy: OpenOverlayTabPayload = serde_json::from_str(r#"{"tab":"cost"}"#).unwrap();
         assert!(legacy.quota_focus.is_none());
         let mut event = legacy;
-        event.quota_focus = Some(QuotaFocus {
+        event.quota_focus = Some(UsageFocus::Quota(QuotaFocus {
             agent_id: "codex".into(),
             window_id: "7d".into(),
             window_ids: vec!["5h".into(), "7d".into()],
-        });
+        }));
         let json = serde_json::to_value(&event).unwrap();
         assert_eq!(json["quotaFocus"]["windowId"], "7d");
         assert_eq!(json["quotaFocus"]["agentId"], "codex");
@@ -485,6 +516,23 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<OpenOverlayTabPayload>(json).unwrap(),
             event
+        );
+    }
+
+    #[test]
+    fn widget_period_and_agent_survive_both_usage_routes() {
+        for tab in ["speed", "cost"] {
+            let event = serde_json::json!({
+                "tab": tab, "quotaFocus": { "agentId": "codex", "range": "month" }
+            });
+            let payload: OpenOverlayTabPayload = serde_json::from_value(event.clone()).unwrap();
+            assert_eq!(
+                serde_json::to_value(payload).unwrap()["quotaFocus"],
+                event["quotaFocus"]
+            );
+        }
+        assert!(
+            serde_json::from_str::<UsageFocus>(r#"{"agentId":"codex","range":"invalid"}"#).is_err()
         );
     }
 

@@ -1,38 +1,38 @@
+import { unreadCount, useReviews } from '@/stores/reviewStore';
 import type { MouseEventHandler } from 'react';
 import {
-  Activity, BookOpen, ChevronUp, Gauge, Info, Languages, MessagesSquare, Settings2, Wrench, X,
+  BookOpen, ChartNoAxesCombined, ChevronUp, Info, Languages, Layers3, Settings2, Wrench, X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import appIcon from '@/assets/toprail-app-icon.png';
 import { useHudStore } from '@/stores/hudStore';
 import type { OverlayTab } from '@/types/protocol';
 import { AboutView } from '@/views/AboutView';
-import { CostDashboardView } from '@/views/CostDashboardView';
+import { UsageView } from '@/views/UsageView';
 import { GuideView } from '@/views/GuideView';
 import { HookDoctorView } from '@/views/HookDoctorView';
-import { QuotaView } from '@/views/QuotaView';
 import { SessionManagerView } from '@/views/SessionManagerView';
 import { SettingsView } from '@/views/SettingsView';
-import { TokenSpeedView } from '@/views/TokenSpeedView';
 import { TranslatorView } from '@/views/TranslatorView';
 import './workbench.css';
 
+// Keep the original #/overlay/speed link, but expose one analytics destination.
+type RailTab = Exclude<OverlayTab, 'speed'>;
 const tabs = {
-  sessions: { Icon: MessagesSquare, View: SessionManagerView },
-  cost: { Icon: Gauge, View: CostDashboardView },
-  speed: { Icon: Activity, View: TokenSpeedView },
+  sessions: { Icon: Layers3, View: SessionManagerView },
+  cost: { Icon: ChartNoAxesCombined, View: UsageView },
   translator: { Icon: Languages, View: TranslatorView },
   doctor: { Icon: Wrench, View: HookDoctorView },
   settings: { Icon: Settings2, View: SettingsView },
   guide: { Icon: BookOpen, View: GuideView },
   about: { Icon: Info, View: AboutView },
-} satisfies Record<OverlayTab, unknown>;
+} satisfies Record<RailTab, unknown>;
 
 interface WorkbenchProps {
   tab: OverlayTab;
   onSelect: (tab: OverlayTab) => void;
   onClose: () => void;
-  onReview: () => void;
+  onReview: (kind?: 'approval' | 'question') => void;
   onDrag?: MouseEventHandler<HTMLElement>;
   compact?: boolean;
   notchInset?: number;
@@ -41,8 +41,11 @@ interface WorkbenchProps {
 /** A single navigation model for the floating window and the inline island. */
 export function Workbench({ tab, onSelect, onClose, onReview, onDrag, compact = false, notchInset = 0 }: WorkbenchProps) {
   const { t } = useTranslation();
+  const pending = useReviews(unreadCount);
   const focus = useHudStore((state) => state.quotaFocus);
-  const { View } = tabs[tab];
+  const usageOpen = useHudStore(state => state.usageOpenSeq);
+  const active = tab === 'speed' ? 'cost' : tab;
+  const { View } = tabs[active];
   const Close = compact ? ChevronUp : X;
 
   return (
@@ -61,7 +64,7 @@ export function Workbench({ tab, onSelect, onClose, onReview, onDrag, compact = 
           </button>
         </header>
         <nav aria-label={t('overlay.workbench')} className="toprail-scroll">
-          {(Object.keys(tabs) as OverlayTab[]).map((id) => {
+          {(Object.keys(tabs) as RailTab[]).map((id) => {
             const { Icon } = tabs[id];
             const label = t(`overlay.tabs.${id}`);
             return (
@@ -69,21 +72,28 @@ export function Workbench({ tab, onSelect, onClose, onReview, onDrag, compact = 
                 key={id}
                 type="button"
                 data-tab={id}
-                aria-current={tab === id ? 'page' : undefined}
+                aria-current={active === id ? 'page' : undefined}
                 onClick={() => onSelect(id)}
                 title={label}
                 aria-label={label}
               >
                 <Icon size={16} strokeWidth={1.85} aria-hidden />
                 <span>{label}</span>
+                {id === 'sessions' && pending > 0 && <b className="tr-queue-count">{pending > 99 ? '99+' : pending}</b>}
               </button>
             );
           })}
         </nav>
       </aside>
-      <main key={tab === 'cost' && focus ? 'quota' : tab} className="tr-page" data-page={tab}>
-        {tab === 'cost' && focus ? (
-          <QuotaView focus={focus} onDetails={() => onSelect('cost')} />
+      <main key={active} className="tr-page" data-page={active}
+        data-draggable={!!onDrag} onMouseDown={onDrag ? event => {
+          // The transparent Tauri window has no system titlebar. Let empty
+          // space across the page header drag it, but never steal controls.
+          const y = event.clientY - event.currentTarget.getBoundingClientRect().top;
+          if (y >= 0 && y < 54) onDrag(event);
+        } : undefined}>
+        {active === 'cost' ? (
+          <UsageView key={usageOpen} compact={compact} focus={focus} initialSpeed={tab === 'speed'} />
         ) : (
           <View compact={compact} onReview={onReview} />
         )}

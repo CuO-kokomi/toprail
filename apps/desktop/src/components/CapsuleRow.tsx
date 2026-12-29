@@ -1,3 +1,4 @@
+import { showPeriod } from '@/lib/activity';
 import { useLayoutEffect, useRef } from 'react';
 import { motion, useIsPresent, useTransform, type MotionStyle, type MotionValue } from 'motion/react';
 import { getAgentShortName } from '@/components/AgentIcons';
@@ -28,6 +29,9 @@ interface CapsuleRowProps {
   showPercent: boolean;
   mode: 'rest' | 'notch' | 'compact-stretch' | 'standard' | 'review';
   detail?: string;
+  flush?: boolean;
+  customText?: string;
+  onCycle?: (direction: number) => void;
   onCenter: () => void;
   onQuota: (windowId: string) => void;
 }
@@ -37,11 +41,11 @@ interface CapsuleRowProps {
  * readable states expose secondary actions for the individual windows. */
 export function CapsuleRow({
   width, readableWidth, lineWidth, onMeasure, agentId, kind, iconStyle, primary, secondary,
-  showPercent, mode, detail, onCenter, onQuota,
+  showPercent, mode, detail, flush = false, customText, onCycle, onCenter, onQuota,
 }: CapsuleRowProps) {
   const { t } = useTranslation();
   const name = agentId ? t(`agents.${agentId}`, { defaultValue: agentId }) : t('app.name');
-  const status = kind === 'waiting_approval' ? t('hud.review') : t(`states.${kind}`);
+  const status = customText ?? (kind === 'waiting_approval' ? t('hud.review') : t(`states.${kind}`));
   const present = useIsPresent();
   const readable = mode !== 'rest' && mode !== 'notch';
   const leavingCompact = !present && !readable;
@@ -52,6 +56,7 @@ export function CapsuleRow({
   const numberAlpha = useTransform(width, w => percentOpacity(w - extra));
   const periodAlpha = useTransform(width, periodOpacity);
   const scale = useTransform(width, glyphScale);
+  const gesture = useRef({ last: 0, total: 0, changed: false });
   const notch = mode === 'notch';
   // Measure the intrinsic, unscaled line (including the dot and gaps), never
   // the animated shell. Font and locale changes therefore do not feed back
@@ -79,7 +84,7 @@ export function CapsuleRow({
   const label = `${name} · ${status}`;
   const side = (quota: BottleneckQuota | null, title: string, glyph: React.ReactNode) => {
     const canInspect = readable && quota;
-    const period = !notch ? quota?.period : undefined;
+    const period = showPeriod(flush, notch, quota?.period);
     return (
       <button
         type="button"
@@ -106,7 +111,20 @@ export function CapsuleRow({
   };
 
   return (
-    <div className="tr-capsule" inert={!present} data-mode={mode} data-numbers={showNumbers}>
+    <div className="tr-capsule" inert={!present} data-mode={mode} data-numbers={showNumbers}
+      onWheel={onCycle ? ev => {
+        if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || !present) return;
+        const delta = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+        const g = gesture.current;
+        // Inertial scrolling on trackpads must not skip several tasks.
+        if (ev.timeStamp - g.last > 180) { g.total = 0; g.changed = false; }
+        g.last = ev.timeStamp;
+        g.total += delta * (ev.deltaMode === 0 ? 1 : 24);
+        if (!g.changed && Math.abs(g.total) >= 22) {
+          g.changed = true;
+          onCycle(Math.sign(g.total));
+        }
+      } : undefined}>
       {side(primary, leftTitle, agentId ? (
         <LeftEarAgentQuotaBadge agentId={agentId} quota={primary} tooltip={leftTitle} size={size} />
       ) : (
@@ -116,7 +134,7 @@ export function CapsuleRow({
         type="button"
         className="tr-capsule-center"
         data-pill-center-mode={mode}
-        title={detail ? `${name} · ${detail}` : label}
+        title={onCycle ? label + ' · ' + t('tasks.wheel') : detail ? name + ' · ' + detail : label}
         aria-label={`${label} · ${mode === 'review' ? t('common.close') : t('hud.expand_hint')}`}
         onClick={onCenter}
       >

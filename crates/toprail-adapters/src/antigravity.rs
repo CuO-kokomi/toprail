@@ -1307,11 +1307,7 @@ impl AgentAdapter for AntigravityAdapter {
         }
         candidate_files.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-        let start_of_today = now
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
-            .unwrap_or(now - Duration::hours(24));
+        let start_of_today = toprail_core::usage::local_day_start(now);
 
         // Prefer the newest file that actually contains fresh (non-expired) quota windows,
         // falling back to today's statusline metadata only if it is from today.

@@ -1,18 +1,18 @@
 # Toprail 项目交接文档（Handoff Guide）
 
-更新：2026-12-29 · 版本：v1.3.0 · [代码](https://github.com/CuO-kokomi/toprail) · [发布](https://github.com/CuO-kokomi/toprail/releases) · [CI](https://github.com/CuO-kokomi/toprail/actions)
+更新：2026-12-29 · 版本：v1.4.0 · [代码](https://github.com/CuO-kokomi/toprail) · [发布](https://github.com/CuO-kokomi/toprail/releases) · [CI](https://github.com/CuO-kokomi/toprail/actions)
 
 ## 1. 版本和验证
 
 - Rust 工作区七个 crate，Tauri v2 + React 19。安装包由标签构建；本地只存放 Mac DMG。Windows x64、Linux amd64/arm64 从 GitHub Releases 下载。版本是否已发布及 CI 结果以对应标签和提交为准。
 - 切勿使用旧的 dist-windows 产物。恢复缓存后如遇构建脚本执行权限错误，先确认 target 是 Cargo 产物目录，再清理缓存并重建，不要批量给文件添加执行权限。
-- 10 种语言、670 条文案。UI 测试覆盖快捷键、胶囊宽度与额度周期、模型速度筛选、所有主题组合、Hook 诊断分组和本地翻译报错。
+- 10 种语言、740 条文案。UI 测试覆盖任务切换、额度预测、用量与速度统计、时区与热力图、快捷键、胶囊宽度与额度周期、所有主题组合、Hook 诊断分组和本地翻译报错。
 
 ## 2. 仓库结构与技术栈
 
 ```text
 .
-├── Cargo.toml                         # Rust Workspace（version = "1.3.0"）
+├── Cargo.toml                         # Rust Workspace（version = "1.4.0"）
 ├── crates/
 │   ├── toprail-core/                  # 领域模型、AppSettings、状态机、LiteLLM 定价、windowing 几何计算
 │   ├── toprail-adapters/              # 8 个 Agent 适配器（含 WorkBuddy、Cursor、Kiro）
@@ -24,7 +24,9 @@
 ├── apps/desktop/                      # React 19 + TypeScript + Vite + Tailwind CSS v4 + Zustand + Motion + i18next
 │   ├── src/components/HudShell.tsx    # 顶部灵动岛核心交互（收起/极简胶囊/拖拽/展开/原生菜单联动）
 │   ├── src/views/SettingsView.tsx     # 设置页（含外观、胶囊、快捷键、软件更新卡片）
-│   ├── src/locales/*.json             # 10 国语言包（639 keys）
+│   ├── src/views/SessionManagerView.tsx # 任务中心（进行中、待回看、历史会话）
+│   ├── src/views/UsageView.tsx        # 用量分析（概览、配额、Token 速度、热力图）
+│   ├── src/locales/*.json             # 10 种语言，托盘与工作台入口名称须同步
 │   └── src/stores/hudStore.ts         # 前端统一状态库
 ├── docs/media/                        # 中英文发布片、WebVTT、审批动图与 README 配图
 ├── packaging/homebrew/                # Homebrew Cask 模板（toprail.rb.tmpl）
@@ -37,7 +39,9 @@
 
 ## 3. 核心特性
 
-- 主题：全局与胶囊默认联动，胶囊可独立选五种材质。主窗口、状态图标和系统模糊通过 appearance.ts 和 ActiveRect 同步。旧 glass 映射到 auto，旧 solid 映射到 pure_black。展开面板始终使用主主题。
+- 任务中心：以 Agent 与会话 ID 联合匹配会话。任务记录和额度采样由 toprail-core/src/activity.rs 写入本地 activity.db，不在该库中保存对话正文和命令参数。写入失败时检查日志；打开数据库失败时回退到内存。
+- 用量分析：保留 cost 和 speed 两个旧路由，共用 UsageView。费用按会话最后更新时间统计，速度按请求完成时间统计；今天以本地零点为起点。配额依据实际重置周期，热力图为近 26 周。
+- 主题：全局与胶囊默认联动，胶囊可独立选六种材质。主窗口、状态图标和系统模糊通过 appearance.ts 和 ActiveRect 同步。旧 glass 映射到 auto，旧 solid 映射到 pure_black。展开面板始终使用主主题。
 - 快捷键：设置中录入的是物理键组合，macOS 显示 Option / Command 等标签。配置文件保留跨平台的注册字符串；不把显示符号写回后端。
 - 检测：toprail-core/src/installation.rs 提供可执行文件或应用包检测，配置残留可卸载，历史记录不等于应用仍存在。浏览器预览使用模拟数据，桌面诊断失败应显示错误。
 - Linux：GTK 在映射前设置窗口属性，X11 使用真实显示器尺寸和工作区，GNOME + XWayland 优先走 X11；用户显式指定 GDK_BACKEND 时尊重用户选择。查看 Hook 诊断中的系统悬浮窗后端。CI 的 Xvfb 路径不是原生 GNOME Wayland 真机测试。

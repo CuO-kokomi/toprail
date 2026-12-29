@@ -12,12 +12,13 @@ export type InlineIslandMode = 'widgets' | 'add_widgets' | 'approval' | 'questio
 
 // An incoming request can predate its session snapshot. Never attribute the
 // request, its branch, or either of its quota windows to another session.
-export function capsuleSession(fleet: SessionFleetState, pinnedId: string | null) {
+export function capsuleSession(fleet: SessionFleetState, pinnedId: string | null, pinnedAgent?: AgentId) {
   const attention = fleet.pending_approvals[0] ?? fleet.pending_questions[0];
   const session = attention
     ? fleet.sessions.find((s) => s.id === attention.session_id && s.agent_id === attention.agent_id)
-    : fleet.sessions.find((s) => s.id === pinnedId) ??
-      fleet.sessions.find((s) => s.id === fleet.dominant_session_id) ??
+    : fleet.sessions.find((s) => s.id === pinnedId && (!pinnedAgent || s.agent_id === pinnedAgent)) ??
+      fleet.sessions.find((s) => s.id === fleet.dominant_session_id &&
+        (!fleet.dominant_agent_id || s.agent_id === fleet.dominant_agent_id)) ??
       fleet.sessions[0];
   return { session: session ?? null, agentId: attention?.agent_id ?? session?.agent_id ?? null };
 }
@@ -119,6 +120,14 @@ export function quotaPeriod({ id, kind }: QuotaWindow): BottleneckQuota['period'
     case 'monthly':
       return undefined;
   }
+}
+
+/** Some providers encode the same week as 168h or as a named quota pool. */
+export function longQuotaWindow(w: QuotaWindow) {
+  return quotaPeriod(w) === '7d' || w.kind.kind === 'monthly' ||
+    (w.kind.kind === 'rolling_days' && w.kind.days >= 7) ||
+    (w.kind.kind === 'rolling_hours' && w.kind.hours >= 168) ||
+    (w.kind.kind === 'custom' && w.kind.duration_secs >= 7 * 86400);
 }
 
 export function formatModelPoolShortLabel(poolKey: string): string {

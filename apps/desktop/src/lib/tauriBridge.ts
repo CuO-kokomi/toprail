@@ -1,8 +1,10 @@
+import { longQuotaWindow } from '@/lib/capsule';
 import { version as appVersion } from '../../package.json';
+import type { Review, QuotaPoint } from '@/lib/activity';
 import { createDemoSpeedReport } from '@/lib/demoSpeed';
 import type { SpeedRange, SpeedReport } from '@/lib/speed';
 import { invoke } from '@tauri-apps/api/core';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   createDefaultSettings,
   createDemoAgents,
@@ -126,6 +128,9 @@ function getDemoState(): DemoBackendState {
 }
 
 export interface BridgeEventHandlers {
+  onReviewsUpdated?: () => void;
+  onHistoryUpdated?: () => void;
+  onPin?: (pin: { id: string | null; agent?: AgentId }) => void;
   onFleetUpdated?: (fleet: SessionFleetState) => void;
   onHudEvent?: (event: HudEvent) => void;
   onCostUpdated?: (summary: CostSummary) => void;
@@ -140,6 +145,36 @@ export interface BridgeEventHandlers {
 }
 
 export const tauriBridge = {
+  broadcastPin(id: string | null, agent?: AgentId) {
+    if (isTauriRuntime()) void emit('toprail://pin', { id, agent }).catch(() => undefined);
+  },
+  reviews() {
+    return invoke<{ rows: Review[]; persistent: boolean }>('get_reviews');
+  },
+  markReview(id: number, handled: boolean) {
+    return invoke<boolean>('mark_review', { id, handled });
+  },
+  indexedSession(agentId: AgentId, entryId: string) {
+    return liveInvoke<SessionHistoryEntry | null>('indexed_session', { agentId, entryId }, () =>
+      getDemoState().history.find(e => e.id === entryId && e.agent_id === agentId) ?? null);
+  },
+  sessionRate(agentId: AgentId, sessionId: string) {
+    return liveInvoke<number | null>('session_rate', { agentId, sessionId }, () =>
+      agentId === 'codex' ? 74.5 : agentId === 'claude_code' ? 93.1 : null);
+  },
+  quotaHistory(agentId: AgentId, windowId: string) {
+    return liveInvoke<QuotaPoint[]>('quota_history', { agentId, windowId }, () => {
+      const w = getDemoState().costSummary.by_agent[agentId]?.windows.find(p => p.id === windowId);
+      if (!w) return [];
+      const last = Date.now();
+      const weekly = longQuotaWindow(w);
+      return [16, 14, 10, 9, 9, 5, 4, 1, 0].map((v, i) => ({
+        at: last - (8 - i) * 60000 * (weekly ? 150 : 7),
+        used: Math.max(0, w.used_percent - v * (weekly ? .2 : 1)),
+        reset: w.resets_at ? Date.parse(w.resets_at) : null,
+      }));
+    });
+  },
   isTauri: isTauriRuntime,
 
   // --------------------------------------------------------------------------
@@ -305,12 +340,12 @@ export const tauriBridge = {
     });
   },
 
-  focusSession(sessionId: string): Promise<boolean> {
-    return safeInvoke('focus_session', { sessionId }, () => true);
+  focusSession(sessionId: string, agentId?: AgentId): Promise<boolean> {
+    return liveInvoke('focus_session', { sessionId, agentId }, () => true).catch(() => false);
   },
 
   searchSessions(query: SessionSearchQuery): Promise<SessionHistoryEntry[]> {
-    return safeInvoke('search_sessions', { query }, () => {
+    return liveInvoke('search_sessions', { query }, () => {
       const state = getDemoState();
       const text = query.text?.trim().toLowerCase() ?? '';
       return state.history
@@ -329,8 +364,8 @@ export const tauriBridge = {
     });
   },
 
-  resumeSession(entryId: string): Promise<boolean> {
-    return safeInvoke('resume_session', { entryId }, () => true);
+  resumeSession(entryId: string, agentId?: AgentId): Promise<boolean> {
+    return liveInvoke('resume_session', { entryId, agentId }, () => true).catch(() => false);
   },
 
   // --------------------------------------------------------------------------
@@ -793,6 +828,9 @@ export const tauriBridge = {
     };
 
     await Promise.all([
+      register('toprail://reviews-updated', handlers.onReviewsUpdated),
+      register('toprail://history-updated', handlers.onHistoryUpdated),
+      register('toprail://pin', handlers.onPin),
       register<SessionFleetState>('toprail://fleet-updated', handlers.onFleetUpdated),
       register<HudEvent>('toprail://hud-event', handlers.onHudEvent),
       register<CostSummary>('toprail://cost-updated', handlers.onCostUpdated),

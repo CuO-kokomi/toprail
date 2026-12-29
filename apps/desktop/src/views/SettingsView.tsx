@@ -1,3 +1,4 @@
+import { cleanLabel, editableStates } from '@/lib/activity';
 import { ShortcutEditor } from '@/components/ShortcutEditor';
 import {
   Check,
@@ -380,6 +381,40 @@ export function SettingsView({ compact = false, onClose }: ViewProps) {
                 />
                 {t('settings_view.collapsed_quota_percent_label')}
               </label>
+            </div>
+            <div className="col-span-full rounded-xl toprail-tile px-3 py-2">
+              <label className="flex items-center justify-between gap-3">
+                <span className="text-[13px] font-semibold">{t('tasks.center')}</span>
+                <select className="rounded-lg px-2 py-1 bg-white/10 text-xs max-w-[46%] shrink-0"
+                  data-setting="capsule_text" value={settings.capsule_text}
+                  onChange={ev => void updateSettings({ capsule_text: ev.target.value as typeof settings.capsule_text })}>
+                  {(['status', 'project', 'model', 'elapsed', 'speed', 'smart'] as const).map(mode =>
+                    <option key={mode} value={mode}>{t('tasks.modes.' + mode)}</option>)}
+                </select>
+              </label>
+              <small className="block text-[11.5px] text-white/60 mt-1">{t('tasks.centerHint')}</small>
+              <details className="mt-1.5 text-[11.5px]">
+                <summary className="text-[var(--tr-link)] cursor-pointer">{t('tasks.aliases')}</summary>
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {editableStates.map(kind => (
+                    <label className="grid gap-0.5" key={kind}>
+                      <span>{t('states.' + kind)}</span>
+                      <input className="rounded-lg px-2 py-1 bg-white/10 text-xs min-w-0"
+                        type="text" maxLength={24} placeholder={t('states.' + kind)}
+                        key={kind + (settings.capsule_labels?.[kind] ?? '')} defaultValue={settings.capsule_labels?.[kind] ?? ''}
+                        onKeyDown={ev => {
+                          if (ev.key === 'Enter' && !ev.nativeEvent.isComposing) ev.currentTarget.blur();
+                        }}
+                        onBlur={ev => {
+                          const value = cleanLabel(ev.target.value);
+                          ev.target.value = value;
+                          const labels = useHudStore.getState().settings.capsule_labels ?? {};
+                          if (value !== (labels[kind] ?? '')) void updateSettings({ capsule_labels: { ...labels, [kind]: value } });
+                        }} />
+                    </label>
+                  ))}
+                </div>
+              </details>
             </div>
             <ToggleRow
               label={t('settings_view.collapsed_top_rounding_label')}

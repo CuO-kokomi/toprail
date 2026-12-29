@@ -7,11 +7,22 @@ import {
   REST_WIDTH, READABLE_WIDTH, MAX_READABLE_WIDTH, capsuleWidth, sideInset,
   labelOpacity, percentOpacity, periodOpacity, glyphScale, islandTransition,
 } from '../apps/desktop/src/lib/islandMotion.ts';
-import { speedSelection, pointRate, speedKey, plotPoints } from '../apps/desktop/src/lib/speed.ts';
-import { groupAgentsForDoctor, scoreAgentUsefulness } from '../apps/desktop/src/lib/agentPriority.ts';
+import {
+  availableHistory, canFocus, centreText, cleanLabel, cycleSession, estimateQuota, sessionKey,
+  showPeriod, statusLabel, taskGroups,
+} from '../apps/desktop/src/lib/activity.ts';
+import { createDemoCostSummary } from '../apps/desktop/src/lib/demoUsage.ts';
+import { createDemoSpeedReport } from '../apps/desktop/src/lib/demoSpeed.ts';
+import {
+  hitRatio, mergeProjects, rankUsage, rankValue, scopedSpend, usagePeriods,
+  usageRows, usageTrend, usageWindow,
+} from '../apps/desktop/src/lib/usage.ts';
+import { agentSpeeds, speedSelection, pointRate, speedKey, plotPoints, bandRate, calendarSummary, dayKey } from '../apps/desktop/src/lib/speed.ts';
+import { groupAgentsForDoctor, scoreAgentUsefulness, sumTokenTotals } from '../apps/desktop/src/lib/agentPriority.ts';
 import {
   capsuleSession,
   liveSubscriptionWindows,
+  longQuotaWindow,
   openCapsule,
   quotaAgentWhileIdle,
   quotaPeriod,
@@ -263,4 +274,241 @@ test('a steady opening does not overshoot; reduced motion skips all size animati
       assert.ok(transition.damping ** 2 >= 4 * transition.stiffness * transition.mass);
     }
   }
+});
+
+test('flush-top and notched capsules never replace their glyphs when stretched', () => {
+  for (const period of ['5h', '7d']) {
+    assert.equal(showPeriod(true, true, period), undefined);
+    assert.equal(showPeriod(true, false, period), undefined);
+    assert.equal(showPeriod(false, true, period), undefined);
+    assert.equal(showPeriod(false, false, period), period);
+  }
+  assert.equal(showPeriod(false, false), undefined);
+});
+
+test('capsule aliases and metrics preserve approvals, errors and completions', () => {
+  const s = { project_name: 'editor', model: 'm4' };
+  const line = (mode, kind = 'thinking', rate = 57.9) => centreText(mode, s, kind, 'default', '00:07', rate);
+  assert.equal(line('project'), 'editor');
+  assert.equal(line('model'), 'm4');
+  assert.equal(line('speed'), '≈58 tok/s');
+  assert.equal(line('speed', 'thinking', null), 'default');
+  assert.equal(line('elapsed'), '00:07');
+  assert.equal(line('smart', 'thinking', null), '00:07');
+  assert.equal(line('smart', 'running_tool'), 'default');
+  for (const kind of ['waiting_approval','waiting_answer','error','completed','disconnected']) {
+    for (const mode of ['speed', 'status', 'model', 'project', 'elapsed', 'smart']) {
+      assert.equal(line(mode, kind), 'default');
+    }
+    assert.equal(statusLabel(kind, 'default', { [kind]: 'other' }), 'default');
+  }
+  assert.equal(statusLabel('thinking', 'Thinking', { thinking: ' 建模中 ' }), '建模中');
+  assert.equal(statusLabel('idle', 'Idle', { idle: '  ' }), 'Idle');
+  assert.equal(cleanLabel(' 🪄'.trim().repeat(14)), '🪄'.repeat(12));
+  assert.equal(cleanLabel(' test\n\u202e '), 'test');
+});
+
+test('task center keeps same-ID agents, limits focus to live processes, and cycles in stable order', () => {
+  const session = (agent_id, kind, cwd, pid = 100) => ({
+    agent_id, id: 'same', state: { kind }, project_name: 'web', cwd, pid, updated_at: '2026-01-01T12:00:00Z',
+  });
+  const c = session('codex', 'thinking', '/one/web');
+  const a = session('claude_code', 'running_tool', '/one/web');
+  const b = session('opencode', 'waiting_approval', '/two/web', null);
+  const d = session('gemini_cli', 'waiting_user', '/two/web');
+  const sessions = [c, a, b, d];
+  assert.notEqual(sessionKey(c), sessionKey(a));
+  assert.equal(availableHistory(sessions, 'codex', 'same'), c);
+  assert.equal(availableHistory(sessions, 'cursor', 'same'), undefined);
+  assert.deepEqual(taskGroups(sessions), [['/two/web', [b]], ['/one/web', [c, a]]]);
+  assert.equal(canFocus(c), true);
+  for (const s of [b, undefined, session('codex', 'disconnected', '', 32), { ...a, pid: 0 }]) assert.equal(canFocus(s), false);
+  const fleet = { sessions, dominant_session_id: 'same', dominant_agent_id: 'claude_code', pending_approvals: [], pending_questions: [] };
+  assert.equal(capsuleSession(fleet, null).session, a);
+  assert.equal(capsuleSession(fleet, 'same', 'opencode').session, b);
+  assert.equal(cycleSession([a, d], d, 1), null);
+  assert.equal(cycleSession([a, c], a, -1), c);
+  const next = cycleSession(sessions, c, 1);
+  assert.equal(cycleSession([...sessions].reverse(), next, -1), c);
+});
+
+test('forecast needs fresh independent increases, excludes reset boundaries, counter drops, long gaps and cached data', () => {
+  const now = Date.parse('2026-06-01T12:00:00Z');
+  const hour = 3600000;
+  const reset = now + 2 * hour;
+  const sample = (minutes, used, cycle = reset) => ({ at: now - minutes * 60000, used, reset: cycle });
+  const good = [sample(30, 70), sample(20, 74), sample(10, 78), sample(0, 80)];
+  const estimate = (rows, last=80) => estimateQuota(rows, last, reset, now);
+  const result = estimate(good);
+  assert.equal(result.perHour, 20);
+  assert.equal(result.remainingMs, hour);
+  assert.equal(result.marginMs, hour);
+  assert.equal(estimate([sample(30, 78), sample(15, 79), sample(0, 80)]).marginMs < 0, true);
+  for (const bad of [
+    [], good.slice(2), [sample(9, 70), sample(6, 75), sample(0, 80)],
+    [sample(30, 60), sample(25, 70), sample(20, 80)],
+    [sample(30, 60), sample(15, 60), sample(0, 80)],
+    [sample(30, 88), sample(20, 92), sample(15, 75), sample(0, 80)],
+    [sample(55, 60), sample(50, 75), sample(0, 80)],
+    [sample(35, 60), sample(25, 70, reset - hour), sample(0, 80)],
+    [sample(30, 60), sample(15, 70), sample(0, 78)],
+    [sample(30, 60, null), sample(15, 70, null), sample(0, 80, null)],
+  ]) assert.equal(estimate(bad), null);
+  assert.equal(estimateQuota(good, 80, now - 1, now), null);
+  assert.equal(estimateQuota(good, 80, reset, now, true), null);
+  assert.equal(estimateQuota([sample(180, 68), sample(90, 74), sample(0, 80)], 80, reset, now, true).perHour, 4);
+  assert.equal(estimate(good, 100), null);
+});
+
+test('26-week local calendar aligns weekdays through DST, excludes future rows and merges models', () => {
+  const now = new Date(2026, 11, 29, 0, 1);
+  const days = [
+    ['2026-12-26', 'a', 100], ['2026-12-28', 'a', 420],
+    ['2026-12-29', 'a', 100], ['2026-12-29', 'b', 55],
+    ['2026-12-30', 'c', 1000], ['2025-12-29', 'c', 1000],
+  ].map(([date, model, output]) => ({ date, model, output, requests: 1 }));
+  const cal = calendarSummary(days, +now, 'output');
+  assert.equal(dayKey(now), '2026-12-29');
+  assert.equal(cal.cells.length, 182);
+  assert.equal(cal.cells[0].stamp.getDay(), 1);
+  assert.equal(cal.cells.at(-1).stamp.getDay(), 0);
+  assert.equal(new Set(cal.cells.map(c => c.date)).size, 182);
+  assert.equal(cal.total, 675);
+  assert.equal(cal.longest, 2);
+  assert.equal(cal.active, 3);
+  assert.equal(cal.level(0), 0);
+  assert.equal(cal.level(420), 4);
+  assert.equal(calendarSummary(days, +now, 'requests').total, 4);
+  assert.equal(calendarSummary([], +now, 'requests').active, 0);
+  assert.equal(bandRate({ count: 2, output: 1200, duration_ms: 15000 }), 80);
+  assert.equal(bandRate({ count: 0, output: 0, duration_ms: 0 }), null);
+});
+
+test('usage: quota windows encoded as hours, model pools or custom seconds use weekly safeguards', () => {
+  const window = (kind, id = 'other') => ({ id, kind });
+  assert.ok(longQuotaWindow(window({ kind: 'model_pool', pool_key: 'claude_7d' })));
+  assert.ok(longQuotaWindow(window({ kind: 'rolling_hours', hours: 168 })));
+  assert.ok(longQuotaWindow(window({ kind: 'custom', duration_secs: 604800 })));
+  assert.ok(longQuotaWindow(window({ kind: 'monthly' })));
+  assert.equal(longQuotaWindow(window({ kind: 'rolling_days', days: 1 })), false);
+  assert.equal(longQuotaWindow(window({ kind: 'model_pool', pool_key: 'gemini_5h' })), false);
+});
+
+test('usage: outer join on agent and exact model keeps spend-only and speed-only rows separate', () => {
+  const costs = {
+    by_model: [
+      { agent_id: 'aaa', model: 'shared', cost_usd: 1 },
+      { agent_id: 'bbb', model: 'shared', cost_usd: 3 },
+      { agent_id: 'aaa', model: 'unknown', cost_usd: 0, unpriced: true },
+    ],
+  };
+  const report = { models: [
+    { agent_id: 'bbb', model: 'shared', stats: { average: 90 } },
+    { agent_id: 'bbb', model: 'unbilled', stats: { average: 105 } },
+  ] };
+  const rows = usageRows('model', null, costs, report);
+  assert.equal(rows.length, 4);
+  const a = usageRows('model', 'aaa', costs, report);
+  assert.equal(a.length, 2);
+  assert.ok(a.every(r => !r.speed));
+  assert.equal(rankValue(a.find(r => r.model.model === 'unknown'), 'cost'), undefined);
+  const b = usageRows('model', 'bbb', costs, report);
+  assert.equal(b[0].spend.cost_usd, 3);
+  assert.equal(b[0].speed.average, 90);
+  assert.equal(b[1].spend, undefined);
+  for (const asc of [false, true]) {
+    const ranked = rankUsage(rows, 'rate', asc);
+    assert.equal(ranked[0].speed.average, asc ? 90 : 105);
+    assert.ok(ranked.slice(-2).every(r => !r.speed));
+    assert.ok(rankUsage(rows, 'cost', asc).slice(-2).every(r => rankValue(r, 'cost') == null));
+  }
+});
+
+test('usage: filters never substitute another agent, fleet totals or 30d project history', () => {
+  const reference = new Date(2026, 3, 12, 17).getTime();
+  const demo = createDemoCostSummary(reference);
+  const { generation } = createDemoSpeedReport('week', reference);
+  const weekCost = usageWindow(demo, 'week');
+  assert.equal(scopedSpend(weekCost, 'codex').cost_usd, 24.8);
+  assert.equal(scopedSpend(weekCost, 'kiro'), undefined);
+  assert.equal(scopedSpend(undefined, null), undefined);
+  assert.equal(usageWindow({ ...demo, last_30d_breakdown: undefined }, 'month'), undefined);
+  assert.equal(usageRows('project', null, undefined, generation).length, 0);
+  assert.equal(usageRows('project', 'kiro', weekCost, generation).length, 0);
+  const empty = agentSpeeds(generation, 'kiro');
+  assert.equal(empty.all, null);
+  assert.equal(empty.models.length, 0);
+  const filtered = agentSpeeds(generation, 'codex');
+  assert.equal(filtered.all, generation.by_agent.codex);
+  assert.ok(filtered.models.every(row => row.agent_id === 'codex'));
+  assert.equal(hitRatio(), null);
+  assert.equal(hitRatio({ input_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }), null);
+  assert.equal(hitRatio({ input_tokens: 2, cache_read_tokens: 7, cache_write_tokens: 1 }), .7);
+  assert.equal(hitRatio({ input_tokens: 8, cache_read_tokens: 0, cache_write_tokens: 0 }), 0);
+});
+
+test('usage: project aggregation uses full directory identity, retains partial pricing and does not mutate inputs', () => {
+  const tokens = { input_tokens: 5, cache_read_tokens: 2, cache_write_tokens: 0, output_tokens: 1, reasoning_tokens: 0 };
+  const project = { project_name: 'api', cwd: '/a/api', tokens, session_count: 1, cost_usd: 20 };
+  const input = { one: [project], two: [{ ...project, unpriced: true, cost_usd: 0 }, { ...project, cwd: '/b/api' }] };
+  const rows = mergeProjects(input, null);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].unpriced, true);
+  assert.equal(rows[0].session_count, 2);
+  assert.equal(rows[0].cost_usd, 20);
+  assert.equal(rows[0].tokens.input_tokens, 10);
+  assert.equal(mergeProjects(input, 'one')[0].tokens.input_tokens, 5);
+  assert.equal(input.one[0].unpriced, undefined);
+});
+
+test('usage: daily cost and speed stay independent, weighted by measured time and not by calendar output', () => {
+  const reference = new Date(2026, 2, 11, 2, 5).getTime();
+  const date = dayKey(new Date(reference));
+  const spend = { by_time: { codex: { [date]: { cost_usd: 10, tokens: 60, unpriced: false } } } };
+  const days = [
+    { date, agent_id: 'codex', output: 2000, generation: { output: 100, duration_ms: 1000, count: 1 } },
+    { date, agent_id: 'codex', output: 4000, generation: { output: 200, duration_ms: 3000, count: 1 } },
+    { date, agent_id: 'claude_code', output: 42 },
+  ];
+  const gen = usageTrend('week', reference, null, spend, days, 'generation');
+  assert.equal(gen.at(-1).cost, 10);
+  assert.equal(gen.at(-1).rate, 75);
+  assert.equal(gen.at(-1).samples, 2);
+  assert.ok(gen.slice(0, -1).every(p => p.cost == null && p.rate == null));
+  assert.equal(usageTrend('week', reference, null, spend, days, 'request').at(-1).rate, undefined);
+  assert.equal(usageTrend('week', reference, 'claude_code', spend, days, 'generation').at(-1).cost, undefined);
+  assert.equal(usagePeriods('today', reference).filter(p => !p.future).length, 1);
+  const daysInMonth = usagePeriods('month', reference);
+  assert.equal(new Set(daysInMonth.map(p => p.key)).size, daysInMonth.length);
+  assert.equal(daysInMonth[0].key, dayKey(new Date(reference - 30 * 86400000)));
+  assert.equal(daysInMonth.at(-1).key, date);
+});
+
+test('usage: all drill-downs and time series reconcile for every range, agent and timing choice', () => {
+  const reference = new Date(2026, 10, 3, 19, 30).getTime();
+  const demo = createDemoCostSummary(reference);
+  for (const range of ['today', 'week', 'month']) {
+    const costs = usageWindow(demo, range);
+    const speed = createDemoSpeedReport(range, reference);
+    for (const agent of [null, ...Object.keys(demo.by_agent)]) {
+      const spend = scopedSpend(costs, agent);
+      for (const dimension of ['agent', 'model', 'project']) {
+        const rows = usageRows(dimension, agent, costs, speed.request);
+        const sum = by => rows.reduce((n, r) => n + (rankValue(r, by) ?? 0), 0);
+        assert.ok(Math.abs(sum('cost') - spend.cost_usd) < 1e-8);
+        assert.equal(sum('tokens'), sumTokenTotals(spend.tokens));
+        assert.equal(sum('sessions'), spend.session_count);
+      }
+      for (const mode of ['generation', 'request']) {
+        const stats = agentSpeeds(speed[mode], agent).all;
+        const points = usageTrend(range, reference, agent, costs, speed.days, mode, stats);
+        assert.ok(Math.abs(points.reduce((n, b) => n + (b.cost ?? 0), 0) - spend.cost_usd) < 1e-8);
+        assert.equal(points.reduce((n, b) => n + (b.tokens ?? 0), 0), sumTokenTotals(spend.tokens));
+        assert.equal(points.reduce((n, b) => n + b.samples, 0), stats?.count ?? 0);
+      }
+    }
+  }
+  const calendar = createDemoSpeedReport('calendar', reference);
+  assert.ok(calendar.days.length > 180 && calendar.days.every(d => !d.generation && !d.request));
+  assert.equal(calendar.request.all, null);
 });

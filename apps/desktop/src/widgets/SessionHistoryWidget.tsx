@@ -1,3 +1,4 @@
+import { sessionKey } from '@/lib/activity';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, LayoutGrid, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +13,7 @@ import type { WidgetChromeProps } from '@/widgets/AgentStatusWidget';
 export function SessionHistoryWidget(chrome: WidgetChromeProps) {
   const { t, i18n } = useTranslation();
   const { recentSessions, nowMs, resumeSession, openFeatureView } = useHudStore();
+  const [resumeError, setResumeError] = useState(false);
   const [agentFilter, setAgentFilter] = useState<AgentId | null>(null);
 
   const sessionAgents = useMemo(
@@ -45,6 +47,8 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
 
   return (
     <WidgetCard title={t('widgets.session_history')} {...chrome}>
+      {resumeError && <button type="button" role="alert" className="absolute inset-x-2 bottom-2 p-2 z-20 text-[11px] rounded-lg toprail-glass"
+        onClick={() => setResumeError(false)}>{t('tasks.resumeFailed')} ×</button>}
       <div className="flex flex-col justify-between h-full gap-1 min-h-0">
         {visible.length === 0 ? (
           <div className="flex flex-col items-center justify-center flex-1 text-center gap-1 px-2">
@@ -57,7 +61,7 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
               const dotColor = projectPastelColor(entry.project_name);
               return (
                 <div
-                  key={entry.id}
+                  key={sessionKey(entry)}
                   className="group/row flex flex-col gap-0.5 rounded-xl toprail-tile px-2 py-1 hover:bg-white/[0.12] transition-colors text-start"
                 >
                   <div className="flex items-center justify-between gap-1 min-w-0">
@@ -83,7 +87,7 @@ export function SessionHistoryWidget(chrome: WidgetChromeProps) {
                         <button
                           type="button"
                           data-no-drag="true"
-                          onClick={() => void resumeSession(entry.id)}
+                          onClick={() => void resumeSession(entry.id, entry.agent_id).then(ok => setResumeError(!ok))}
                           aria-label={t('session_history.resume_aria', { title: entry.title })}
                           className="hidden group-hover/row:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--toprail-accent)] text-slate-950 text-[9.5px] font-bold whitespace-nowrap"
                         >

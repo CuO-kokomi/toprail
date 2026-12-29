@@ -4,6 +4,7 @@
 //! All statuses, error codes, widget IDs, and events serialize as structured
 //! `snake_case` enums/codes so the frontend i18n layer owns all user-facing copy.
 
+pub mod activity;
 pub mod agent;
 pub mod approval;
 pub mod config;

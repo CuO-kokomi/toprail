@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.4.0] — 2026-12-29
+
+- Task center: group live sessions by project, pin a task to the island, switch with the scroll wheel, and return to a running terminal. Resume older indexed sessions without confusing matching IDs from different agents.
+- To review: keep separate local reports for observed completions and failures, including simultaneous finishes. Reading a report does not archive it. Mark it reviewed or move it back. No model calls or extra tokens are needed.
+- Usage: bring quota, estimated cost, token speed, and a 26-week activity heatmap into one view. Explore trends and cache details, compare agents, models, or projects, and carry the widget’s filters into the workbench.
+- Estimates: count today from local midnight, flag missing prices, and keep untimed requests out of speed averages. Forecast quota exhaustion only when enough fresh observations exist in the same cycle.
+- Island and workbench: keep agent and status icons when docked, customize center text without hiding important alerts, and drag the floating panel from its title or empty header area. Native tray labels match the workbench in all ten languages.
+
 ## [1.3.0] — 2026-12-29
 
 - Workbench: a shared sidebar for the floating panel and inline island, with direct access to sessions, quota details, translation and tools.

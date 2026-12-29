@@ -105,7 +105,61 @@ impl Transcript {
     }
 }
 
-/// Memory-only cache. Opening Speed does not change session history, touch
+/// An optional capsule read touches only the active session, never the
+/// entire speed index. A partial first JSONL line is discarded. Missing
+/// telemetry, stale points or an unrecognised transcript mean no speed.
+pub fn session_rate(s: &toprail_core::AgentSession) -> Option<f64> {
+    use toprail_core::AgentId;
+    let (env, default, subdir, codex) = match s.agent_id {
+        AgentId::ClaudeCode => ("CLAUDE_CONFIG_DIR", ".claude", "projects", false),
+        AgentId::Codex => ("CODEX_HOME", ".codex", "sessions", true),
+        _ => return None,
+    };
+    let root = std::env::var_os(env)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|p| p.join(default)))?
+        .join(subdir)
+        .canonicalize()
+        .ok()?;
+    let path = Path::new(s.transcript_path.as_ref()?).canonicalize().ok()?;
+    let name = path.file_name()?.to_str()?.strip_suffix(".jsonl")?;
+    let matches = if codex {
+        name.starts_with("rollout-") && name.ends_with(&format!("-{}", s.id))
+    } else {
+        name == s.id
+    };
+    if !matches || !path.starts_with(root) || !path.is_file() {
+        return None;
+    }
+    let mut f = File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let start = len.saturating_sub(1024 * 1024);
+    f.seek(SeekFrom::Start(start)).ok()?;
+    let mut buf = Vec::new();
+    f.take(len - start).read_to_end(&mut buf).ok()?;
+    let mut t = Transcript::new(codex);
+    for line in buf
+        .split(|byte| *byte == b'\n')
+        .skip(usize::from(start > 0))
+    {
+        match &mut t.parser {
+            Parser::Claude(p) => p.read(line, &mut t.samples),
+            Parser::Codex(p) => p.read(line, &mut t.samples),
+        }
+    }
+    let last = t.samples.last()?;
+    let age = Utc::now().timestamp_millis().checked_sub(last.at)?;
+    if !(0..=180_000).contains(&age)
+        || last.at < s.started_at.timestamp_millis()
+        || s.model.as_ref().is_some_and(|model| model != &last.model)
+    {
+        return None;
+    }
+    Some(1000.0 * last.output as f64 / f64::from(last.generation?))
+}
+
+/// Memory-only cache. Reading usage trends does not change session history, touch
 /// credentials or trigger usage-provider requests. No scans while it is closed.
 #[derive(Default)]
 pub struct SpeedCache {
@@ -137,7 +191,7 @@ impl SpeedCache {
         now: DateTime<Utc>,
     ) -> SpeedReport {
         let since = range.cutoff(now);
-        let keep_after = SpeedRange::Month.cutoff(now);
+        let keep_after = SpeedRange::Calendar.cutoff(now);
         let mut live = HashSet::new();
         let mut skipped = 0;
         for (dir, is_codex) in [
@@ -228,6 +282,7 @@ impl SpeedCache {
             since,
             now.timestamp_millis(),
             skipped,
+            matches!(range, SpeedRange::Calendar),
         )
     }
 }

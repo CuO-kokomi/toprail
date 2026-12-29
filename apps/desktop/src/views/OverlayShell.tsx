@@ -41,11 +41,11 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
 
   const isPreview = Boolean(onClosePreview);
 
-  const handleReview = async () => {
+  const handleReview = async (kind: 'approval' | 'question' = 'approval') => {
     if (isPreview) {
-      useHudStore.getState().setInlineMode('approval');
+      useHudStore.getState().setInlineMode(kind);
     } else {
-      await emit('toprail://hud-context-action', 'review_approval');
+      await emit('toprail://hud-context-action', 'review_' + kind);
     }
     handleClose();
   };
@@ -55,7 +55,7 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
       return;
     }
     const target = ev.target as HTMLElement | null;
-    if (target?.closest('button, a, input, textarea, select, [data-no-drag="true"]')) {
+    if (target?.closest('button, a, input, textarea, select, label, summary, [contenteditable], [role="button"], [role="switch"], [role="slider"], [data-no-drag="true"]')) {
       return;
     }
     ev.preventDefault();
@@ -76,8 +76,8 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
           tab={overlayTab}
           onSelect={setOverlayTab}
           onClose={handleClose}
-          onReview={() => void handleReview()}
-          onDrag={handleHeaderMouseDown}
+          onReview={(kind) => void handleReview(kind)}
+          onDrag={isPreview ? undefined : handleHeaderMouseDown}
         />
 
         {/* Update Available Modal (Update Now / Remind Me Later / Skip This Version) */}

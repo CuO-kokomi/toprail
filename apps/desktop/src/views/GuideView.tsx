@@ -263,6 +263,7 @@ export function GuideView({ compact = false, onClose }: ViewProps) {
                     className={`relative toprail-glass rounded-full ${mode === 'rest' ? 'h-[36px]' : 'h-[42px]'}`}
                   >
                     <CapsuleRow
+                      flush={settings.placement === 'flush_top'}
                       width={mode === 'rest' ? restWidth : stretchedWidth}
                       readableWidth={readableWidth}
                       lineWidth={lineWidth}

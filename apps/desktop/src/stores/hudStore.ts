@@ -1,3 +1,5 @@
+import { capsuleSession } from '@/lib/capsule';
+import { useReviews } from './reviewStore';
 import { version as appVersion } from '../../package.json';
 import { create } from 'zustand';
 import { openCapsule, reconcileAttention, type InlineIslandMode } from '@/lib/capsule';
@@ -30,7 +32,7 @@ import type {
   MonitorMetrics,
   OpenOverlayTabPayload,
   OverlayTab,
-  QuotaFocus,
+  UsageFocus,
   QuestionAnswer,
   QuickLaunchSlot,
   SessionFleetState,
@@ -68,8 +70,9 @@ interface HudStoreState {
   hovered: boolean;
   inlineMode: InlineIslandMode;
   overlayTab: OverlayTab;
+  usageOpenSeq: number;
   completionFlash: boolean;
-  quotaFocus?: QuotaFocus;
+  quotaFocus?: UsageFocus;
   resolvingApprovalId: string | null;
   approvalErrorId: string | null;
 
@@ -80,6 +83,7 @@ interface HudStoreState {
   agents: AgentDescriptor[];
   fleet: SessionFleetState;
   pinnedSessionId: string | null;
+  pinnedAgentId?: AgentId;
   selectedAgentFilter: AgentId | null;
   selectedUsageAgent: AgentId;
   costSummary: CostSummary | null;
@@ -111,7 +115,7 @@ interface HudStoreState {
   setLocked: (locked: boolean) => void;
   setHovered: (hovered: boolean) => void;
   setInlineMode: (mode: InlineIslandMode) => void;
-  setOverlayTab: (tab: OverlayTab, quotaFocus?: QuotaFocus) => void;
+  setOverlayTab: (tab: OverlayTab, quotaFocus?: UsageFocus) => void;
   openFeatureView: (
     tab: OverlayTab,
     forceInline?: boolean,
@@ -130,15 +134,15 @@ interface HudStoreState {
   resetDefaultWidgets: () => Promise<void>;
 
   // Agent & approval actions
-  setPinnedSessionId: (sessionId: string | null) => void;
+  setPinnedSessionId: (sessionId: string | null, agent?: AgentId) => void;
   setSelectedAgentFilter: (agentId: AgentId | null) => void;
   setSelectedUsageAgent: (agentId: AgentId) => void;
   resolveApproval: (requestId: string, decision: ApprovalDecision) => Promise<void>;
   answerQuestion: (answer: QuestionAnswer) => Promise<void>;
   deferQuestionToTerminal: (requestId: string, sessionId: string | null) => Promise<void>;
-  focusSession: (sessionId: string) => Promise<void>;
-  resumeSession: (entryId: string) => Promise<void>;
-  refreshUsage: (agentId?: AgentId) => Promise<void>;
+  focusSession: (sessionId: string, agent?: AgentId) => Promise<boolean>;
+  resumeSession: (entryId: string, agent?: AgentId) => Promise<boolean>;
+  refreshUsage: (agentId?: AgentId) => Promise<boolean>;
   refreshRecentSessions: () => Promise<void>;
 
   // Widget actions
@@ -210,6 +214,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   hovered: false,
   inlineMode: 'widgets',
   overlayTab: 'sessions',
+  usageOpenSeq: 0,
   completionFlash: false,
   resolvingApprovalId: null,
   approvalErrorId: null,
@@ -269,7 +274,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
         tauriBridge.getCostSummary().catch(() => get().costSummary),
         tauriBridge.getWindowingCapability(),
         tauriBridge.getMonitorMetrics(),
-        tauriBridge.searchSessions({ text: null, agent_id: null, project_name: null, limit: 24, offset: 0 }),
+        tauriBridge.searchSessions({ text: null, agent_id: null, project_name: null, limit: 24, offset: 0 }).catch(() => []),
         tauriBridge.getGitStatus(),
         tauriBridge.getSystemStats(),
         tauriBridge.getListeningPorts(),
@@ -294,6 +299,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       const normalizedSettings: AppSettings = {
         ...settings,
         show_collapsed_quota_percent: settings.show_collapsed_quota_percent ?? true,
+        capsule_text: settings.capsule_text ?? 'status',
         right_ear_icon_style: settings.right_ear_icon_style ?? 'minimal',
       };
 
@@ -385,12 +391,18 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
 
   setLocked: (locked) => set({ locked }),
   setHovered: (hovered) => set({ hovered }),
-  setInlineMode: (inlineMode) => set({ inlineMode, expanded: true, quotaFocus: undefined }),
-  setOverlayTab: (overlayTab, quotaFocus) => set({ overlayTab, quotaFocus }),
+  setInlineMode: (inlineMode) => set(state => ({
+    inlineMode, expanded: true, quotaFocus: undefined,
+    usageOpenSeq: state.usageOpenSeq + Number(inlineMode === 'cost' || inlineMode === 'speed'),
+  })),
+  setOverlayTab: (overlayTab, quotaFocus) => set(state => ({
+    overlayTab, quotaFocus,
+    usageOpenSeq: state.usageOpenSeq + Number(overlayTab === 'cost' || overlayTab === 'speed'),
+  })),
 
   openFeatureView: async (tab, forceInline = false, options) => {
     const { settings } = get();
-    set({ overlayTab: tab, quotaFocus: options?.quotaFocus });
+    get().setOverlayTab(tab, options?.quotaFocus);
     if (!forceInline && settings.overlay_mode === 'centered_overlay' && tauriBridge.isTauri()) {
       await tauriBridge.toggleOverlayWindow(true, tab, options);
       if (!get().locked) {
@@ -502,7 +514,11 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
     await get().updateSettings({ active_widgets: createDefaultWidgets() });
   },
 
-  setPinnedSessionId: (pinnedSessionId) => set({ pinnedSessionId }),
+  setPinnedSessionId: (pinnedSessionId, pinnedAgentId) => {
+    if (!pinnedSessionId) pinnedAgentId = undefined;
+    set({ pinnedSessionId, pinnedAgentId });
+    tauriBridge.broadcastPin(pinnedSessionId, pinnedAgentId);
+  },
   setSelectedAgentFilter: (selectedAgentFilter) => set({ selectedAgentFilter }),
   setSelectedUsageAgent: (selectedUsageAgent) => set({ selectedUsageAgent }),
 
@@ -553,28 +569,29 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       return { fleet, ...reconcileAttention(state, fleet) };
     });
     await tauriBridge.deferQuestionToTerminal(requestId, sessionId);
-    if (sessionId) {
-      await tauriBridge.focusSession(sessionId);
-    }
+    // The native defer command already attempts to activate the host.
   },
 
-  focusSession: async (sessionId) => {
-    await tauriBridge.focusSession(sessionId);
-    if (!get().locked) {
+  focusSession: async (sessionId, agent) => {
+    const ok = await tauriBridge.focusSession(sessionId, agent);
+    if (ok && !get().locked) {
       set({ expanded: false, inlineMode: 'widgets' });
     }
+    return ok;
   },
 
-  resumeSession: async (entryId) => {
-    await tauriBridge.resumeSession(entryId);
-    if (!get().locked) {
+  resumeSession: async (entryId, agent) => {
+    const ok = await tauriBridge.resumeSession(entryId, agent);
+    if (ok && !get().locked) {
       set({ expanded: false, inlineMode: 'widgets' });
     }
+    return ok;
   },
 
   refreshUsage: async (agentId) => {
     const costSummary = await tauriBridge.refreshUsageTelemetry(agentId).catch(() => null);
     if (costSummary) set({ costSummary });
+    return !!costSummary;
   },
 
   refreshRecentSessions: async () => {
@@ -584,8 +601,8 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
       project_name: null,
       limit: 24,
       offset: 0,
-    });
-    set({ recentSessions });
+    }).catch(() => null);
+    if (recentSessions) set({ recentSessions });
   },
 
   toggleGitPin: async () => {
@@ -766,7 +783,11 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   // Pending requests are driven by the fleet itself. A separate latched peek
   // flag would leave the capsule stretched after a remote answer or timeout.
   applyHudEvent: (event) => {
-    if (event.kind === 'session_completed') get().triggerCompletionFlash();
+    if (event.kind !== 'session_completed') return;
+    const state = get();
+    const { session } = capsuleSession(state.fleet, state.pinnedSessionId, state.pinnedAgentId);
+    // Other tasks still receive an inbox item, not a false check on a pinned agent.
+    if (session?.id === event.session_id && session.agent_id === event.agent_id) state.triggerCompletionFlash();
   },
 
   applyCostUpdate: (costSummary) => set({ costSummary }),
@@ -844,6 +865,7 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   applyOpenOverlayTab: (payload) =>
     set((state) => ({
       overlayTab: payload.tab,
+      usageOpenSeq: state.usageOpenSeq + Number(payload.tab === 'cost' || payload.tab === 'speed'),
       quotaFocus: payload.quotaFocus,
       translatorDraft:
         payload.draftText !== undefined && payload.draftText !== null && payload.draftText.trim()
@@ -877,6 +899,9 @@ export const useHudStore = create<HudStoreState>((set, get) => ({
   },
 
   simulateCompletion: () => {
+    const { fleet } = get();
+    const session = fleet.sessions.find(s => s.id === fleet.dominant_session_id && s.agent_id === fleet.dominant_agent_id);
+    if (session) useReviews.getState().simulate(session);
     get().triggerCompletionFlash();
   },
 

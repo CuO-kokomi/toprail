@@ -1,10 +1,25 @@
 use std::collections::HashMap;
 use std::ops::AddAssign;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::AgentId;
+
+/// Shared boundary for today's costs, the agent snapshots and timed requests.
+/// Prefer the first midnight when a time zone repeats the hour. If a DST
+/// transition skips midnight, start at the first valid minute of the date.
+pub fn local_day_start(now: DateTime<Utc>) -> DateTime<Utc> {
+    let day = now.with_timezone(&Local).date_naive();
+    (0..1440)
+        .find_map(|minute| {
+            day.and_hms_opt(minute / 60, minute % 60, 0)?
+                .and_local_timezone(Local)
+                .earliest()
+        })
+        .map(|start| start.to_utc())
+        .unwrap_or(now)
+}
 
 /// Identifies the shape/period of a rate-limit quota window (localized by frontend).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -177,6 +192,9 @@ pub struct AgentCostBreakdown {
     pub agent_id: AgentId,
     pub tokens: TokenTotals,
     pub cost_usd: f64,
+    /// At least one non-empty record has neither a reported cost nor a known price.
+    #[serde(default)]
+    pub unpriced: bool,
     pub session_count: u32,
 }
 
@@ -188,11 +206,23 @@ pub struct ModelBreakdown {
     pub agent_id: AgentId,
     pub tokens: TokenTotals,
     pub cost_usd: f64,
+    /// At least one non-empty record has neither a reported cost nor a known price.
+    #[serde(default)]
+    pub unpriced: bool,
     pub session_count: u32,
 }
 
 /// Canonical alias for per-model entries inside [`CostWindowBreakdown`].
 pub type ModelCostBreakdown = ModelBreakdown;
+
+/// Compact spend history. Keys in the parent map are local dates for rolling
+/// periods, or six-hour band indices (0–3) for today, matching speed bands.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct SpendBucket {
+    pub tokens: u64,
+    pub cost_usd: f64,
+    pub unpriced: bool,
+}
 
 /// Time-windowed cost & token breakdown (`today`, `last_7d`, or `last_30d`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -202,6 +232,11 @@ pub struct CostWindowBreakdown {
     pub tokens: TokenTotals,
     pub by_agent: Vec<AgentCostBreakdown>,
     pub by_model: Vec<ModelCostBreakdown>,
+    /// Project totals for this window, scoped before merging identical paths across agents.
+    #[serde(default)]
+    pub projects_by_agent: HashMap<AgentId, Vec<ProjectBreakdown>>,
+    #[serde(default)]
+    pub by_time: HashMap<AgentId, HashMap<String, SpendBucket>>,
 }
 
 /// Aggregated token & USD spend per repository/project directory.
@@ -212,6 +247,9 @@ pub struct ProjectBreakdown {
     pub cwd: String,
     pub tokens: TokenTotals,
     pub cost_usd: f64,
+    /// At least one non-empty record has neither a reported cost nor a known price.
+    #[serde(default)]
+    pub unpriced: bool,
     pub session_count: u32,
 }
 

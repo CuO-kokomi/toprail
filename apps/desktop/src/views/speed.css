@@ -137,7 +137,7 @@
 }
 .tr-speed-columns > svg { opacity: .62; }
 .tr-speed-columns:hover > svg { opacity: 1; }
-.tr-speed-list[data-detail] .tr-speed-columns { grid-template-columns: minmax(0, 1fr) 21% 20% 16%; min-height: 31px; }
+.tr-speed-list[data-detail] .tr-speed-columns { grid-template-columns: minmax(0, 1fr) 13% 16% 18% 13%; min-height: 31px; }
 .tr-speed-list[data-detail] .tr-speed-columns:not(:first-child):hover { background: var(--toprail-tile-bg); }
 .tr-speed[data-compact="true"] .tr-speed-summary { gap: 8px 17px; padding: 11px 14px 9px; }
 .tr-speed[data-compact="true"] .tr-speed-mean strong { font-size: 30px; }
@@ -156,11 +156,76 @@
   .tr-speed .tr-speed-summary { padding-inline: 12px; grid-template-columns: minmax(150px, 39%) minmax(0, 1fr); }
 }
 @container speed (max-width: 440px) {
-  .tr-speed-title { width: 100%; }
   .tr-speed-columns { grid-template-columns: minmax(0, 1fr) 16% 23% 17% 12px; font-size: 11px; padding-inline: 3px; }
   .tr-speed-list:not([data-detail]) .tr-speed-columns > :nth-child(5) { display: none; }
   .tr-speed .tr-speed-summary { grid-template-columns: 1fr; row-gap: 7px; }
   .tr-speed-mean { display: flex; align-items: baseline; justify-content: space-between; }
   .tr-speed-chart { height: 34px; }
   .tr-speed-facts { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+.tr-analysis > button:hover { background: var(--tr-selection); }
+.tr-analysis { font-size: 11.5px; }
+.tr-analysis > button { display: flex; align-items: center; gap: 8px; padding: 8px; width: 100%;
+  margin-top: 4px; color: var(--speed-line); font-weight: 560; border-radius: 9px; }
+.tr-analysis > button span { color: var(--speed-muted); margin-inline-start: auto; }
+.tr-analysis > button span b { color: var(--speed-ink); font-weight: 620; }
+.tr-speed .tr-analysis-body, .tr-speed .tr-cal-card {
+  padding: 13px 16px; border-radius: 15px; border: 1px solid var(--toprail-border);
+}
+.tr-analysis-body h3 { font-size: 12px; font-weight: 630; }
+.tr-analysis-bands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 6px 0 10px; }
+.tr-analysis-bands > div { display: flex; gap: 4px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.tr-analysis-bands small { color: var(--speed-muted); font-size: 11px; }
+.tr-analysis-bands i, .tr-cal-row i { width: 100%; height: 5px; border-radius: 6px; display: block; background: var(--toprail-ring-empty); }
+.tr-analysis-bands i i, .tr-cal-row i i { background: var(--speed-line); }
+.tr-analysis-table { display: grid; grid-template-columns: minmax(84px, .7fr) repeat(2, minmax(0, 1fr)); gap: 4px 13px; align-items: center;
+  border-top: 1px solid var(--toprail-border); margin: 11px 0; padding-top: 10px; }
+.tr-analysis-table span { color: var(--speed-muted); }
+.tr-analysis-table b { font-weight: 570; padding-inline-start: 6px; }
+.tr-analysis-table b:nth-child(3n-1) { color: var(--speed-line); }
+.tr-speed select { font-size: 11.5px; font-weight: 590; min-width: 0; min-height: 27px;
+  background: var(--tr-recess, var(--toprail-tile-bg)); color: var(--speed-ink); border-radius: 8px; border: 1px solid var(--toprail-border); padding: 4px 6px; }
+.tr-calendar { display: flex; flex-direction: column; gap: 8px; }
+.tr-cal-filter, .tr-cal-metrics, .tr-cal-legend, .tr-cal-day {
+  display: flex; align-items: center; gap: 10px; justify-content: space-between; font-size: 11.5px;
+}
+.tr-cal-filter select { max-width: 62%; }
+.tr-cal-metrics { color: var(--speed-muted); font-weight: 530; align-items: baseline; margin-bottom: 8px; flex-wrap: wrap; }
+.tr-cal-metrics b { color: var(--speed-ink); font-weight: 660; font-size: 15px; }
+.tr-cal-metrics span:first-child b { font-size: 21px; letter-spacing: -.03em; }
+.tr-cal-grid { display: grid; grid-template-columns: auto repeat(26, minmax(0, 1fr)); gap: clamp(2px, .58cqi, 4px); }
+.tr-cal-grid small { color: var(--speed-muted); font-size: 10px; align-self: center; line-height: 1.1; padding-inline-end: 3px; }
+.tr-cal-grid button { width: 100%; aspect-ratio: 1; max-height: 17px; border-radius: 3px; min-width: 0; }
+.tr-calendar [data-level] { background: color-mix(in srgb, var(--speed-muted) 10%, transparent); }
+.tr-calendar [data-level="1"] { background: color-mix(in srgb, var(--speed-line) 26%, var(--toprail-card-bg)); }
+.tr-calendar [data-level="2"] { background: color-mix(in srgb, var(--speed-line) 44%, var(--toprail-card-bg)); }
+.tr-calendar [data-level="3"] { background: color-mix(in srgb, var(--speed-line) 70%, var(--toprail-card-bg)); }
+.tr-calendar [data-level="4"] { background: var(--speed-line); }
+.tr-cal-grid button[aria-pressed="true"], .tr-cal-grid button:hover, .tr-cal-grid button:focus-visible {
+  outline: 1.5px solid var(--speed-ink); outline-offset: 1px;
+}
+.tr-cal-legend { color: var(--speed-muted); font-size: 10.5px; gap: 4px; margin-top: 9px; }
+.tr-cal-legend span { margin-inline-end: auto; }
+.tr-cal-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.tr-cal-day { color: var(--speed-muted); padding: 1px 4px; }
+.tr-cal-day strong { color: var(--speed-ink); }
+.tr-cal-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 27% minmax(95px, auto);
+  gap: 8px; align-items: center; padding: 0 4px; font-size: 11.5px; }
+.tr-cal-row span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.tr-cal-row b { font-weight: 590; text-align: end; }
+.tr-calendar > small, .tr-analysis-body > small { color: var(--speed-muted); line-height: 1.5; font-size: 11px; }
+@container speed (max-width: 562px) {
+  .tr-speed-list[data-detail] .tr-speed-columns { grid-template-columns: minmax(0, 1fr) 19% 20% 16%; }
+  .tr-speed-list .tr-first { display: none; }
+  .tr-analysis > button span:nth-last-child(2) { display: none; }
+  .tr-analysis-bands { gap: 7px; }
+  .tr-speed .tr-cal-card { padding: 10px; }
+}
+@container speed (max-width: 410px) {
+  .tr-cal-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .tr-cal-row > i { display: none; }
+  .tr-cal-grid small { font-size: 9px; }
+  .tr-cal-metrics { gap: 5px; }
+  .tr-cal-metrics b { font-size: 12px; }
 }

@@ -187,6 +187,11 @@ impl Codex {
                     .map(|s| s.output_tokens)
                     .or_else(|| total?.checked_sub(previous?));
                 if let Some(output) = output {
+                    // An orphan legacy snapshot after abort or with no new
+                    // turn is not evidence of an additional response.
+                    if self.start.is_none() && self.first.is_none() && self.last_output.is_none() {
+                        return;
+                    }
                     let end = if self.next_start.is_some() {
                         self.last_output.unwrap_or(ts)
                     } else {

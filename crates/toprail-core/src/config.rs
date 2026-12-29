@@ -362,6 +362,30 @@ pub enum RightEarIconStyle {
     Solid,
 }
 
+/// Preferred centre text when the capsule can display a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CapsuleText {
+    #[default]
+    Status,
+    Project,
+    Model,
+    Elapsed,
+    Speed,
+    Smart,
+}
+
+/// Short user-supplied aliases for non-critical states only. Actionable
+/// prompts, errors and completed events always keep their localized meaning.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CapsuleLabels {
+    pub idle: String,
+    pub waiting_user: String,
+    pub thinking: String,
+    pub running_tool: String,
+}
+
 /// User-persisted application preferences.
 ///
 /// Privacy-sensitive clipboard history (`clipboard_opt_in`) defaults strictly to `false`.
@@ -380,6 +404,10 @@ pub struct AppSettings {
     pub show_collapsed_quota_ring: bool,
     #[serde(default = "default_true")]
     pub show_collapsed_quota_percent: bool,
+    #[serde(default)]
+    pub capsule_text: CapsuleText,
+    #[serde(default)]
+    pub capsule_labels: CapsuleLabels,
     #[serde(default)]
     pub collapsed_quota_ring_mode: CollapsedQuotaRingMode,
     /// Rounds the top-left/top-right corners of the collapsed flush-top pill.
@@ -472,6 +500,8 @@ impl Default for AppSettings {
             peek_on_status_change: false,
             show_collapsed_quota_ring: true,
             show_collapsed_quota_percent: true,
+            capsule_text: CapsuleText::default(),
+            capsule_labels: CapsuleLabels::default(),
             collapsed_quota_ring_mode: CollapsedQuotaRingMode::FiveHour,
             flush_collapsed_top_rounded: false,
             collapsed_glass_style: CollapsedGlassStyle::Auto,
@@ -633,6 +663,26 @@ mod tests {
         let encoded = serde_json::to_string(&full).expect("encode full ActiveRect");
         let decoded: ActiveRect = serde_json::from_str(&encoded).expect("decode full ActiveRect");
         assert_eq!(decoded, full);
+    }
+
+    #[test]
+    fn capsule_display_settings_are_backward_compatible() {
+        let mut legacy = serde_json::to_value(AppSettings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("capsule_text");
+        legacy.as_object_mut().unwrap().remove("capsule_labels");
+        let decoded: AppSettings = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(decoded.capsule_text, CapsuleText::Status);
+        assert!(decoded.capsule_labels.idle.is_empty());
+        legacy["capsule_text"] = serde_json::json!("smart");
+        legacy["capsule_labels"] =
+            serde_json::json!({"running_tool":"搬砖中", "waiting_approval":"hidden"});
+        let decoded: AppSettings = serde_json::from_value(legacy).unwrap();
+        assert_eq!(decoded.capsule_text, CapsuleText::Smart);
+        assert_eq!(decoded.capsule_labels.running_tool, "搬砖中");
+        assert!(serde_json::to_value(&decoded.capsule_labels)
+            .unwrap()
+            .get("waiting_approval")
+            .is_none());
     }
 
     #[test]

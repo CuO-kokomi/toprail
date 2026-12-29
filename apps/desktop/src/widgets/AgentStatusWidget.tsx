@@ -1,3 +1,4 @@
+import { canFocus, sessionKey } from '@/lib/activity';
 import { useMemo, useState } from 'react';
 import { ArrowUpRight, LayoutGrid, Pin, ShieldAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -29,13 +30,17 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
     costSummary,
     fleet,
     nowMs,
-    pinnedSessionId,
+    pinnedSessionId, pinnedAgentId,
     setPinnedSessionId,
     selectedAgentFilter,
     setSelectedAgentFilter,
     resolveApproval,
     focusSession,
   } = useHudStore();
+  const [jumpError, setJumpError] = useState(false);
+  const jump = async (session: AgentSession) => {
+    setJumpError(!await focusSession(session.id, session.agent_id));
+  };
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const dockAgents = useMemo(() => {
@@ -55,7 +60,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
     : fleet.sessions;
 
   const focusedSession: AgentSession | undefined =
-    filteredSessions.find((s) => s.id === hoveredId) ?? filteredSessions[0];
+    filteredSessions.find((s) => sessionKey(s) === hoveredId) ?? filteredSessions[0];
 
   const agentLabel = (id: AgentId): string => {
     const key = `agents.${id}`;
@@ -148,6 +153,8 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
       headerRight={headerRight}
       {...chrome}
     >
+      {jumpError && !pendingApproval && <button type="button" role="alert" className="absolute inset-x-2 bottom-2 p-2 z-20 text-[11px] rounded-lg toprail-glass"
+        onClick={() => setJumpError(false)}>{t('tasks.focusFailed')} ×</button>}
       {pendingApproval ? (
         <div className="flex flex-col justify-between h-full gap-1.5 text-start">
           <div className="flex items-start gap-2 min-w-0">
@@ -225,22 +232,23 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
             {filteredSessions.length >= 2 ? (
               <div className="flex flex-col gap-0.5 flex-1 min-h-0">
                 {filteredSessions.slice(0, 3).map((session) => {
-                  const isHovered = hoveredId === session.id;
-                  const isPinned = pinnedSessionId === session.id;
+                  const isHovered = canFocus(session) && hoveredId === sessionKey(session);
+                  const isPinned = pinnedSessionId === session.id && (!pinnedAgentId || pinnedAgentId === session.agent_id);
                   const stateColor = getSessionStateColor(session.state);
                   const rowRight = compactRowStatus(session, isHovered);
                   const tooltip = sessionTooltip(session);
                   return (
                     <div
-                      key={session.id}
-                      onMouseEnter={() => setHoveredId(session.id)}
+                      key={sessionKey(session)}
+                      onMouseEnter={() => setHoveredId(sessionKey(session))}
                       onMouseLeave={() => setHoveredId(null)}
                       className="group flex items-center gap-0.5 rounded-lg hover:bg-white/10 transition-colors w-full min-w-0"
                     >
                       <button
                         type="button"
                         title={tooltip}
-                        onClick={() => void focusSession(session.id)}
+                        disabled={!canFocus(session)}
+                        onClick={() => void jump(session)}
                         className="flex items-center gap-1 px-0.5 py-[3px] text-start flex-1 min-w-0"
                       >
                         <span
@@ -263,7 +271,7 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                         data-no-drag="true"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setPinnedSessionId(isPinned ? null : session.id);
+                          setPinnedSessionId(isPinned ? null : session.id, session.agent_id);
                         }}
                         title={isPinned ? t('agent_status.unpin_pill') : t('agent_status.pin_pill')}
                         aria-label={
@@ -298,8 +306,9 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                   <button
                     type="button"
                     title={sessionTooltip(session)}
-                    onClick={() => void focusSession(session.id)}
-                    onMouseEnter={() => setHoveredId(session.id)}
+                    disabled={!canFocus(session)}
+                    onClick={() => void jump(session)}
+                    onMouseEnter={() => setHoveredId(sessionKey(session))}
                     onMouseLeave={() => setHoveredId(null)}
                     className="flex flex-col justify-between h-full w-full text-start rounded-xl p-1 -m-1 hover:bg-white/[0.06] transition-colors gap-1"
                   >
@@ -340,15 +349,15 @@ export function AgentStatusWidget(chrome: WidgetChromeProps) {
                     <div
                       className="flex items-center gap-1 text-[11px] font-semibold truncate"
                       style={{
-                        color: hoveredId === session.id ? 'var(--toprail-hover-ink)' : stateColor,
+                        color: canFocus(session) && hoveredId === sessionKey(session) ? 'var(--toprail-hover-ink)' : stateColor,
                       }}
                     >
                       <span className="truncate">
-                        {hoveredId === session.id
+                        {canFocus(session) && hoveredId === sessionKey(session)
                           ? t('agent_status.click_to_focus')
                           : (session.project_name ?? t(`state_hints.${session.state.kind}`))}
                       </span>
-                      {hoveredId === session.id && <ArrowUpRight className="w-3 h-3 shrink-0" />}
+                      {canFocus(session) && hoveredId === sessionKey(session) && <ArrowUpRight className="w-3 h-3 shrink-0" />}
                     </div>
                   </button>
                 );

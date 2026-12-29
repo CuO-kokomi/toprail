@@ -225,6 +225,7 @@ export interface AgentUsageSnapshot {
 }
 
 export interface ModelBreakdown {
+  unpriced?: boolean;
   model: string;
   agent_id: AgentId;
   tokens: TokenTotals;
@@ -235,10 +236,17 @@ export interface ModelBreakdown {
 export type ModelCostBreakdown = ModelBreakdown;
 
 export interface AgentCostBreakdown {
+  unpriced?: boolean;
   agent_id: AgentId;
   tokens: TokenTotals;
   cost_usd: number;
   session_count: number;
+}
+
+export interface SpendBucket {
+  cost_usd: number;
+  tokens: number;
+  unpriced: boolean;
 }
 
 export interface CostWindowBreakdown {
@@ -246,9 +254,12 @@ export interface CostWindowBreakdown {
   tokens: TokenTotals;
   by_agent: AgentCostBreakdown[];
   by_model: ModelCostBreakdown[];
+  projects_by_agent?: Record<string, ProjectBreakdown[]>;
+  by_time?: Record<string, Record<string, SpendBucket>>;
 }
 
 export interface ProjectBreakdown {
+  unpriced?: boolean;
   project_name: string;
   cwd: string;
   tokens: TokenTotals;
@@ -390,6 +401,8 @@ export interface AppSettings {
   peek_on_status_change: boolean;
   show_collapsed_quota_ring: boolean;
   show_collapsed_quota_percent: boolean;
+  capsule_labels: Partial<Record<'idle' | 'waiting_user' | 'thinking' | 'running_tool', string>>;
+  capsule_text: 'status' | 'project' | 'model' | 'elapsed' | 'speed' | 'smart';
   collapsed_quota_ring_mode: CollapsedQuotaRingMode;
   right_ear_icon_style?: RightEarIconStyle;
   flush_collapsed_top_rounded: boolean;
@@ -695,9 +708,12 @@ export interface QuotaFocus {
   windowIds: string[];
 }
 
+/** History filters and live ring targets travel over the same legacy IPC key. */
+export type UsageFocus = QuotaFocus | { agentId: AgentId | null; range: 'today' | 'week' | 'month' };
+
 export interface OpenOverlayTabPayload {
   tab: OverlayTab;
-  quotaFocus?: QuotaFocus;
+  quotaFocus?: UsageFocus;
   draftText?: string | null;
   autoRun?: boolean;
   focusInput?: boolean;
@@ -739,7 +755,6 @@ export interface UpdateStatus {
 export interface ContextMenuLabels {
   sessions: string;
   cost: string;
-  speed: string;
   translator: string;
   doctor: string;
   settings: string;

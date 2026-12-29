@@ -38,7 +38,7 @@ use crate::runtime::{
 use crate::state::{
     resolve_hook_binary_path, save_quick_launch_to_disk, save_settings_to_disk, AppState,
     DockerContainerAction, DoctorCheckItem, DoctorCheckStatus, DoctorReport, FocusTimerCommand,
-    OpenOverlayTabPayload, OverlayTab, QuotaFocus,
+    OpenOverlayTabPayload, OverlayTab, UsageFocus,
 };
 
 // ============================================================================
@@ -231,7 +231,7 @@ pub fn toggle_overlay_window(
     draft_text: Option<String>,
     auto_run: Option<bool>,
     focus_input: Option<bool>,
-    quota_focus: Option<QuotaFocus>,
+    quota_focus: Option<UsageFocus>,
 ) -> Result<(), String> {
     if draft_text.is_some() || auto_run.is_some() || focus_input.is_some() || quota_focus.is_some()
     {
@@ -262,7 +262,6 @@ pub struct ContextMenuLocaleOption {
 pub struct ContextMenuLabels {
     pub sessions: String,
     pub cost: String,
-    pub speed: String,
     pub translator: String,
     pub doctor: String,
     pub settings: String,
@@ -340,8 +339,6 @@ pub fn show_hud_context_menu(
             let sessions =
                 MenuItemBuilder::with_id("ctx_sessions", &labels.sessions).build(&app_for_menu)?;
             let cost = MenuItemBuilder::with_id("ctx_cost", &labels.cost).build(&app_for_menu)?;
-            let speed =
-                MenuItemBuilder::with_id("ctx_speed", &labels.speed).build(&app_for_menu)?;
             let translator = MenuItemBuilder::with_id("ctx_translator", &labels.translator)
                 .build(&app_for_menu)?;
             let doctor =
@@ -482,7 +479,6 @@ pub fn show_hud_context_menu(
             let mut menu_builder = MenuBuilder::new(&app_for_menu).items(&[
                 &sessions,
                 &cost,
-                &speed,
                 &translator,
                 &doctor,
                 &settings,
@@ -591,6 +587,27 @@ pub fn get_cost_summary(state: State<'_, Arc<AppState>>) -> Result<CostSummary, 
 }
 
 #[tauri::command]
+pub async fn session_rate(
+    state: State<'_, Arc<AppState>>,
+    agent_id: AgentId,
+    session_id: String,
+) -> Result<Option<f64>, String> {
+    let session = state
+        .fleet
+        .lock()
+        .map_err(|_| "fleet_unavailable")?
+        .get_session(&agent_id, &session_id)
+        .cloned();
+    tokio::task::spawn_blocking(move || {
+        session
+            .as_ref()
+            .and_then(toprail_adapters::speed::session_rate)
+    })
+    .await
+    .map_err(|_| "session_rate_failed".into())
+}
+
+#[tauri::command]
 pub async fn get_token_speeds(
     state: State<'_, Arc<AppState>>,
     range: SpeedRange,
@@ -671,7 +688,7 @@ pub fn defer_question_to_terminal(
         .unwrap_or(false);
 
     if let Some(sid) = session_id {
-        let _ = focus_session_by_id(&state, &sid);
+        let _ = focus_session_by_id(&state, &sid, None);
     }
 
     if deferred {
@@ -681,16 +698,98 @@ pub fn defer_question_to_terminal(
 }
 
 #[tauri::command]
-pub fn focus_session(state: State<'_, Arc<AppState>>, session_id: String) -> Result<bool, String> {
-    Ok(focus_session_by_id(&state, &session_id))
+pub fn focus_session(
+    state: State<'_, Arc<AppState>>,
+    session_id: String,
+    agent_id: Option<AgentId>,
+) -> Result<bool, String> {
+    Ok(focus_session_by_id(&state, &session_id, agent_id.as_ref()))
 }
 
-fn focus_session_by_id(state: &AppState, session_id: &str) -> bool {
+fn focus_session_by_id(state: &AppState, id: &str, agent: Option<&AgentId>) -> bool {
     let snap = state.fleet_snapshot();
-    if let Some(session) = snap.sessions.iter().find(|s| s.id == session_id) {
-        return focus_session_terminal(session.pid, session.cwd.as_deref()).is_ok();
+    let mut matches = snap
+        .sessions
+        .iter()
+        .filter(|s| s.id == id && agent.map_or(true, |a| a == &s.agent_id));
+    let Some(s) = matches.next() else {
+        return false;
+    };
+    if matches.next().is_some() || !s.pid.is_some_and(toprail_core::state_machine::is_pid_alive) {
+        return false;
     }
-    false
+    focus_session_terminal(s.pid, s.cwd.as_deref()).is_ok()
+}
+
+#[derive(serde::Serialize)]
+pub struct ReviewPage {
+    rows: Vec<toprail_core::activity::Review>,
+    persistent: bool,
+}
+
+#[tauri::command]
+pub async fn get_reviews(state: State<'_, Arc<AppState>>) -> Result<ReviewPage, String> {
+    let state = Arc::clone(state.inner());
+    tokio::task::spawn_blocking(move || {
+        let journal = state.journal.lock().map_err(|_| "journal_unavailable")?;
+        Ok(ReviewPage {
+            rows: journal.reviews().map_err(|_| "reviews_failed")?,
+            persistent: journal.persistent(),
+        })
+    })
+    .await
+    .map_err(|_| "review_worker_failed".to_string())?
+}
+
+#[tauri::command]
+pub fn mark_review(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: i64,
+    handled: bool,
+) -> Result<bool, String> {
+    let updated = state
+        .journal
+        .lock()
+        .map_err(|_| "journal_unavailable")?
+        .set_handled(id, handled)
+        .map_err(|_| "review_update_failed")?;
+    if updated {
+        let _ = app.emit("toprail://reviews-updated", ());
+    }
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn quota_history(
+    state: State<'_, Arc<AppState>>,
+    agent_id: AgentId,
+    window_id: String,
+) -> Result<Vec<toprail_core::activity::QuotaPoint>, String> {
+    state
+        .journal
+        .lock()
+        .map_err(|_| "journal_unavailable")?
+        .quota(agent_id.as_str(), &window_id)
+        .map_err(|_| "quota_history_failed".into())
+}
+
+#[tauri::command]
+pub async fn indexed_session(
+    state: State<'_, Arc<AppState>>,
+    agent_id: AgentId,
+    entry_id: String,
+) -> Result<Option<SessionHistoryEntry>, String> {
+    let app = Arc::clone(state.inner());
+    tokio::task::spawn_blocking(move || {
+        app.session_index
+            .lock()
+            .map_err(|_| "index_unavailable")?
+            .by_id(&entry_id, Some(&agent_id))
+            .map_err(|_| "index_lookup_failed".to_string())
+    })
+    .await
+    .map_err(|_| "index_unavailable")?
 }
 
 #[tauri::command]
@@ -711,25 +810,21 @@ pub async fn search_sessions(
 }
 
 #[tauri::command]
-pub fn resume_session(state: State<'_, Arc<AppState>>, entry_id: String) -> Result<bool, String> {
+pub fn resume_session(
+    state: State<'_, Arc<AppState>>,
+    entry_id: String,
+    agent_id: Option<AgentId>,
+) -> Result<bool, String> {
     let entry = {
         let index = state
             .session_index
             .lock()
             .map_err(|_| "session_index_lock_poisoned".to_string())?;
-        let all = index
-            .search(&SessionSearchQuery {
-                text: None,
-                agent_id: None,
-                project_name: None,
-                limit: 500,
-                offset: 0,
-            })
-            .map_err(|e| e.to_string())?;
-        all.into_iter().find(|e| e.id == entry_id)
+        index
+            .by_id(&entry_id, agent_id.as_ref())
+            .map_err(|e| e.to_string())?
     };
-
-    let Some(entry) = entry else {
+    let Some(entry) = entry.filter(|e| e.resumable) else {
         return Ok(false);
     };
 

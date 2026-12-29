@@ -1,5 +1,10 @@
+import { agentSpeeds } from '@/lib/speed';
+import { scopedSpend, usageWindow, type UsageRange } from '@/lib/usage';
+import { useSpeedReport } from '@/lib/useSpeedReport';
+import { liveSubscriptionWindows } from '@/lib/capsule';
+import './usageMini.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, DollarSign, Gauge, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, ChartNoAxesCombined, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   AgentBrandIcon,
@@ -44,6 +49,8 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
   const [agyPool, setAgyPool] = useState<'gemini' | 'claude'>('gemini');
   const [refreshing, setRefreshing] = useState(false);
   const manualPickRef = useRef(false);
+  const [fleetCost, setFleetCost] = useState(true);
+  const all = viewMode === 'cost' && fleetCost;
 
   const dockAgents = useMemo(() => {
     const useful = getUsefulUsageDockAgents({ agents, fleet, costSummary, nowMs });
@@ -52,7 +59,8 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
     }
     return useful;
   }, [agents, costSummary, fleet, nowMs, selectedUsageAgent]);
-  const isScrollableDock = dockAgents.length > 5;
+  const dockCount = dockAgents.length + Number(viewMode === 'cost');
+  const isScrollableDock = dockCount > 7;
 
   // Auto-select the highest-priority agent with live quota or spend when current selection has no data.
   useEffect(() => {
@@ -99,12 +107,7 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
   };
 
   // Filter out stale expired windows (>60s past reset) so we never fabricate fake 100% / resetting soon.
-  const allWindows = (snapshot?.windows ?? []).filter((w) => {
-    if (!w.resets_at) return true;
-    const resetMs = Date.parse(w.resets_at);
-    if (Number.isNaN(resetMs)) return true;
-    return resetMs > nowMs - 60_000;
-  });
+  const allWindows = liveSubscriptionWindows(selectedUsageAgent, snapshot, nowMs);
   // Support Antigravity dual Gemini + Claude quota pools cleanly.
   const hasDualAgyPools =
     selectedUsageAgent === 'antigravity' &&
@@ -141,26 +144,17 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
 
   return (
     <WidgetCard
-      title={viewMode === 'cost' ? t('usage_cost.mode_cost') : shortAgentName}
-      icon={<AgentBrandIcon agentId={selectedUsageAgent} size={14} />}
+      title={all ? t('overlay.tabs.cost') : shortAgentName}
+      icon={all ? <ChartNoAxesCombined size={14} /> : <AgentBrandIcon agentId={selectedUsageAgent} size={14} />}
       headerRight={
         <button
           type="button"
           onClick={() => setViewMode((m) => (m === 'quota' ? 'cost' : 'quota'))}
-          title={viewMode === 'quota' ? t('usage_cost.switch_to_cost') : t('usage_cost.switch_to_quota')}
-          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10.5px] font-bold bg-white/10 hover:bg-white/18 text-white/85 transition-colors whitespace-nowrap"
+          title={viewMode === 'quota' ? t('overlay.tabs.cost') : t('usage_cost.switch_to_quota')}
+          className="tr-mini-switch"
+          data-no-drag="true"
         >
-          {viewMode === 'quota' ? (
-            <>
-              <DollarSign className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
-              <span>{t('usage_cost.mode_cost')}</span>
-            </>
-          ) : (
-            <>
-              <Gauge className="w-2.5 h-2.5 text-sky-300 shrink-0" />
-              <span>{t('usage_cost.mode_quota')}</span>
-            </>
-          )}
+          {t(viewMode === 'quota' ? 'usage_cost.mode_cost' : 'usage_cost.mode_quota')}
         </button>
       }
       {...chrome}
@@ -175,19 +169,24 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                   const remaining = Math.max(0, Math.min(100, 100 - effectiveUsed));
                   const label = formatWindowLabel(w);
                   return (
-                    <QuotaRing
-                      key={w.id}
-                      label={label}
-                      remainingPercent={remaining}
-                      sublabel={formatReset(w.resets_at)}
-                      tint={ringTint}
-                      tooltip={t('usage_cost.remaining_tooltip', {
-                        label,
-                        remaining: Math.round(remaining),
-                        used: Math.round(effectiveUsed),
-                      })}
-                      size={56}
-                    />
+                    <button type="button" key={w.id} data-no-drag="true"
+                      className="rounded-xl hover:bg-white/10" aria-label={shortAgentName + ' · ' + label + ' · ' + t('tasks.forecast')}
+                      onClick={() => void openFeatureView('cost', false, { quotaFocus: {
+                        agentId: selectedUsageAgent, windowId: w.id, windowIds: visibleWindows.map(window => window.id),
+                      } })}>
+                      <QuotaRing
+                        label={label}
+                        remainingPercent={remaining}
+                        sublabel={formatReset(w.resets_at)}
+                        tint={ringTint}
+                        tooltip={t('usage_cost.remaining_tooltip', {
+                          label,
+                          remaining: Math.round(remaining),
+                          used: Math.round(effectiveUsed),
+                        })}
+                        size={56}
+                      />
+                    </button>
                   );
                 })}
               </div>
@@ -289,95 +288,24 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
             </div>
           </div>
         ) : (
-          <div className="flex flex-col justify-between flex-1 min-h-0 text-start">
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  {
-                    key: 'today',
-                    label: t('usage_cost.today_label'),
-                    amount: costSummary?.today_usd ?? 0,
-                    colorClass: 'text-emerald-300',
-                  },
-                  {
-                    key: '7d',
-                    label: t('usage_cost.last_7d_label'),
-                    amount: costSummary?.last_7d_usd ?? 0,
-                    colorClass: 'text-white',
-                  },
-                  {
-                    key: '30d',
-                    label: t('usage_cost.last_30d_label'),
-                    amount: costSummary?.last_30d_usd ?? 0,
-                    colorClass: 'text-white/85',
-                  },
-                ] as const
-              ).map(({ key, label, amount, colorClass }) => {
-                const formatted = formatUsdCompact(amount);
-                return (
-                  <div
-                    key={key}
-                    data-cost-tile={key}
-                    title={formatCurrencyUsd(amount, i18n.language)}
-                    className="min-w-0 rounded-lg toprail-tile px-0.5 py-1 text-center"
-                  >
-                    <div className="text-[10px] text-white/55 truncate">{label}</div>
-                    <div
-                      data-cost-value={key}
-                      className={`${
-                        formatted.length >= 6
-                          ? 'text-[11px]'
-                          : formatted.length >= 5
-                            ? 'text-[11.5px]'
-                            : 'text-[12px]'
-                      } font-bold tabular-nums whitespace-nowrap leading-tight ${colorClass}`}
-                    >
-                      {formatted}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-between gap-1 text-[11px] min-w-0">
-              <span
-                title={formatCurrencyUsd(costSummary?.hourly_burn_rate_usd ?? 0, i18n.language)}
-                className="text-white/65 tabular-nums whitespace-nowrap truncate min-w-0"
-              >
-                <strong className="text-amber-300 font-semibold">
-                  {t('usage_cost.burn_rate', {
-                    rate: formatUsdCompact(costSummary?.hourly_burn_rate_usd ?? 0),
-                  })}
-                </strong>
-              </span>
-              <span
-                title={t('usage_cost.badge_api_equiv')}
-                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold border bg-amber-400/18 text-amber-300 border-amber-400/30 shrink-0 whitespace-nowrap"
-              >
-                {t('usage_cost.badge_api_equiv_short')}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void openFeatureView('cost')}
-              className="flex items-center justify-center gap-1 py-1 rounded-lg bg-white/10 hover:bg-white/16 text-[11px] font-semibold text-white/90 transition-colors"
-            >
-              <span className="truncate">{t('usage_cost.open_dashboard')}</span>
-              <ArrowUpRight className="w-2.5 h-2.5 shrink-0" />
-            </button>
-          </div>
+          <UsageMini agent={all ? null : selectedUsageAgent} />
         )}
 
         {/* Smart-prioritized useful-agent switcher bar (scrollable without shrinking if > 5) */}
         <div
           data-usage-agent-dock="true"
+          data-dense={dockCount === 6 || dockCount === 7}
           className={`flex items-center gap-1 shrink-0 pt-0.5 ${
             isScrollableDock ? 'overflow-x-auto toprail-scroll' : ''
           }`}
         >
+          {viewMode === 'cost' && (
+            <button type="button" data-no-drag="true" aria-label={t('cost_view.filter_all')}
+              title={t('cost_view.filter_all')} aria-pressed={all} className="tr-mini-fleet"
+              onClick={() => setFleetCost(true)}><ChartNoAxesCombined size={13} aria-hidden /></button>
+          )}
           {dockAgents.map((agentId) => {
-            const selected = selectedUsageAgent === agentId;
+            const selected = !all && selectedUsageAgent === agentId;
             const hasData = hasUsageTelemetry(costSummary?.by_agent[agentId], nowMs);
             const tint = getAgentAccentColor(agentId);
             return (
@@ -387,8 +315,10 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
                 data-no-drag="true"
                 onClick={() => {
                   manualPickRef.current = true;
+                  setFleetCost(false);
                   setSelectedUsageAgent(agentId);
                 }}
+                aria-pressed={selected}
                 aria-label={fullAgentName(agentId)}
                 title={fullAgentName(agentId)}
                 className={`relative h-[20px] rounded-full flex items-center justify-center transition-all border ${
@@ -416,5 +346,53 @@ export function UsageCostWidget(chrome: WidgetChromeProps) {
         </div>
       </div>
     </WidgetCard>
+  );
+}
+
+function UsageMini({ agent }: { agent: AgentId | null }) {
+  const { t, i18n } = useTranslation();
+  const cost = useHudStore(state => state.costSummary);
+  const open = useHudStore(state => state.openFeatureView);
+  const active = useHudStore(state => state.expanded && state.inlineMode === 'widgets');
+  const [range, setRange] = useState<UsageRange>('week');
+  const { report, loading, failed } = useSpeedReport(active ? range : null);
+  const generation = agentSpeeds(report?.generation, agent)?.all;
+  const stats = generation ?? agentSpeeds(report?.request, agent)?.all;
+  const spend = scopedSpend(usageWindow(cost, range), agent);
+  const tokens = spend && sumTokenTotals(spend.tokens);
+  const focus = { quotaFocus: { range, agentId: agent } };
+  const speed = stats?.average.toLocaleString(i18n.language, { maximumFractionDigits: 1 });
+  return (
+    <div className="tr-usage-mini" data-no-drag="true">
+      <div role="group" aria-label={t('speed.range')}>
+        {(['today', 'week', 'month'] as const).map(period => {
+          const entry = scopedSpend(usageWindow(cost, period), agent);
+          const price = entry?.unpriced && !entry.cost_usd ? undefined : entry?.cost_usd;
+          const key = period === 'week' ? '7d' : period === 'month' ? '30d' : 'today';
+          const label = t('usage_cost.' + (key === 'today' ? key : 'last_' + key) + '_label');
+          const full = price == null ? '—' : formatCurrencyUsd(price, i18n.language);
+          return (
+            <button type="button" key={key} data-cost-tile={key} aria-pressed={range === period}
+              title={label + ' · ' + full + (entry?.unpriced ? ' · ' + t('usage.partial') : '')}
+              onClick={() => setRange(period)}>
+              <span>{label}</span>
+              <b data-cost-value={key}>{price == null ? '—' : formatUsdCompact(price) + (entry?.unpriced ? '*' : '')}</b>
+            </button>
+          );
+        })}
+      </div>
+      <div className="tr-mini-values">
+        <span title={tokens == null ? t('common.no_data') : tokens.toLocaleString(i18n.language) + ' tok'}>
+          {tokens == null ? '—' : formatCompactNumber(tokens, i18n.language)} tok
+        </span>
+        <button type="button" onClick={() => void open('speed', false, focus)}
+          title={failed ? t('speed.failed') : t('overlay.tabs.speed') + ' · ' + t(generation ? 'speed.generation' : 'speed.request')}>
+          {speed ?? (loading ? '…' : '—')} tok/s
+        </button>
+      </div>
+      <button type="button" className="tr-mini-open" onClick={() => void open('cost', false, focus)}>
+        {t('usage_cost.open_dashboard')}<ArrowUpRight size={12} aria-hidden />
+      </button>
+    </div>
   );
 }
