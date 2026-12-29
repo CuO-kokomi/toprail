@@ -183,7 +183,13 @@ jobs:
       - name: Build Tauri v2 installers (${{ matrix.bundles }})
         working-directory: crates/toprail-tauri
         shell: bash
-        run: tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" --config '{"bundle":{"externalBin":["binaries/toprail-hook"]}}'
+        run: |
+          set -euo pipefail
+          config='{"bundle":{"externalBin":["binaries/toprail-hook"]}}'
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            config='{"bundle":{"externalBin":["binaries/toprail-hook"],"macOS":{"signingIdentity":"-"}}}'
+          fi
+          tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" --config "$config"
 
       - name: Check the macOS app and bundled CLI before publishing
         if: runner.os == 'macOS'
@@ -194,6 +200,8 @@ jobs:
           hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" target/"${{ matrix.target }}"/release/bundle/dmg/Toprail*.dmg
           trap 'hdiutil detach "$mount"' EXIT
           contents="$mount/Toprail.app/Contents"
+          codesign --verify --strict --deep "$mount/Toprail.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$contents/Info.plist")" = "${{ needs.preflight.outputs.version }}"
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$contents/Info.plist")
           arch=x86_64
           if [[ "${{ matrix.label }}" == "macos-aarch64" ]]; then arch=arm64; fi
