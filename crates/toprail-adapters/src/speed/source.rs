@@ -182,8 +182,14 @@ impl SpeedCache {
                     {
                         continue;
                     }
-                    let Some((length, modified)) = entry
-                        .metadata()
+                    // On Windows, directory enumeration can report an old EOF
+                    // until the writer closes its handle. Agents keep JSONL
+                    // files open while streaming, so query the file itself.
+                    #[cfg(windows)]
+                    let metadata = File::open(&path).and_then(|f| f.metadata());
+                    #[cfg(not(windows))]
+                    let metadata = entry.metadata();
+                    let Some((length, modified)) = metadata
                         .ok()
                         .and_then(|m| Some((m.len(), m.modified().ok()?)))
                     else {
