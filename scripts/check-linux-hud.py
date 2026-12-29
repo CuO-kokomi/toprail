@@ -13,13 +13,26 @@ from threading import Thread
 from PIL import ImageGrab
 
 
+def query_x11(*args):
+    # WebKit startup windows can disappear between XQueryTree and the
+    # geometry/property lookup. Discard that snapshot, not the whole test.
+    try:
+        return subprocess.check_output(args, text=True, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as exc:
+        if "Bad Window" in exc.stderr or "Bad Drawable" in exc.stderr:
+            print(f"Transient X11 window change during {args[0]}; retrying", flush=True)
+            return ""
+        print(exc.stderr, file=sys.stderr)
+        raise
+
+
 def check(app):
     deadline = time.monotonic() + 40
     last = "no Toprail window"
     while time.monotonic() < deadline:
         if app.poll() is not None:
             raise SystemExit(f"App exited with code {app.returncode}")
-        tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
+        tree = query_x11("xwininfo", "-root", "-tree")
         for line in tree.splitlines():
             if '"Toprail"' not in line:
                 continue
@@ -28,7 +41,7 @@ def check(app):
                 continue
             xid, *geometry = match.groups()
             w, h, x, y = map(int, geometry)
-            props = subprocess.check_output(["xprop", "-id", xid, "_NET_WM_WINDOW_TYPE"], text=True)
+            props = query_x11("xprop", "-id", xid, "_NET_WM_WINDOW_TYPE")
             last = f"{line.strip()} {props.strip()}"
             if "_DOCK" not in props or abs(x + w / 2 - 640) > 2 or not 0 <= y <= 40:
                 continue
