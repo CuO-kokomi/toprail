@@ -1,29 +1,29 @@
 <h1 align="center">
-  <a href="docs/media/toprail-zh-CN.mp4">
-    <img src="docs/media/hero-zh-CN.jpg" width="100%" alt="Toprail · AI 编程的灵动岛。Claude Code 正在构建，Codex 正在编辑，Antigravity 正在思考。">
+  <a href="https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-zh-CN.mp4">
+    <img src="docs/media/hero-zh-CN.jpg" width="100%" alt="Toprail 1.3，AI 编程的灵动岛。青色和紫色的额度环围绕 Codex 和状态图标。点击获取 42 秒短片。">
   </a>
 </h1>
 
 <div align="center">
 
-**[下载 v1.3.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)** · [▶ 看短片](docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
+**[下载 v1.3.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)** · [▶ 短片 · MP4](https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-zh-CN.mp4) · [快速开始](#下载与快速开始) · [English](README.md)
 
 v1.3.0 · macOS · Windows · Linux · [MIT 开源](LICENSE)
 
 </div>
 
-**Toprail 把 AI 编程助手的进度和审批放在屏幕顶部。** Claude Code 在构建、Codex 在改文件、Antigravity 在思考，抬眼就能看到。也支持 OpenCode、Gemini CLI、WorkBuddy、Cursor 与 Kiro。
+**Toprail 把 AI 编程助手的进度、额度和审批放在屏幕顶部。** 鼠标悬停，两个图标展开成一行：Codex 在做什么，5 小时和 7 天额度各剩多少。打开工作台，还能按模型对比 Token 速度。
 
-写到 `Hello,` 时，Claude Code 请求运行测试。点一下「允许」，接着敲完 `Toprail`。光标还在第 18 行。
+短片里，Claude Code 请求运行 `npm test`。核对命令，点「允许一次」，接着输入 `Toprail 1.3`。光标还在第 18 行。
 
-<a href="docs/media/toprail-zh-CN.mp4">
+<a href="https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-zh-CN.mp4">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/approve-zh-CN.jpg">
-    <img src="docs/media/approve-zh-CN.webp" width="100%" alt="审批演示：在顶部允许 Claude Code 执行 npm test，编辑器保留键盘焦点，继续在第 18 行输入 Hello, Toprail。">
+    <img src="docs/media/approve-zh-CN.webp" width="100%" alt="在屏幕顶部展开 Claude Code 的审批面板，确认这次运行 npm test，在第 18 行继续输入 Toprail 1.3。">
   </picture>
 </a>
 
-<p align="center"><sub><a href="docs/media/toprail-zh-CN.mp4">《抬眼之间》</a> · 45 秒 · 1080p60 · <a href="docs/media/toprail-zh-CN.vtt">中文字幕</a> · 演示数据</sub></p>
+<p align="center"><sub><a href="https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-zh-CN.mp4">下载《一眼有数》</a> · 42 秒 · 1080p60 · <a href="docs/media/toprail-zh-CN.vtt">中文字幕</a> · 片中及截图均为演示数据</sub></p>
 
 ## 下载与快速开始
 
@@ -66,7 +66,7 @@ toprail doctor              # 检查 Hook 和本地连接
 
 ## 八个智能体，各自能做什么？
 
-![受支持的智能体，包含 Claude Code、Codex、Antigravity、OpenCode、Gemini CLI 以及 WorkBuddy、Cursor、Kiro](docs/media/agents.jpg)
+![从左到右：Claude Code、Codex、OpenCode、Gemini CLI、Antigravity、WorkBuddy、Cursor 和 Kiro](docs/media/agents.jpg)
 
 | 智能体 | 进度与交互 |
 | :--- | :--- |
@@ -95,22 +95,53 @@ toprail doctor              # 检查 Hook 和本地连接
 
 ## 还剩多少额度？上次聊到哪了？
 
+鼠标悬停时，两个环里的图标换成对应的额度周期。鼠标移开，胶囊就收回到两个图标。
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hover-zh-CN.jpg">
+  <img src="docs/media/hover-zh-CN.webp" width="100%" alt="Codex 图标和思考中的三个圆点展开成单行状态，左侧 5h 剩 72%，右侧 7d 剩 46%。">
+</picture>
+
+- **配额**：片中 Codex 的 5 小时额度还剩 72%，7 天额度还剩 46%。点右边的环，就能看到距离重置还有 3 天 4 小时。
+- **费用**：点击「今日 / 近 7 天 / 近 30 天」同步切换下方按智能体与按模型的明细，支持按「费用」或「Token 数」排行。标为 `API $` 的金额按 API 价格估算，**不是订阅账单**。
+- **会话**：按关键词、项目或智能体找回之前的对话。对支持恢复的会话，点「恢复」就能接着做。
+
 ![配额卡显示 Codex 的 5 小时和 7 天剩余额度，费用卡按时间段估算开销，会话卡可恢复上次的任务](docs/media/usage-zh-CN.jpg)
 
-- **配额**：圆环显示剩余百分比和重置倒计时。以片中 Codex 为例，5 小时窗口还剩 78%，7 天窗口还剩 59%。
-- **费用**：点击「今日 / 近 7 天 / 近 30 天」同步切换下方按智能体与按模型的明细，支持按「费用」或「Token 数」排行。标为 `API $` 的金额按 API 价格估算，**不是订阅账单**。
-- **Token 速度**：工作台中按智能体和模型对比今天、近 7 天或近 30 天的输出速度。点模型可查看加权均速（总输出 token ÷ 总秒数）、中位数、P90 和最近 24 次请求的明细。「仅生成」从可推算的首个输出开始计时；「含等待」从请求开始计时。两种方式分别统计，样本数可能不同。
-- **会话**：按关键词、项目或智能体找回之前的对话。对支持恢复的会话，点「恢复」就能接着做。
+## 按模型对比 Token 速度
+
+在工作台打开「Token 速度」，选择今天、近 7 天或近 30 天，比较各模型的加权均速、中位数和 P90。点开一个模型，可以查看最近 24 次请求的输出量和耗时。
+
+![工作台的 Token 速度页：近 7 天共 109 次请求，加权均速约 73.4 tok/s。下方按模型列出请求数、均速、中位数和 P90。](docs/media/speed-zh-CN.jpg)
+
+同一个模型，为什么有两个速度？以片中 `gpt-5.4` 的 41 次请求为例：
+
+- **仅生成**：从估算的首个输出开始计时，约 **70.3 tok/s**。
+- **含等待**：从发出请求开始计时，约 **64.5 tok/s**。
+
+<details>
+<summary>速度怎么算？哪些请求会计入？</summary>
+
+加权均速是总输出 token 数除以总耗时（秒）。两种计时方式分别统计，样本数可能不同。
 
 速度根据 **Codex 和 Claude Code 本地日志**中的时间及输出量估算，不需要代理。只统计输出至少 200 个 token、有效耗时不超过 10 分钟的请求，排除缺少计时依据和异常的记录。仅在打开速度页时读取，缓存在内存中；速度面板不接收对话正文或文件路径。
 
+</details>
+
 ## 11 个小组件，按你的习惯排
 
-只打开常用的组件，拖动即可排序。隐藏组件时，对应的后台轮询会暂停。支持贴顶或悬浮。收起时显示智能体和状态图标，拉伸后在环内显示实际额度周期（默认左侧 5h、右侧 7d），同时显示剩余百分比和单行状态。点击额度环即可查看重置时间。
-
-「雾面玻璃」保留经典通透效果，「冰雾玻璃」采用冰蓝柔雾质感，「曜石黑」采用深色切面和暖金色控件。另有浅色毛玻璃、纯黑流光和透明三套外观。胶囊默认跟随面板，也可单独设置。开启系统的「减弱动态效果」后，胶囊直接切换尺寸。
+贴在屏幕顶部，或悬浮在手边。只打开常用的组件，拖动即可排序。隐藏组件时，对应的后台轮询会暂停。
 
 ![11 个可调顺序的小组件，包括智能体、配额与费用、会话、Git、专注、系统、端口、Docker、翻译、快捷启动与剪贴板](docs/media/widgets-zh-CN.jpg)
+
+<details>
+<summary>对比六种主题：同一个工作台，六种外观</summary>
+
+![同一个 Token 速度页。上排从左到右为雾面玻璃、浅色毛玻璃、纯黑流光；下排为冰雾玻璃、曜石黑、透明。](docs/media/themes-zh-CN.jpg)
+
+「雾面玻璃」保留经典通透效果，「冰雾玻璃」采用冰蓝柔雾质感，「曜石黑」采用深色切面和暖金色控件。胶囊默认跟随面板，也可单独设置。开启系统的「减弱动态效果」后，胶囊直接切换尺寸。
+
+</details>
 
 <details>
 <summary>展开查看全部组件、功能与配置 ID</summary>

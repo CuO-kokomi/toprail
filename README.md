@@ -1,29 +1,29 @@
 <h1 align="center">
-  <a href="docs/media/toprail-en.mp4">
-    <img src="docs/media/hero-en.jpg" width="100%" alt="Toprail — A Dynamic Island for AI coding. Claude Code is building, Codex is editing, and Antigravity is thinking.">
+  <a href="https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-en.mp4">
+    <img src="docs/media/hero-en.jpg" width="100%" alt="Toprail 1.3 — A Dynamic Island for AI coding. Teal and violet quota rings surround the Codex and status icons. Get the 42-second film.">
   </a>
 </h1>
 
 <div align="center">
 
-**[Download](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)** · [▶ Film](docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
+**[Download v1.3.0](https://github.com/CuO-kokomi/toprail/releases/tag/v1.3.0)** · [▶ Film · MP4](https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
 
 v1.3.0 · macOS · Windows · Linux · [MIT](LICENSE)
 
 </div>
 
-**Toprail puts agent activity and approvals at the top of your screen.** See what Claude Code is building, which file Codex is editing, and when Antigravity is thinking. OpenCode, Gemini CLI, WorkBuddy, Cursor, and Kiro work here too.
+**Toprail puts agent activity, quotas, and approvals at the top of your screen.** Hover over the two icons to see what Codex is doing and how much of your 5-hour and 7-day quotas you have left. Open the workbench to compare token speeds by model.
 
-Halfway through typing `Hello, Toprail`, Claude Code asks to run `npm test`. Click **Allow** and keep typing. Your cursor is still on line 18.
+In the film, Claude Code asks to run `npm test`. Review the command, click **Allow once**, and type `Toprail 1.3`. The cursor is still on line 18.
 
-<a href="docs/media/toprail-en.mp4">
+<a href="https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-en.mp4">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/approve-en.jpg">
-    <img src="docs/media/approve-en.webp" width="100%" alt="Approve Claude Code’s request to run npm test at the top of the screen, then finish typing Hello, Toprail on line 18 without refocusing the editor.">
+    <img src="docs/media/approve-en.webp" width="100%" alt="Review Claude Code’s request to run npm test at the top of the screen, allow it once, then type Toprail 1.3 on line 18 without refocusing the editor.">
   </picture>
 </a>
 
-<p align="center"><sub><a href="docs/media/toprail-en.mp4">Stay in Flow</a> · 45s · 1080p60 · <a href="docs/media/toprail-en.vtt">Captions</a> · Demo data</sub></p>
+<p align="center"><sub><a href="https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-en.mp4">Download At a Glance</a> · 42s · 1080p60 · <a href="docs/media/toprail-en.vtt">English captions</a> · Film and screenshots use sample data</sub></p>
 
 ## Download & Quick Start
 
@@ -66,7 +66,7 @@ To target one integration, use `toprail install --agent claude-code`. To remove 
 
 ## Supported agents
 
-![Supported agents: Claude Code, Codex, and Antigravity in the center, with OpenCode and Gemini CLI on either side](docs/media/agents.jpg)
+![From left to right: Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, WorkBuddy, Cursor, and Kiro](docs/media/agents.jpg)
 
 | Agent | Activity and controls |
 | :--- | :--- |
@@ -95,22 +95,53 @@ All eight adapters implement [`AgentAdapter`](crates/toprail-adapters). No agent
 
 ## Check usage and pick up a session
 
-![Codex quota rings show 5-hour and 7-day balances, an API cost card breaks down estimates by period, and a Resume button opens a recent session](docs/media/usage-en.jpg)
+Hover over the capsule to swap the agent and status icons for the quota windows. Move away to bring the icons back.
 
-- **Quota.** See how much is left and when each window resets. In the film, Codex has 78% left for the five-hour window and 59% for the seven-day window.
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hover-en.jpg">
+  <img src="docs/media/hover-en.webp" width="100%" alt="The Codex icon and thinking dots expand into a single line, showing 72% left for 5 hours and 46% for 7 days.">
+</picture>
+
+- **Quota.** In the film, Codex has 72% left in the 5-hour window and 46% in the 7-day window. Click the right ring to see when the weekly quota resets: in 3 days and 4 hours.
 - **Cost.** Switch between **Today**, **Last 7d**, and **Last 30d** to filter per-agent and per-model breakdowns below, and toggle between **USD Cost** and **Token** rankings. Figures marked `API $` use API-equivalent pricing. **They are not your subscription bill.**
-- **Token speed.** Compare output speed by agent and model for today, the past 7 days, or the past 30 days. Select a model for the weighted mean (total output tokens divided by total seconds), median, P90, and up to 24 recent requests. **Generation** starts at the estimated first output; **With wait** starts at the request. The two views can have different sample counts.
 - **Sessions.** Search by keyword, project, or agent. Select **Resume** to pick up a supported session in your terminal.
+
+![Three widgets show the remaining Codex quotas, estimated API costs by period, and recent sessions in the orbit project.](docs/media/usage-en.jpg)
+
+## Compare token speeds by model
+
+Open **Token speed** in the workbench to compare the weighted average, median, and P90 for today, the past 7 days, or the past 30 days. Select a model to see output counts and durations for up to 24 recent requests.
+
+![The Token speed view shows 109 requests over 7 days, averaging about 73.4 tok/s. Each model has a request count, average speed, median, and P90.](docs/media/speed-en.jpg)
+
+How much difference does waiting make? In the film, the same 41 requests to `gpt-5.4` give two results:
+
+- **Generation** starts at the estimated time of the first output: **70.3 tok/s**.
+- **With wait** starts when the request is sent: **64.5 tok/s**.
+
+<details>
+<summary>How are speeds calculated, and which requests count?</summary>
+
+The weighted average is the total number of output tokens divided by the total time in seconds. Each timing mode counts qualifying requests separately, so sample sizes may differ.
 
 Speeds are estimates from local **Codex and Claude Code** timestamps and output counts. No proxy is required. Requests must have at least 200 output tokens and valid timing of at most 10 minutes. Missing and implausible timings are excluded. The speed view reads logs on demand, caches results in memory, and receives no message content or file paths.
 
+</details>
+
 ## 11 modular widgets
 
-Turn on what you need and drag the widgets into order. Hidden widgets pause their background polling. Dock at the top edge or float anywhere. Hover over the agent and status icons to reveal the quota periods (5h on the left and 7d on the right by default), remaining percentages, and a single status line. Select a ring to see when it resets.
-
-Choose **Frosted** for the original translucent finish, **Ice Mist** for soft ice-blue glass, or **Obsidian** for faceted charcoal and warm gold controls. **Light Frost**, **Pitch Black**, and **Clear** remain available. The capsule follows the panel theme unless you choose a separate finish. With reduced motion enabled in your system settings, the capsule changes size immediately.
+Turn on what you need and drag the widgets into order. Hidden widgets pause their background polling. Dock at the top edge or float anywhere.
 
 ![Eleven movable widgets: agent activity, usage, sessions, Git, focus timer, system stats, ports, Docker, translator, quick launch, and clipboard](docs/media/widgets-en.jpg)
+
+<details>
+<summary>Compare all six themes on the same workbench</summary>
+
+![The Token speed view in six themes. Top row: Frosted, Light Frost, Pitch Black. Bottom row: Ice Mist, Obsidian, Clear.](docs/media/themes-en.jpg)
+
+Choose **Frosted** for the original translucent finish, **Ice Mist** for soft ice-blue glass, or **Obsidian** for faceted charcoal and warm gold controls. The capsule follows the panel theme unless you choose a separate finish. With reduced motion enabled in your system settings, the capsule changes size immediately.
+
+</details>
 
 <details>
 <summary>All widgets, controls, and configuration IDs</summary>

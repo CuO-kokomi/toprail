@@ -1,52 +1,54 @@
 WEBVTT
 
-00:00:00.250 --> 00:00:02.530 line:88%
-[Music rises] A green ring lights up.
+00:00:00.100 --> 00:00:02.250 line:85%
+[Music rises] Two rings light up.
 
-00:00:02.650 --> 00:00:05.010 line:88%
-Toprail. A Dynamic Island for AI coding.
+00:00:02.360 --> 00:00:04.180 line:89%
+Toprail 1.3. A Dynamic Island for AI coding.
 
-00:00:05.100 --> 00:00:06.555 line:88%
-Claude Code starts a build.
+00:00:04.270 --> 00:00:07.170 line:85%
+Hover to expand. Codex is thinking.
+72% left for 5 hours, 46% for 7 days.
 
-00:00:06.590 --> 00:00:09.050 line:88%
-Five dots turn into five agent icons.
+00:00:07.630 --> 00:00:10.300 line:87%
+Click the 7-day ring.
+The quota resets in 3 days and 4 hours.
 
-00:00:09.270 --> 00:00:12.470 line:88%
-Codex edits. Antigravity is thinking.
+00:00:10.500 --> 00:00:13.800 line:88%
+Compare four models in Token speed.
+Weighted average: 73.4 tok/s over 7 days.
 
-00:00:12.910 --> 00:00:15.377 line:88%
-[Typing] Line 18 reads “Hello,”.
+00:00:13.990 --> 00:00:16.430 line:87%
+Select gpt-5.4. Generation alone averages
+70.3 tok/s across 41 requests.
 
-00:00:15.430 --> 00:00:17.481 line:88%
-[Music dips] Allow npm test?
+00:00:16.500 --> 00:00:18.250 line:85%
+With wait: 64.5 tok/s.
 
-00:00:17.500 --> 00:00:20.152 line:88%
-[Click] Approved. Typing resumes.
+00:00:18.620 --> 00:00:20.370 line:86%
+Claude Code needs approval.
 
-00:00:20.360 --> 00:00:22.486 line:88%
-The cursor is still on line 18.
+00:00:20.440 --> 00:00:22.410 line:86%
+Review the command: npm test.
 
-00:00:22.570 --> 00:00:24.850 line:88%
-[Chime] Task complete. The rail opens.
+00:00:22.490 --> 00:00:23.640 line:87%
+[Click] Allow once.
 
-00:00:24.986 --> 00:00:27.245 line:88%
-Quota left: 78% for 5h, 59% for 7d.
+00:00:23.660 --> 00:00:25.240 line:87%
+[Typing resumes on line 18]
 
-00:00:27.355 --> 00:00:29.352 line:88%
-The card flips to show API cost.
+00:00:25.600 --> 00:00:29.200 line:86%
+Eight agents. One workbench.
+Find a project and pick up a session.
 
-00:00:29.570 --> 00:00:32.320 line:88%
-Click Resume to reopen a session.
+00:00:29.670 --> 00:00:33.190 line:87%
+Choose and arrange 11 widgets.
 
-00:00:32.595 --> 00:00:35.534 line:88%
-Eleven widgets spread into view.
+00:00:33.910 --> 00:00:37.060 line:89%
+Six themes. Set the capsule's finish separately.
 
-00:00:35.794 --> 00:00:38.750 line:88%
-Drag Git to reorder. The rail folds up.
+00:00:37.770 --> 00:00:39.920 line:87%
+Toprail 1.3. At a glance.
 
-00:00:39.132 --> 00:00:40.966 line:88%
-Look up. Stay in flow.
-
-00:00:41.098 --> 00:00:43.060 line:88%
-[Music fades] Free and open source.
+00:00:39.990 --> 00:00:41.750 line:88%
+macOS, Windows and Linux. [Music fades]
