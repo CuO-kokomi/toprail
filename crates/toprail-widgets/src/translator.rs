@@ -2247,7 +2247,20 @@ impl LocalAgentCliEngine {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let mut child = cmd.spawn().map_err(CoreError::Io)?;
+        let mut child = cli_runtime::spawn_ready(|| {
+            if self
+                .cancel_flag
+                .as_ref()
+                .is_some_and(|flag| flag.load(Ordering::Relaxed))
+            {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "translation_cancelled",
+                ));
+            }
+            cmd.spawn()
+        })
+        .await?;
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().map(BufReader::new);
         let stderr = child.stderr.take();

@@ -87,6 +87,24 @@ impl CliRuntime {
     }
 }
 
+/// A Unix executable may still be open for writing just after an update.
+/// ETXTBSY means exec did not start the CLI. Never retry child exits, I/O
+/// after launch, or any other failure: a translation must only be sent once.
+pub(super) async fn spawn_ready<T>(
+    mut spawn: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    #[cfg(unix)]
+    for delay_ms in [10, 30, 60] {
+        match spawn() {
+            Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) => {
+                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+            }
+            result => return result,
+        }
+    }
+    spawn()
+}
+
 /// Drain concurrently with stdout: Codex can echo a large prompt to stderr.
 /// Do not log, persist or forward raw diagnostics (which may contain source text).
 pub(super) async fn diagnostic(mut stderr: impl AsyncRead + Unpin) -> Option<&'static str> {
@@ -180,6 +198,53 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn only_busy_exec_retries_and_stops_after_success_or_the_limit() {
+        for (code, busy_attempts, expected_calls) in [
+            (libc::ETXTBSY, 0, 1),
+            (libc::ETXTBSY, 2, 3),
+            (libc::ETXTBSY, 10, 4),
+            (libc::EACCES, 1, 1),
+            (libc::ENOENT, 1, 1),
+        ] {
+            let mut calls = 0;
+            let result = spawn_ready(|| {
+                calls += 1;
+                if calls <= busy_attempts {
+                    Err(std::io::Error::from_raw_os_error(code))
+                } else {
+                    Ok(())
+                }
+            })
+            .await;
+            assert_eq!(calls, expected_calls);
+            assert_eq!(result.is_ok(), calls > busy_attempts);
+            if let Err(err) = result {
+                assert_eq!(err.raw_os_error(), Some(code));
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn translation_starts_once_after_the_executable_writer_closes() {
+        let dir = Fixture::new();
+        dir.write("codex", "#!/bin/sh\necho start >> launches\necho ready\n");
+        let writer = fs::OpenOptions::new()
+            .write(true)
+            .open(dir.0.join("codex"))
+            .unwrap();
+        // Keep the file open through the first spawn, then release it during backoff.
+        let (result, ()) = tokio::join!(biased; dir.translate("sample"), async {
+            drop(writer);
+        });
+        assert_eq!(result.unwrap(), "ready");
+        assert_eq!(
+            fs::read_to_string(dir.0.join("work/launches")).unwrap(),
+            "start\n"
+        );
+    }
+
     #[test]
     fn respects_existing_paths_and_skips_relative_or_non_executable_entries() {
         let first = Fixture::new();
@@ -249,6 +314,8 @@ printf '你好\n'
             ("echo partial; exit 2", "local_cli_exit_2"),
             ("exit 0", "local_cli_empty_output"),
         ] {
+            // Do not rewrite a previously executed program between cases.
+            let dir = Fixture::new();
             dir.write("codex", &format!("#!/bin/sh\n{script}\n"));
             let err = dir.translate("sample").await.unwrap_err().to_string();
             assert_eq!(err, format!("io error: {message}"));

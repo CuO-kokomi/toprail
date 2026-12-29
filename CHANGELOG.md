@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Usage: bring quota, estimated cost, token speed, and a 26-week activity heatmap into one view. Explore trends and cache details, compare agents, models, or projects, and carry the widget’s filters into the workbench.
 - Estimates: count today from local midnight, flag missing prices, and keep untimed requests out of speed averages. Forecast quota exhaustion only when enough fresh observations exist in the same cycle.
 - Island and workbench: keep agent and status icons when docked, customize center text without hiding important alerts, and drag the floating panel from its title or empty header area. Native tray labels match the workbench in all ten languages.
+- Local translation: on Unix, allow a brief retry if the OS reports a busy CLI executable before launch. Never retry a running or completed translation.
 
 ## [1.3.0] — 2026-12-29
 
