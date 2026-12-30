@@ -29,10 +29,11 @@ pub fn run() {
     let state_for_exit = Arc::clone(&app_state);
 
     let context = tauri::generate_context!();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let context = {
         let mut context = context;
-        // Set the Wayland surface role / X11 dock hints before mapping the HUD.
+        // Install Linux surface hints or the Win32 input region before mapping
+        // the topmost HUD. Never expose the full transparent rectangle at startup.
         if let Some(hud) = context
             .config_mut()
             .app

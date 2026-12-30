@@ -23,7 +23,7 @@ use objc2_app_kit::{
     NSAppearanceNameVibrantLight, NSApplication, NSApplicationActivationOptions,
     NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification,
     NSAutoresizingMaskOptions, NSBezierPath, NSBitmapImageRep, NSColor, NSDeviceRGBColorSpace,
-    NSEvent, NSEventMask, NSGraphicsContext, NSImage, NSPanel, NSPasteboard,
+    NSEvent, NSEventMask, NSGraphicsContext, NSImage, NSImageResizingMode, NSPanel, NSPasteboard,
     NSPasteboardTypeString, NSRunningApplication, NSScreen, NSStatusWindowLevel,
     NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView,
     NSWindow, NSWindowCollectionBehavior, NSWindowDidChangeBackingPropertiesNotification,
@@ -32,8 +32,8 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
-    NSArray, NSDictionary, NSError, NSNotification, NSNotificationCenter, NSOperationQueue,
-    NSPoint, NSRect, NSSize, NSString, NSURL,
+    NSArray, NSDictionary, NSEdgeInsets, NSError, NSNotification, NSNotificationCenter,
+    NSOperationQueue, NSPoint, NSRect, NSSize, NSString, NSURL,
 };
 use objc2_quartz_core::CATransaction;
 use toprail_core::{ActiveRect, BuiltinAppRole, GlassTheme, PlacementMode, SpawnSpec};
@@ -235,8 +235,6 @@ struct MacOsWindowInner {
     /// Behind-window `NSVisualEffectView*` mounted behind `WKWebView` in the Overlay window.
     overlay_vibrancy_ptr: Option<usize>,
     hud_vibrancy_cache: HudVibrancyCache,
-    /// Cached Overlay vibrancy alpha-mask dimensions.
-    overlay_mask_key: Option<VibrancyMaskKey>,
     envelope: HudEnvelope,
     placement: PlacementMode,
     floating_offset: Option<(f64, f64)>,
@@ -585,6 +583,23 @@ impl MacOsWindowController {
         Some(image)
     }
 
+    // The overlay view autoresizes with its window, but a full-size bitmap mask
+    // keeps its original dimensions. Use AppKit's stretchable mask: only the
+    // centre stretches, leaving the four 24pt corners at their CSS radius.
+    fn overlay_mask() -> Option<Retained<NSImage>> {
+        const R: f64 = 24.0;
+        const SIDE: f64 = 2.0 * R + 2.0;
+        let image = Self::build_rounded_mask_image(SIDE, SIDE, R, false, 0.0, 2.0)?;
+        image.setCapInsets(NSEdgeInsets {
+            top: R,
+            left: R,
+            bottom: R,
+            right: R,
+        });
+        image.setResizingMode(NSImageResizingMode::Stretch);
+        Some(image)
+    }
+
     /// Resolves the live backing scale factor for `window`, preferring its active `NSScreen`'s
     /// `backingScaleFactor` (which updates immediately on `2x <-> 1x` display transitions even
     /// before `NSWindow.backingScaleFactor` finishes settling).
@@ -778,7 +793,6 @@ impl MacOsWindowController {
             // Always invalidate cached alpha masks on any screen/backing-scale change so macOS
             // re-rasterizes masks at the new backingScaleFactor and logical dimensions.
             guard.hud_vibrancy_cache = HudVibrancyCache::default();
-            guard.overlay_mask_key = None;
             (
                 guard.window_ptr,
                 guard.hud_vibrancy_ptr,
@@ -886,7 +900,6 @@ impl MacOsWindowController {
                     guard.region.rect = adjusted_rect;
                     guard.hud_vibrancy_ptr = next_vev_ptr;
                     guard.hud_vibrancy_cache = vibrancy_cache;
-                    guard.overlay_mask_key = None;
                 }
                 Self::apply_mouse_hit_test(inner_arc);
                 if let Some(cb) = monitor_cb {
@@ -1443,9 +1456,6 @@ impl PlatformWindowOps for MacOsWindowController {
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
         );
 
-        let scale = Self::effective_backing_scale(window);
-        let mut overlay_mask_key = self.inner.lock().ok().and_then(|g| g.overlay_mask_key);
-
         let overlay_vibrancy_ptr = if let Some(content_view) = window.contentView() {
             content_view.setWantsLayer(true);
             if let Some(layer) = content_view.layer() {
@@ -1460,16 +1470,7 @@ impl PlatformWindowOps for MacOsWindowController {
                 CATransaction::setDisableActions(true);
                 apply_vibrancy_theme(vev, theme);
                 vev.setHidden(!uses_native_vibrancy(theme));
-                Self::apply_vibrancy_mask_image(
-                    vev,
-                    bounds.size.width,
-                    bounds.size.height,
-                    24.0,
-                    false,
-                    0.0,
-                    scale,
-                    &mut overlay_mask_key,
-                );
+                vev.setFrame(bounds);
                 CATransaction::commit();
                 Some(ptr)
             } else {
@@ -1478,16 +1479,9 @@ impl PlatformWindowOps for MacOsWindowController {
                     NSAutoresizingMaskOptions::ViewWidthSizable
                         | NSAutoresizingMaskOptions::ViewHeightSizable,
                 );
-                Self::apply_vibrancy_mask_image(
-                    &vev,
-                    bounds.size.width,
-                    bounds.size.height,
-                    24.0,
-                    false,
-                    0.0,
-                    scale,
-                    &mut overlay_mask_key,
-                );
+                if let Some(mask) = Self::overlay_mask() {
+                    vev.setMaskImage(Some(&mask));
+                }
                 vev.setHidden(!uses_native_vibrancy(theme));
                 content_view.addSubview_positioned_relativeTo(
                     &vev,
@@ -1509,7 +1503,6 @@ impl PlatformWindowOps for MacOsWindowController {
         if let Ok(mut guard) = self.inner.lock() {
             guard.glass_theme = theme;
             guard.overlay_vibrancy_ptr = overlay_vibrancy_ptr;
-            guard.overlay_mask_key = overlay_mask_key;
         }
         Ok(())
     }
@@ -2402,6 +2395,16 @@ mod tests {
 
         let (nx, ny, nw, nh) = clamp_vibrancy_frame_to_bounds(-24.0, -10.0, 300.0, 100.0, bounds);
         assert_eq!((nx, ny, nw, nh), (0.0, 0.0, 276.0, 90.0));
+    }
+
+    #[test]
+    fn overlay_mask_preserves_corners_and_has_stretchable_center() {
+        let mask = MacOsWindowController::overlay_mask().unwrap();
+        let caps = mask.capInsets();
+        assert_eq!([caps.left, caps.right, caps.top, caps.bottom], [24.0; 4]);
+        assert!(mask.size().width > caps.left + caps.right);
+        assert!(mask.size().height > caps.top + caps.bottom);
+        assert_eq!(mask.resizingMode(), NSImageResizingMode::Stretch);
     }
 
     #[test]

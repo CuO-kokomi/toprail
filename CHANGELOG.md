@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.4.1] — 2026-12-30
+
+- Windows: clip both the island and its blur window to the island bounds so transparent space does not intercept clicks. Apply the initial region before showing the island.
+- Windows: resize the floating workbench from all four edges and corners, including the shadow margin.
+- macOS: stretch the glass background with the workbench while keeping the corner radius fixed.
+- Workbench: move the close control to the upper left on macOS and the upper right on Windows and Linux. Keep the inline island’s collapse button in place.
+
 ## [1.4.0] — 2026-12-29
 
 - Task center: group live sessions by project, pin a task to the island, switch with the scroll wheel, and return to a running terminal. Resume older indexed sessions without confusing matching IDs from different agents.

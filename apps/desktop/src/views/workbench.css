@@ -1,4 +1,5 @@
 .tr-workbench {
+  position: relative;
   container: workbench / inline-size;
   display: flex;
   color: var(--toprail-hover-ink);
@@ -38,7 +39,7 @@
   flex: none; object-fit: contain; pointer-events: none;
   filter: drop-shadow(0 1px 1.5px #20406040);
 }
-.tr-rail header button { margin-inline-start: auto; padding: 6px; border-radius: 9px; }
+.tr-rail header .tr-collapse { margin-inline-start: auto; padding: 6px; border-radius: 9px; }
 .tr-rail nav { display: flex; flex-direction: column; flex: 1; overflow-y: auto; gap: 4px; }
 .tr-rail button {
   color: var(--toprail-ctx-normal);
@@ -76,8 +77,9 @@
 @container workbench (max-width: 745px) {
   .tr-rail { width: 54px; padding-inline: 6px; }
   .tr-rail header { padding: 0; }
-  .tr-rail header > :is(strong, img), .tr-rail nav button span { display: none; }
-  .tr-rail header button { margin-inline: auto; }
+  .tr-rail header > strong, .tr-rail header:has(button) img, .tr-rail nav button span { display: none; }
+  .tr-rail header { justify-content: center; }
+  .tr-rail header .tr-collapse { margin-inline: auto; }
   .tr-rail nav button { justify-content: center; }
 }
 @container workbench (max-width: 600px) {
@@ -98,4 +100,44 @@
 [data-glass-theme="light"] .tr-queue-count { color: #fff; }
 @container workbench (max-width: 745px) {
   .tr-rail .tr-queue-count { position: absolute; top: 1px; inset-inline-end: 1px; font-size: 9px; min-width: 13px; padding: 1px 3px; }
+}
+
+/* Floating windows follow desktop conventions. The inline island keeps its chevron. */
+.tr-rail header:has(.tr-mac-close) { padding: 0; gap: 6px; }
+.tr-mac-close, .tr-window-close {
+  display: grid; place-items: center; cursor: pointer; border-radius: 9px;
+  color: var(--toprail-ctx-normal);
+}
+.tr-rail .tr-mac-close {
+  position: relative; width: 26px; height: 28px; justify-content: center; border-radius: 50%;
+}
+.tr-rail .tr-mac-close:hover { background: transparent; }
+.tr-mac-close::before {
+  content: ""; position: absolute; width: 13px; height: 13px;
+  background: #ff5f57; border-radius: 50%; box-shadow: inset 0 0 0 1px #71080029;
+}
+.tr-mac-close svg { position: relative; color: #730b07; opacity: 0; stroke-width: 3; }
+.tr-mac-close:is(:hover, :focus-visible) svg { opacity: 1; }
+.tr-window-close { position: absolute; z-index: 2; right: 12px; top: 15px; width: 34px; height: 34px; }
+.tr-window-close:hover { background: #c42b1c; color: white; }
+/* Each page starts with a header row. Only that row yields space to the X. */
+.tr-window-close + .tr-page > :first-child > :first-child { margin-right: 40px; }
+
+/* Let users grab either the 12px shadow or the first 3px of the visible rim. */
+.tr-resize { position: absolute; z-index: 10; user-select: none; }
+.tr-resize[data-direction^="North"] { top: 0; }
+.tr-resize[data-direction^="South"] { bottom: 0; }
+.tr-resize[data-direction$="West"] { left: 0; }
+.tr-resize[data-direction$="East"] { right: 0; }
+.tr-resize:is([data-direction="North"], [data-direction="South"]) {
+  left: 26px; right: 26px; height: 15px; cursor: ns-resize;
+}
+.tr-resize:is([data-direction="West"], [data-direction="East"]) {
+  top: 26px; bottom: 26px; width: 15px; cursor: ew-resize;
+}
+.tr-resize:is([data-direction="NorthWest"], [data-direction="SouthEast"]) {
+  width: 26px; height: 26px; cursor: nwse-resize;
+}
+.tr-resize:is([data-direction="NorthEast"], [data-direction="SouthWest"]) {
+  width: 26px; height: 26px; cursor: nesw-resize;
 }

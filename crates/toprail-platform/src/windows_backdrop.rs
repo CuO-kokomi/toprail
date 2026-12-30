@@ -5,9 +5,8 @@
 //! inside a click-through `WS_EX_NOREDIRECTIONBITMAP` sibling HWND pinned directly beneath the
 //! fixed full-envelope HUD HWND.
 //!
-//! Because both HWNDs stay fixed at the full envelope bounds during spring morphs, every hover
-//! expand/collapse frame only updates 6 composition visual floats (~0.02 ms) with zero
-//! `SetWindowPos` calls, zero WebView2 swapchain resizes, and zero 8px DWM corner restriction.
+//! Both HWNDs stay fixed while their Win32 regions follow the visual. This bounds
+//! hit testing even if the compositor ignores the transparent extended style.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -55,6 +54,8 @@ use windows::UI::Composition::{
     CompositionEffectSourceParameter, CompositionRoundedRectangleGeometry, Compositor,
     ContainerVisual, SpriteVisual,
 };
+
+use crate::windows_region::WindowRegion;
 
 const WM_APP_SYNC: u32 = WM_APP + 1;
 const WM_APP_CHECK_ZORDER: u32 = WM_APP + 2;
@@ -281,6 +282,7 @@ struct CompositionScene {
     frosted_tint: CompositionColorBrush,
     light_tint: CompositionColorBrush,
     applied_bounds_gen: u64,
+    applied_clip: Option<WindowRegion>,
     applied_hud_visible: bool,
     applied_visible: bool,
     applied_theme: Option<GlassTheme>,
@@ -420,6 +422,7 @@ impl CompositionScene {
             frosted_tint,
             light_tint,
             applied_bounds_gen: 0,
+            applied_clip: None,
             applied_hud_visible: false,
             applied_visible: false,
             applied_theme: None,
@@ -428,6 +431,36 @@ impl CompositionScene {
 
     fn sync(&mut self, hwnd: HWND, state: &BackdropState) {
         let hud_hwnd = HWND(state.hud_hwnd as *mut c_void);
+
+        let should_show = state.hud_visible
+            && state.visible
+            && theme_uses_native_backdrop(state.theme)
+            && state.w_px >= 1.0
+            && state.h_px >= 1.0;
+
+        // The blur has its own topmost HWND. Clip it before showing it,
+        // including an empty region when the active theme disables blur.
+        let clip = if should_show {
+            WindowRegion::pixels(
+                state.x_px.into(),
+                state.y_px.into(),
+                state.w_px.into(),
+                state.h_px.into(),
+            )
+        } else {
+            WindowRegion::default()
+        };
+        if self.applied_clip != Some(clip) {
+            if !clip.apply(hwnd.0) {
+                // A missing blur is preferable to an unbounded topmost window.
+                unsafe {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                }
+                self.applied_hud_visible = false;
+                return;
+            }
+            self.applied_clip = Some(clip);
+        }
 
         // 1. Sync fixed envelope bounds & window visibility only when bounds_gen or hud_visible changes.
         if state.bounds_gen != self.applied_bounds_gen
@@ -457,13 +490,6 @@ impl CompositionScene {
                 }
             }
         }
-
-        // 2. Sync GPU composition visual geometry & theme (zero Win32 window calls).
-        let should_show = state.hud_visible
-            && state.visible
-            && theme_uses_native_backdrop(state.theme)
-            && state.w_px >= 1.0
-            && state.h_px >= 1.0;
 
         if !should_show {
             if self.applied_visible {

@@ -204,6 +204,7 @@ export default function App() {
       {route.shell === 'overlay' ? (
         <OverlayShell
           initialTab={route.tab}
+          windowsResize={inTauri && isWindowsPlatform}
           onClosePreview={!inTauri ? () => switchDemoShell('hud') : undefined}
         />
       ) : (

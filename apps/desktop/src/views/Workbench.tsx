@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import appIcon from '@/assets/toprail-app-icon.png';
+import { isMacOS } from '@/lib/shortcuts';
 import { useHudStore } from '@/stores/hudStore';
 import type { OverlayTab } from '@/types/protocol';
 import { AboutView } from '@/views/AboutView';
@@ -46,22 +47,27 @@ export function Workbench({ tab, onSelect, onClose, onReview, onDrag, compact = 
   const usageOpen = useHudStore(state => state.usageOpenSeq);
   const active = tab === 'speed' ? 'cost' : tab;
   const { View } = tabs[active];
-  const Close = compact ? ChevronUp : X;
+  const mac = !compact && isMacOS();
+  const close = (
+    <button
+      type="button"
+      className={compact ? 'tr-collapse' : mac ? 'tr-mac-close' : 'tr-window-close'}
+      aria-label={t('overlay.close')}
+      title={t('overlay.shortcut_hint')}
+      onClick={onClose}
+    >
+      {compact ? <ChevronUp size={16} aria-hidden /> : <X size={mac ? 10 : 17} aria-hidden />}
+    </button>
+  );
 
   return (
     <div className="tr-workbench" data-compact={compact} style={{ paddingTop: notchInset }}>
       <aside className="tr-rail" onMouseDown={onDrag} data-draggable={!!onDrag}>
-        <header>
+        <header dir="ltr">
+          {mac && close}
           <img src={appIcon} alt="" width={26} height={26} draggable={false} />
           <strong>{t('app.name')}</strong>
-          <button
-            type="button"
-            aria-label={t('overlay.close')}
-            title={t('overlay.shortcut_hint')}
-            onClick={onClose}
-          >
-            <Close size={16} aria-hidden />
-          </button>
+          {compact && close}
         </header>
         <nav aria-label={t('overlay.workbench')} className="toprail-scroll">
           {(Object.keys(tabs) as RailTab[]).map((id) => {
@@ -85,6 +91,7 @@ export function Workbench({ tab, onSelect, onClose, onReview, onDrag, compact = 
           })}
         </nav>
       </aside>
+      {!compact && !mac && close}
       <main key={active} className="tr-page" data-page={active}
         data-draggable={!!onDrag} onMouseDown={onDrag ? event => {
           // The transparent Tauri window has no system titlebar. Let empty

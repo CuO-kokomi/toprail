@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Toprail",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "identifier": "dev.toprail.app",
   "build": {
     "beforeDevCommand": "npm --prefix ../apps/desktop run dev",
@@ -35,6 +35,8 @@
         "url": "index.html#overlay",
         "width": 820,
         "height": 460,
+        "minWidth": 600,
+        "minHeight": 380,
         "transparent": true,
         "decorations": false,
         "shadow": false,

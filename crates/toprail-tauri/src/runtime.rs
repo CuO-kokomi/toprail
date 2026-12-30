@@ -659,6 +659,10 @@ pub fn configure_hud_window(app: &AppHandle, state: &AppState) {
                 placement,
             ) {
                 Ok(metrics) => {
+                    #[cfg(target_os = "windows")]
+                    if let Err(err) = win.show() {
+                        tracing::warn!(error = %err, "could not show the clipped Windows HUD");
+                    }
                     tracing::info!(
                         monitor = %metrics.id,
                         notch = metrics.has_hardware_notch,

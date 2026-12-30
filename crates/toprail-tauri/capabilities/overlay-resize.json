@@ -1,0 +1,7 @@
+{
+  "identifier": "overlay-resize",
+  "description": "Resize the frameless Windows workbench from its edges and corners.",
+  "windows": ["overlay"],
+  "platforms": ["windows"],
+  "permissions": ["core:window:allow-start-resize-dragging"]
+}

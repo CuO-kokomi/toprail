@@ -18,6 +18,9 @@ pub mod windows;
 #[cfg(target_os = "windows")]
 mod windows_backdrop;
 
+#[cfg(any(target_os = "windows", test))]
+mod windows_region;
+
 #[cfg(target_os = "linux")]
 pub mod linux;
 

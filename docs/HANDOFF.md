@@ -1,6 +1,6 @@
 # Toprail 项目交接文档（Handoff Guide）
 
-更新：2026-12-29 · 版本：v1.4.0 · [代码](https://github.com/CuO-kokomi/toprail) · [发布](https://github.com/CuO-kokomi/toprail/releases) · [CI](https://github.com/CuO-kokomi/toprail/actions)
+更新：2026-12-30 · 版本：v1.4.1 · [代码](https://github.com/CuO-kokomi/toprail) · [发布](https://github.com/CuO-kokomi/toprail/releases) · [CI](https://github.com/CuO-kokomi/toprail/actions)
 
 ## 1. 版本和验证
 
@@ -12,7 +12,7 @@
 
 ```text
 .
-├── Cargo.toml                         # Rust Workspace（version = "1.4.0"）
+├── Cargo.toml                         # Rust Workspace（version = "1.4.1"）
 ├── crates/
 │   ├── toprail-core/                  # 领域模型、AppSettings、状态机、LiteLLM 定价、windowing 几何计算
 │   ├── toprail-adapters/              # 8 个 Agent 适配器（含 WorkBuddy、Cursor、Kiro）

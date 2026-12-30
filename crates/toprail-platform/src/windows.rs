@@ -30,7 +30,7 @@ use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SetWindowRgn, HMONITOR, MONITORINFO,
+    GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO,
     MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::DataExchange::{
@@ -73,6 +73,7 @@ use crate::windowing::{
     MonitorMetrics, NativeWindowHandle, PlatformWindowOps,
 };
 use crate::windows_backdrop::{theme_uses_native_backdrop, BackdropState, WindowsBackdropHost};
+use crate::windows_region::WindowRegion;
 use crate::{PlatformError, WindowingCapability};
 
 const POLL_INTERVAL_MS: u64 = 12; // ~83 Hz for crisp, instant hover transitions
@@ -498,6 +499,7 @@ struct WindowsWindowInner {
     floating_offset: Option<(f64, f64)>,
     glass_theme: GlassTheme,
     region: InteractiveRegionState,
+    applied_clip: Option<WindowRegion>,
     last_hud_bounds: Option<(i32, i32, i32, i32)>,
     last_hud_visible: bool,
     last_overlay_visible: bool,
@@ -938,7 +940,7 @@ impl WindowsWindowController {
         unsafe {
             let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
             let strip_mask = (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
-            let stripped = (style & !strip_mask) | (WS_POPUP as isize);
+            let stripped = (style & !strip_mask) | ((WS_POPUP | WS_THICKFRAME) as isize);
             if stripped != style {
                 SetWindowLongPtrW(hwnd, GWL_STYLE, stripped);
                 let _ = SetWindowPos(
@@ -1143,7 +1145,6 @@ impl PlatformWindowOps for WindowsWindowController {
             let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let next = cur | (base_flags as isize);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
-            let _ = SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
         }
         Self::apply_hud_transparent_chrome(hwnd);
 
@@ -1183,6 +1184,13 @@ impl PlatformWindowOps for WindowsWindowController {
         initial_rect.square_top_corners =
             !initial_rect.expanded && matches!(placement, PlacementMode::FlushTop);
 
+        // Limit the topmost window even before the WebView sends its first frame.
+        let initial_clip = WindowRegion::hud(&initial_rect, metrics.scale_factor);
+        if !initial_clip.apply(hwnd) {
+            return Err(PlatformError::Failed {
+                detail: "could not restrict the Windows HUD to the island".into(),
+            });
+        }
         let hud_visible = unsafe { IsWindowVisible(hwnd) != 0 };
         let scale_f32 = metrics.scale_factor.clamp(1.0, 4.0) as f32;
         let backdrop_host = existing_backdrop.or_else(|| {
@@ -1224,6 +1232,7 @@ impl PlatformWindowOps for WindowsWindowController {
             guard.envelope = envelope;
             guard.placement = placement;
             guard.region.rect = initial_rect;
+            guard.applied_clip = Some(initial_clip);
             guard.last_monitor = Some(metrics.clone());
             guard.last_monitor_count = mon_count;
             guard.last_hud_bounds = bounds_cache;
@@ -1375,7 +1384,7 @@ impl PlatformWindowOps for WindowsWindowController {
 
     fn update_active_rect(&self, rect: ActiveRect) -> Result<(), PlatformError> {
         let wants_keyboard = rect.wants_keyboard;
-        let (first_sync, glass_theme, scale, backdrop) = {
+        let (first_sync, glass_theme, scale, backdrop, hwnd, applied_clip) = {
             if let Ok(mut guard) = self.inner.lock() {
                 let was_synced = guard.frontend_synced;
                 guard.frontend_synced = true;
@@ -1390,13 +1399,24 @@ impl PlatformWindowOps for WindowsWindowController {
                     guard.glass_theme,
                     scale,
                     guard.backdrop.clone(),
+                    guard.hwnd,
+                    guard.applied_clip,
                 )
             } else {
-                (false, GlassTheme::Obsidian, 1.0, None)
+                (false, GlassTheme::Obsidian, 1.0, None, None, None)
             }
         };
 
-        // Zero SetWindowPos calls during animations: only update the DirectComposition visual!
+        // This command runs on the UI thread, including after monitor/DPI changes.
+        // SetWindowRgn sends window messages synchronously: never hold the state lock here.
+        if let Some(raw) = hwnd {
+            let clip = WindowRegion::hud(&rect, scale);
+            if Some(clip) != applied_clip && clip.apply(raw as HWND) {
+                if let Ok(mut guard) = self.inner.lock() {
+                    guard.applied_clip = Some(clip);
+                }
+            }
+        }
         Self::sync_backdrop_rect(backdrop.as_ref(), &rect, scale, glass_theme);
         Self::poll_once(&self.inner, first_sync);
         self.set_keyboard_focus(wants_keyboard)

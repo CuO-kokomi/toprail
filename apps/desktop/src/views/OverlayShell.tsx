@@ -7,12 +7,17 @@ import { useHudStore } from '@/stores/hudStore';
 import type { OverlayTab } from '@/types/protocol';
 import { Workbench } from '@/views/Workbench';
 
+const resizeDirections = [
+  'North', 'South', 'West', 'East', 'NorthWest', 'NorthEast', 'SouthWest', 'SouthEast',
+] as const;
+
 interface OverlayShellProps {
   initialTab?: OverlayTab;
+  windowsResize?: boolean;
   onClosePreview?: () => void;
 }
 
-export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) {
+export function OverlayShell({ initialTab, onClosePreview, windowsResize }: OverlayShellProps) {
   const { overlayTab, setOverlayTab } = useHudStore();
 
   useEffect(() => {
@@ -65,7 +70,7 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
   return (
     <div
       data-preview={isPreview ? 'true' : 'false'}
-      className={`toprail-overlay-frame flex w-full h-full items-center justify-center ${isPreview ? 'p-3' : 'p-0'}`}
+      className={`toprail-overlay-frame relative flex w-full h-full items-center justify-center ${isPreview ? 'p-3' : 'p-0'}`}
     >
       <div
         className={`toprail-overlay-shell relative flex flex-col w-full h-full rounded-[24px] toprail-glass overflow-hidden text-white ${
@@ -83,6 +88,20 @@ export function OverlayShell({ initialTab, onClosePreview }: OverlayShellProps) 
         {/* Update Available Modal (Update Now / Remind Me Later / Skip This Version) */}
         <UpdatePromptModal onDismissOverlay={handleClose} />
       </div>
+      {/* WebView2 can consume the native non-client border. Start a real OS
+          resize from the shadow gutter, outside the draggable page header. */}
+      {windowsResize && !isPreview &&
+        resizeDirections.map(direction => (
+          <div key={direction} className="tr-resize" data-direction={direction} aria-hidden
+            onMouseDown={event => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              void getCurrentWindow().startResizeDragging(direction).catch(error => {
+                console.warn('Workbench resize failed', error);
+              });
+            }}
+          />
+        ))}
     </div>
   );
 }
