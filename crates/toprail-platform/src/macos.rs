@@ -589,7 +589,13 @@ impl MacOsWindowController {
     fn overlay_mask() -> Option<Retained<NSImage>> {
         const R: f64 = 24.0;
         const SIDE: f64 = 2.0 * R + 2.0;
-        let image = Self::build_rounded_mask_image(SIDE, SIDE, R, false, 0.0, 2.0)?;
+        // AppKit uses the selected bitmap's physical pixels for the non-stretching
+        // corners. Supply both backing scales so a 1x screen never gets a 2x cap.
+        let image = NSImage::initWithSize(NSImage::alloc(), NSSize::new(SIDE, SIDE));
+        for scale in [1.0, 2.0] {
+            let rep = Self::build_rounded_mask_bitmap(SIDE, SIDE, R, false, 0.0, scale)?;
+            image.addRepresentation(&rep);
+        }
         image.setCapInsets(NSEdgeInsets {
             top: R,
             left: R,
@@ -2405,6 +2411,69 @@ mod tests {
         assert!(mask.size().width > caps.left + caps.right);
         assert!(mask.size().height > caps.top + caps.bottom);
         assert_eq!(mask.resizingMode(), NSImageResizingMode::Stretch);
+    }
+
+    #[test]
+    fn overlay_mask_matches_the_web_radius_after_resizing_on_both_scales() {
+        use objc2_app_kit::NSCompositingOperation;
+
+        // The old 2x-only NSImage reported the correct point size and cap insets
+        // but the backdrop on a 1x display used its 48-pixel corners unscaled.
+        let mask = MacOsWindowController::overlay_mask().unwrap();
+        for (w, h, scale) in [(820, 528, 1), (959, 555, 2), (600, 380, 1)] {
+            let size = NSSize::new(w as f64, h as f64);
+            let bitmap = MacOsWindowController::build_rounded_mask_bitmap(
+                size.width,
+                size.height,
+                0.0,
+                false,
+                0.0,
+                scale as f64,
+            )
+            .unwrap();
+            let ctx = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap).unwrap();
+            let side = mask.size().width as isize * scale;
+            assert!(
+                mask.representations().iter().any(|rep| {
+                    rep.size() == mask.size()
+                        && rep.pixelsWide() == side
+                        && rep.pixelsHigh() == side
+                }),
+                "missing {scale}x overlay mask"
+            );
+            NSGraphicsContext::saveGraphicsState_class();
+            NSGraphicsContext::setCurrentContext(Some(&ctx));
+            mask.drawInRect_fromRect_operation_fraction(
+                NSRect::new(NSPoint::ZERO, size),
+                NSRect::ZERO,
+                NSCompositingOperation::Copy,
+                1.0,
+            );
+            NSGraphicsContext::restoreGraphicsState_class();
+
+            // Compare pixel centres to the 24pt CSS arc, allowing a pixel for antialiasing.
+            let radius = 24 * scale;
+            for x in 0..radius {
+                for y in 0..radius {
+                    let dx = (radius - x) as f64 - 0.5;
+                    let dy = (radius - y) as f64 - 0.5;
+                    let distance = dx.hypot(dy) - radius as f64;
+                    if distance.abs() <= 1.0 {
+                        continue;
+                    }
+                    for col in [x, w * scale - x - 1] {
+                        for row in [y, h * scale - y - 1] {
+                            let alpha = bitmap.colorAtX_y(col, row).unwrap().alphaComponent();
+                            assert_eq!(
+                                alpha > 0.5,
+                                distance < 0.0,
+                                "{scale}x pixel ({col}, {row})"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Toprail 项目交接文档（Handoff Guide）
 
-更新：2026-12-30 · 版本：v1.4.1 · [代码](https://github.com/CuO-kokomi/toprail) · [发布](https://github.com/CuO-kokomi/toprail/releases) · [CI](https://github.com/CuO-kokomi/toprail/actions)
+更新：2026-12-30 · 版本：v1.4.2 · [代码](https://github.com/CuO-kokomi/toprail) · [发布](https://github.com/CuO-kokomi/toprail/releases) · [CI](https://github.com/CuO-kokomi/toprail/actions)
 
 ## 1. 版本和验证
 
@@ -12,7 +12,7 @@
 
 ```text
 .
-├── Cargo.toml                         # Rust Workspace（version = "1.4.1"）
+├── Cargo.toml                         # Rust Workspace（version = "1.4.2"）
 ├── crates/
 │   ├── toprail-core/                  # 领域模型、AppSettings、状态机、LiteLLM 定价、windowing 几何计算
 │   ├── toprail-adapters/              # 8 个 Agent 适配器（含 WorkBuddy、Cursor、Kiro）
@@ -94,8 +94,14 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 node scripts/check-i18n.ts --require-all
 node --test scripts/check-ui.mjs
-cd apps/desktop && npm run typecheck && npm run build
+npm --prefix apps/desktop run typecheck
+npm --prefix apps/desktop run build
+
+# macOS 工作台：安装 Pillow 和 Playwright（含 WebKit）后，检查宽窄侧栏下关闭键的焦点与悬停像素。
+python3 scripts/check-mac-workbench.py
 ```
+
+工作台的原生玻璃遮罩需同时提供 1× 和 2× 位图，与前端 24px 圆角匹配。macOS 的 Rust 测试会实际绘制缩放后的四个角。发版前还需在 1× 实屏复核缩放和重开窗口后的合成边缘。
 
 > **Windows 交叉检查（可选，本机已装 `cargo-xwin` + LLVM）**：
 > ```bash

@@ -61,7 +61,7 @@
 .tr-rail nav [data-tab="guide"] { margin-top: auto; }
 .tr-rail button svg { flex: none; }
 .tr-rail nav button span { overflow-wrap: anywhere; }
-.tr-rail button:hover { background: var(--toprail-card-bg-hover); }
+.tr-rail nav button:hover, .tr-rail .tr-collapse:hover { background: var(--toprail-card-bg-hover); }
 .tr-rail nav button[aria-current="page"] {
   background: var(--tr-selection);
   color: var(--tr-link);
@@ -104,21 +104,26 @@
 
 /* Floating windows follow desktop conventions. The inline island keeps its chevron. */
 .tr-rail header:has(.tr-mac-close) { padding: 0; gap: 6px; }
-.tr-mac-close, .tr-window-close {
-  display: grid; place-items: center; cursor: pointer; border-radius: 9px;
-  color: var(--toprail-ctx-normal);
-}
+/* Keep the hit target generous, but paint only the dot. WebKit otherwise
+   outlines the entire hit target when a focused button is hovered. */
 .tr-rail .tr-mac-close {
-  position: relative; width: 26px; height: 28px; justify-content: center; border-radius: 50%;
+  position: relative; width: 26px; height: 28px; justify-content: center;
+  -webkit-appearance: none; appearance: none; background: transparent;
+  padding: 0; border: 0; outline: none; box-shadow: none;
 }
-.tr-rail .tr-mac-close:hover { background: transparent; }
 .tr-mac-close::before {
   content: ""; position: absolute; width: 13px; height: 13px;
-  background: #ff5f57; border-radius: 50%; box-shadow: inset 0 0 0 1px #71080029;
+  background: #ff5f57; border-radius: 50%; pointer-events: none;
 }
-.tr-mac-close svg { position: relative; color: #730b07; opacity: 0; stroke-width: 3; }
+.tr-mac-close svg { position: relative; color: #730b07; opacity: 0; stroke-width: 3; pointer-events: none; }
 .tr-mac-close:is(:hover, :focus-visible) svg { opacity: 1; }
-.tr-window-close { position: absolute; z-index: 2; right: 12px; top: 15px; width: 34px; height: 34px; }
+.tr-mac-close:focus-visible:not(:hover)::before { background: #aa1c1c; }
+.tr-mac-close:focus-visible:not(:hover) svg { color: white; }
+.tr-window-close {
+  display: grid; place-items: center; cursor: pointer; border-radius: 9px;
+  color: var(--toprail-ctx-normal);
+  position: absolute; z-index: 2; right: 12px; top: 15px; width: 34px; height: 34px;
+}
 .tr-window-close:hover { background: #c42b1c; color: white; }
 /* Each page starts with a header row. Only that row yields space to the X. */
 .tr-window-close + .tr-page > :first-child > :first-child { margin-right: 40px; }

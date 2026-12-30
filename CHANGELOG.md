@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.4.2] — 2026-12-30
+
+- macOS: match the workbench's glass background to all four corners on standard and Retina displays. Resizing the window no longer reveals a second curve on 1× screens.
+- macOS: keep the close button's hover and keyboard focus indicators inside the red dot without shrinking its click target.
+- Regression coverage: check the rendered corner pixels at 1× and 2× and exercise the focused close button in WebKit with both wide and narrow sidebars.
+
 ## [1.4.1] — 2026-12-30
 
 - Windows: clip both the island and its blur window to the island bounds so transparent space does not intercept clicks. Apply the initial region before showing the island.
