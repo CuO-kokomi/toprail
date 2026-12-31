@@ -6,7 +6,7 @@
 
 <div align="center">
 
-**[Download v1.4.2](https://github.com/CuO-kokomi/toprail/releases/tag/v1.4.2)** · [▶ 1.3 film · MP4](https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
+**[Download v1.4.2](https://github.com/CuO-kokomi/toprail/releases/tag/v1.4.2)** · **[Website](https://cuo-kokomi.github.io/toprail/en.html)** · [▶ 1.3 film · MP4](https://github.com/CuO-kokomi/toprail/raw/refs/heads/main/docs/media/toprail-en.mp4) · [Quick start](#download--quick-start) · [简体中文](README.zh-CN.md)
 
 v1.4.2 · macOS · Windows · Linux · [MIT](LICENSE)
 
