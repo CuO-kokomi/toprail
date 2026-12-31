@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toprail · A desktop island for AI coding agents</title>
+<meta name="description" content="Track Codex and Claude Code at the top of your screen. Check quotas and approvals, then review finished tasks in one inbox. Open source for macOS, Windows and Linux.">
+<link rel="canonical" href="https://cuo-kokomi.github.io/toprail/en.html">
+<link rel="alternate" hreflang="zh-Hans" href="https://cuo-kokomi.github.io/toprail/">
+<link rel="alternate" hreflang="en" href="https://cuo-kokomi.github.io/toprail/en.html">
+<link rel="alternate" hreflang="x-default" href="https://cuo-kokomi.github.io/toprail/">
+<meta property="og:site_name" content="Toprail">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cuo-kokomi.github.io/toprail/en.html">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Toprail · A desktop island for AI coding agents">
+<meta property="og:description" content="Track Codex and Claude Code at the top of your screen. Check quotas and approvals, then review finished tasks in one inbox. Open source for macOS, Windows and Linux.">
+<meta property="og:image" content="https://cuo-kokomi.github.io/toprail/media/toprail-en.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The Toprail desktop island shows Claude’s activity and both quota windows.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Toprail · A desktop island for AI coding agents">
+<meta name="twitter:description" content="Track Codex and Claude Code at the top of your screen. Check quotas and approvals, then review finished tasks in one inbox. Open source for macOS, Windows and Linux.">
+<meta name="twitter:image" content="https://cuo-kokomi.github.io/toprail/media/toprail-en.png">
+<meta name="twitter:image:alt" content="The Toprail desktop island shows Claude’s activity and both quota windows.">
+<meta name="theme-color" content="#f5f9ff">
+<link rel="icon" href="media/icon.png"><link rel="stylesheet" href="sky.css"><link rel="stylesheet" href="site.css">
+<script>if(location.hash==='#en'||location.hash==='#zh')document.documentElement.lang=location.hash==='#en'?'en':'zh-CN'</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="arr" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3c0 1 .7 2 2 2h12c1.3 0 2-1 2-2v-3"/></symbol>
+<symbol id="ext" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.5 7M4 4v6h6"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+</svg>
+<header id="hero">
+<div class="sky" aria-hidden="true"><div class="grid"></div><div class="aura"></div><div class="left"></div><div class="right"></div></div>
+<nav class="wrap">
+ <a class="brand" href="https://github.com/CuO-kokomi/toprail"><img src="media/icon.png" width="44" height="44" alt="">Toprail</a>
+ <div class="nav-right"><a id="guide" class="docs" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md"><span data-zh>使用说明</span><span data-en>Docs</span></a>
+ <a class="gh" href="https://github.com/CuO-kokomi/toprail">GitHub <svg><use href="#ext"/></svg></a>
+ <a id="lang" href="./"><span data-zh lang="en">English</span><span data-en lang="zh-CN">中文</span></a></div>
+</nav>
+<div class="intro wrap">
+ <button id="capsule" type="button" aria-pressed="true" aria-label="Collapse or expand the sample island" title="Collapse or expand the sample island"><img class="tiny" alt="" data-art="compact"><img class="long" data-art="island" src="media/island-en.png" alt="Codex waiting for input with 5-hour and 7-day quotas"></button>
+ <h1><span data-zh>任务跑完了，<br class="sm">你<span class="teal">都看过了吗？</span></span><span data-en>Your agents finished.<br><span class="teal">Did you miss one?</span></span></h1>
+ <p class="lead"><span data-zh>Toprail 把 Codex、Claude Code 等助手的进度、额度和审批放在屏幕顶部。<br class="wide">同时跑完的任务，留在「待回看」里，等你逐条处理。</span><span data-en>Check Codex and Claude Code progress, quotas and approvals at the top of your screen. Finished tasks stay in your inbox until you mark them reviewed.</span></p>
+ <div class="actions"><a href="https://github.com/CuO-kokomi/toprail/releases/latest" class="button solid"><svg><use href="#down"/></svg><span data-zh>下载 Toprail</span><span data-en>Get Toprail</span></a>
+ <button class="button play" id="watch" type="button"><svg><use href="#play"/></svg><span data-zh>看 15 秒演示</span><span data-en>Watch 15s demo</span></button></div>
+ <p class="platforms">macOS &nbsp; · &nbsp; Windows &nbsp; · &nbsp; Linux <em></em> <a href="https://github.com/CuO-kokomi/toprail/blob/main/LICENSE"><span data-zh>MIT 开源</span><span data-en>Open source · MIT</span></a></p>
+</div>
+</header>
+<main>
+<section class="walk wrap" id="tour">
+ <div class="copy">
+  <p class="kicker"><i></i><span data-zh>任务中心 · 互动演示</span><span data-en>Task center · Try it</span></p>
+  <h2><span data-zh>点开看过，<br>不等于处理完。</span><span data-en>Seen isn’t <br>reviewed.</span></h2>
+  <p class="text"><span data-zh>Codex 和 Gemini 都跑完了。试试先展开 Codex 的报告，再点「标记处理」。还没看的那条，会继续等你。</span><span data-en>Codex and Gemini just finished. Open the Codex report and mark it reviewed. The Gemini task stays put.</span></p>
+  <div class="steps" role="group" aria-label="Task walkthrough">
+    <button type="button" data-stage="0" aria-pressed="true"><b>1</b><span data-zh>两条待回看</span><span data-en>Inbox</span></button>
+    <button type="button" data-stage="1" aria-pressed="false"><b>2</b><span data-zh>展开 Codex</span><span data-en>Open Codex</span></button>
+    <button type="button" data-stage="2" aria-pressed="false"><b>3</b><span data-zh>标记处理</span><span data-en>Review</span></button>
+  </div>
+ </div>
+ <div class="interactive">
+  <div class="stage-space">
+    <div id="picture">
+     <img id="scene" src="media/queue-en.png" alt="Completed tasks from Codex and Gemini">
+     <button id="hot" type="button" aria-label="Open the Codex report"></button>
+    </div>
+  </div>
+  <div class="hint"><p id="stepnote" aria-live="polite"></p><button id="advance" type="button"><span></span><svg><use href="#arr"/></svg></button></div>
+  <div class="caption"><span data-zh>演示数据 · 报告按本地事件整理，不额外消耗 Token。</span><span data-en>Demo data · Local event reports use no extra model tokens.</span></div>
+ </div>
+</section>
+<section class="examples wrap">
+ <article>
+  <p class="kicker"><i></i><span data-zh>审批</span><span data-en>Approvals</span></p>
+  <h2><span data-zh>先看命令，再决定。</span><span data-en>Read the command first.</span></h2>
+  <p class="text"><span data-zh>Claude Code 想运行 <code>npm test</code>？在岛上核对项目和命令，再选「允许一次」或「拒绝」。</span><span data-en>Claude Code wants to run <code>npm test</code>? Check the project and command, then allow it once or deny it.</span></p>
+  <img id="approve" src="media/approve-en.jpg" loading="lazy" alt="Claude Code asks to run npm test">
+ </article>
+ <article>
+  <p class="kicker"><i></i><span data-zh>用量分析</span><span data-en>Usage</span></p>
+  <h2><span data-zh>这一周，还剩多少额度？</span><span data-en>How much quota is left?</span></h2>
+  <p class="text"><span data-zh>悬停看 Codex 的 5 小时和 7 天额度。打开工作台，再按模型对比估算费用和 Token 速度。</span><span data-en>Hover to check both Codex quota windows. Open the workbench to compare estimated costs and token speeds by model.</span></p>
+  <img id="usage" src="media/usage-en.png" data-art="usage" loading="lazy" alt="Usage dashboard with demo data">
+ </article>
+</section>
+<section class="cta wrap"><h2><span data-zh>从你常用的助手开始。</span><span data-en>Start with the agents you use.</span></h2>
+<p class="text">Claude Code · Codex · OpenCode · Gemini CLI · Antigravity · Cursor · WorkBuddy · Kiro</p>
+<a class="support" id="support" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md"><span data-zh>各助手支持的功能不同，查看对照表</span><span data-en>Features vary by agent. See the comparison</span><svg><use href="#ext"/></svg></a>
+<div class="actions"><a class="button solid" href="https://github.com/CuO-kokomi/toprail/releases/latest"><svg><use href="#down"/></svg><span data-zh>选择系统并下载</span><span data-en>Choose your download</span></a></div></section>
+</main>
+<footer class="wrap"><span>Toprail · MIT</span><div><a href="https://github.com/CuO-kokomi/toprail/issues"><span data-zh>反馈问题</span><span data-en>Report an issue</span></a><a href="https://github.com/CuO-kokomi/toprail">GitHub</a></div></footer>
+<dialog id="player" aria-label="Toprail 15-second demo"><div class="bar"><b>Toprail · 15s</b><a id="save" download href="media/toprail-demo-en.mp4"><span data-zh>保存视频</span><span data-en>Save video</span></a><button type="button" id="close" aria-label="Close"><svg><use href="#x"/></svg></button></div>
+<video id="video" controls playsinline muted preload="none"></video></dialog>
+<noscript><p><a href="media/toprail-demo-en.mp4">视频演示</a> · <a href="media/toprail-demo-en.mp4">Video demo</a></p></noscript>
+<script src="site.js"></script>
+</body></html>
