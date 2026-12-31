@@ -140,7 +140,7 @@ h2.rule { display: flex; margin: 0; align-items: center; justify-content: center
 .steps button[aria-pressed=true], .steps button:hover { background: #e6f5f5; color: var(--teal) }
 .steps button[aria-pressed=true] b { background: var(--teal); color: white }
 .stage-space { aspect-ratio: 662/358; display: grid; width: 100%; align-items: center; position: relative; isolation: isolate; background: radial-gradient(#52729933 .9px, transparent 1.18px) center/18px 18px; box-shadow: inset 0 0 36px 15px var(--page) }
-.stage-space:before { content: ""; display: block; position: absolute; z-index: -1; inset: 24% -1%; background: linear-gradient(100deg,#93e4ee6b,#cccbfc9c); filter: blur(48px) }
+.stage-space:before { content: ""; display: block; position: absolute; z-index: -1; inset: 0; background: radial-gradient(ellipse 48% 49% at 28% 52%, #93e4ee73, transparent), radial-gradient(ellipse 55% 50% at 73% 48%, #c9c8fba6, transparent) }
 #picture { width: 100%; position: relative; border-radius: 3.4% / 9%; box-shadow: 0 20px 38px -15px #253c7245, 0 3px 5px #32456223, 0 0 0 5px white, 0 0 0 6px #e5edf7 }
 .report-zoom { display: block; width: 100%; border-radius: inherit; cursor: zoom-in }
 #scene { width: 100%; border-radius: inherit; height: auto }

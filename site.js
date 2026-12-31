@@ -245,6 +245,21 @@
   window.addEventListener('hashchange', visit);
   visit();
 
+  // WebKit can reset the initial fragment scroll to zero during its first
+  // viewport resize. Repair only a missed initial link, never a restored tab.
+  window.addEventListener('pageshow', event => {
+    if (event.persisted || !url.hash) return;
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (nav && nav.type !== 'navigate') return;
+    const target = document.getElementById(url.hash.slice(1));
+    if (!target || !target.closest('main')) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!scrollY && location.hash === url.hash && target.getBoundingClientRect().top > 180) {
+        target.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    }));
+  }, { once: true });
+
   // Native dialogs keep keyboard focus inside and support Escape.
   const player = $('player'), video = $('video'), viewer = $('viewer');
   for (const dialog of [player, viewer]) {
