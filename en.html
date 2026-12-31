@@ -1,10 +1,10 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Toprail · A desktop island for AI coding agents</title>
-<meta name="description" content="Track Codex and Claude Code at the top of your screen. Check quotas and approvals, then review finished tasks in one inbox. Open source for macOS, Windows and Linux.">
+<meta name="description" content="Toprail is an open-source desktop island for eight coding agents. Review approvals, resume sessions, forecast quotas and compare token speeds on macOS, Windows and Linux.">
 <link rel="canonical" href="https://cuo-kokomi.github.io/toprail/en.html">
 <link rel="alternate" hreflang="zh-Hans" href="https://cuo-kokomi.github.io/toprail/">
 <link rel="alternate" hreflang="en" href="https://cuo-kokomi.github.io/toprail/en.html">
@@ -14,7 +14,7 @@
 <meta property="og:url" content="https://cuo-kokomi.github.io/toprail/en.html">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Toprail · A desktop island for AI coding agents">
-<meta property="og:description" content="Track Codex and Claude Code at the top of your screen. Check quotas and approvals, then review finished tasks in one inbox. Open source for macOS, Windows and Linux.">
+<meta property="og:description" content="Toprail is an open-source desktop island for eight coding agents. Review approvals, resume sessions, forecast quotas and compare token speeds on macOS, Windows and Linux.">
 <meta property="og:image" content="https://cuo-kokomi.github.io/toprail/media/toprail-en.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1280">
@@ -22,84 +22,444 @@
 <meta property="og:image:alt" content="The Toprail desktop island shows Claude’s activity and both quota windows.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Toprail · A desktop island for AI coding agents">
-<meta name="twitter:description" content="Track Codex and Claude Code at the top of your screen. Check quotas and approvals, then review finished tasks in one inbox. Open source for macOS, Windows and Linux.">
+<meta name="twitter:description" content="Toprail is an open-source desktop island for eight coding agents. Review approvals, resume sessions, forecast quotas and compare token speeds on macOS, Windows and Linux.">
 <meta name="twitter:image" content="https://cuo-kokomi.github.io/toprail/media/toprail-en.png">
 <meta name="twitter:image:alt" content="The Toprail desktop island shows Claude’s activity and both quota windows.">
 <meta name="theme-color" content="#f5f9ff">
-<link rel="icon" href="media/icon.png"><link rel="stylesheet" href="sky.css"><link rel="stylesheet" href="site.css">
-<script>if(location.hash==='#en'||location.hash==='#zh')document.documentElement.lang=location.hash==='#en'?'en':'zh-CN'</script>
+<link rel="icon" href="media/icon.png">
+<link rel="stylesheet" href="sky.css">
+<link rel="stylesheet" href="site.css?v=93ddc6a9b8">
+<link rel="license" href="LICENSE">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Toprail",
+  "url": "https://cuo-kokomi.github.io/toprail/en.html",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": [
+    "macOS",
+    "Windows",
+    "Linux"
+  ],
+  "description": "Toprail is an open-source desktop island for eight coding agents. Review approvals, resume sessions, forecast quotas and compare token speeds on macOS, Windows and Linux.",
+  "license": "https://github.com/CuO-kokomi/toprail/blob/main/LICENSE",
+  "downloadUrl": "https://github.com/CuO-kokomi/toprail/releases/latest",
+  "sameAs": "https://github.com/CuO-kokomi/toprail",
+  "image": "https://cuo-kokomi.github.io/toprail/media/toprail-en.png",
+  "featureList": [
+    "Multi-agent task center",
+    "Approval requests",
+    "Session search and resume",
+    "Quota forecasts",
+    "Token speed and heatmap",
+    "11 desktop widgets",
+    "Screenshot and selection translation"
+  ]
+}</script>
+<script>
+  // Keep existing #en and #zh bookmarks working on both Pages and disk.
+  if (location.hash === '#en' || location.hash === '#zh') {
+    const file = location.hash === '#en' ? 'en.html' : 'index.html';
+    location.replace(file);
+  }
+</script>
+<script defer src="site.js?v=93ddc6a9b8"></script>
+<noscript><style>
+  #nav-switch, .logos, .switch, .finishes, #watch, #hot, .steps, .hint, .rail-mobile-hint, .zoom-sign, .rule { display: none }
+  .flows button, [data-zoom], #capsule { pointer-events: none }
+  .agent-copy p { line-height: 1.7 }
+  .usage-body { align-items: start }
+  .shortcuts h3 { margin-top: 24px }
+</style></noscript>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-<symbol id="arr" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
-<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3c0 1 .7 2 2 2h12c1.3 0 2-1 2-2v-3"/></symbol>
-<symbol id="ext" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
-<symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12z" fill="currentColor" stroke="none"/></symbol>
-<symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.5 7M4 4v6h6"/></symbol>
-<symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+<a class="skip" href="#main">Skip to content</a>
+<!-- Line icons: Lucide. See media/lucide-license.txt. -->
+<svg class="symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-Activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></symbol>
+  <symbol id="i-ArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></symbol>
+  <symbol id="i-ArrowUp" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></symbol>
+  <symbol id="i-ArrowUpRight" viewBox="0 0 24 24"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></symbol>
+  <symbol id="i-BookOpen" viewBox="0 0 24 24"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></symbol>
+  <symbol id="i-Bot" viewBox="0 0 24 24"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></symbol>
+  <symbol id="i-Box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5"></path><path d="M12 22V12"></path></symbol>
+  <symbol id="i-CalendarDays" viewBox="0 0 24 24"><path d="M8 2v4"></path><path d="M16 2v4"></path><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M3 10h18"></path><path d="M8 14h.01"></path><path d="M12 14h.01"></path><path d="M16 14h.01"></path><path d="M8 18h.01"></path><path d="M12 18h.01"></path><path d="M16 18h.01"></path></symbol>
+  <symbol id="i-ChartNoAxesColumn" viewBox="0 0 24 24"><line x1="18" x2="18" y1="20" y2="10"></line><line x1="12" x2="12" y1="20" y2="4"></line><line x1="6" x2="6" y1="20" y2="14"></line></symbol>
+  <symbol id="i-ChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+  <symbol id="i-ClipboardList" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M12 11h4"></path><path d="M12 16h4"></path><path d="M8 11h.01"></path><path d="M8 16h.01"></path></symbol>
+  <symbol id="i-Cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"></rect><rect width="6" height="6" x="9" y="9" rx="1"></rect><path d="M15 2v2"></path><path d="M15 20v2"></path><path d="M2 15h2"></path><path d="M2 9h2"></path><path d="M20 15h2"></path><path d="M20 9h2"></path><path d="M9 2v2"></path><path d="M9 20v2"></path></symbol>
+  <symbol id="i-Download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line></symbol>
+  <symbol id="i-Expand" viewBox="0 0 24 24"><path d="m15 15 6 6"></path><path d="m15 9 6-6"></path><path d="M21 16.2V21h-4.8"></path><path d="M21 7.8V3h-4.8"></path><path d="M3 16.2V21h4.8"></path><path d="m3 21 6-6"></path><path d="M3 7.8V3h4.8"></path><path d="M9 9 3 3"></path></symbol>
+  <symbol id="i-Gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"></path><path d="M3.34 19a10 10 0 1 1 17.32 0"></path></symbol>
+  <symbol id="i-GitBranch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></symbol>
+  <symbol id="i-History" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></symbol>
+  <symbol id="i-Languages" viewBox="0 0 24 24"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></symbol>
+  <symbol id="i-Layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></symbol>
+  <symbol id="i-Menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></symbol>
+  <symbol id="i-Network" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"></rect><rect x="2" y="16" width="6" height="6" rx="1"></rect><rect x="9" y="2" width="6" height="6" rx="1"></rect><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"></path><path d="M12 12V8"></path></symbol>
+  <symbol id="i-Palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path></symbol>
+  <symbol id="i-Pin" viewBox="0 0 24 24"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></symbol>
+  <symbol id="i-Play" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-Rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"></path><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path></symbol>
+  <symbol id="i-Search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></symbol>
+  <symbol id="i-ShieldCheck" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></symbol>
+  <symbol id="i-SlidersHorizontal" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"></line><line x1="10" x2="3" y1="4" y2="4"></line><line x1="21" x2="12" y1="12" y2="12"></line><line x1="8" x2="3" y1="12" y2="12"></line><line x1="21" x2="16" y1="20" y2="20"></line><line x1="12" x2="3" y1="20" y2="20"></line><line x1="14" x2="14" y1="2" y2="6"></line><line x1="8" x2="8" y1="10" y2="14"></line><line x1="16" x2="16" y1="18" y2="22"></line></symbol>
+  <symbol id="i-SquareTerminal" viewBox="0 0 24 24"><path d="m7 11 2-2-2-2"></path><path d="M11 13h4"></path><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect></symbol>
+  <symbol id="i-Timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"></line><line x1="12" x2="15" y1="14" y2="11"></line><circle cx="12" cy="14" r="8"></circle></symbol>
+  <symbol id="i-X" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+  <symbol id="i-ZoomIn" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" x2="16.65" y1="21" y2="16.65"></line><line x1="11" x2="11" y1="8" y2="14"></line><line x1="8" x2="14" y1="11" y2="11"></line></symbol>
+  <symbol id="i-ZoomOut" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" x2="16.65" y1="21" y2="16.65"></line><line x1="8" x2="14" y1="11" y2="11"></line></symbol>
 </svg>
-<header id="hero">
-<div class="sky" aria-hidden="true"><div class="grid"></div><div class="aura"></div><div class="left"></div><div class="right"></div></div>
-<nav class="wrap">
- <a class="brand" href="https://github.com/CuO-kokomi/toprail"><img src="media/icon.png" width="44" height="44" alt="">Toprail</a>
- <div class="nav-right"><a id="guide" class="docs" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md"><span data-zh>使用说明</span><span data-en>Docs</span></a>
- <a class="gh" href="https://github.com/CuO-kokomi/toprail">GitHub <svg><use href="#ext"/></svg></a>
- <a id="lang" href="./"><span data-zh lang="en">English</span><span data-en lang="zh-CN">中文</span></a></div>
-</nav>
-<div class="intro wrap">
- <button id="capsule" type="button" aria-pressed="true" aria-label="Collapse or expand the sample island" title="Collapse or expand the sample island"><img class="tiny" alt="" data-art="compact"><img class="long" data-art="island" src="media/island-en.png" alt="Codex waiting for input with 5-hour and 7-day quotas"></button>
- <h1><span data-zh>任务跑完了，<br class="sm">你<span class="teal">都看过了吗？</span></span><span data-en>Your agents finished.<br><span class="teal">Did you miss one?</span></span></h1>
- <p class="lead"><span data-zh>Toprail 把 Codex、Claude Code 等助手的进度、额度和审批放在屏幕顶部。<br class="wide">同时跑完的任务，留在「待回看」里，等你逐条处理。</span><span data-en>Check Codex and Claude Code progress, quotas and approvals at the top of your screen. Finished tasks stay in your inbox until you mark them reviewed.</span></p>
- <div class="actions"><a href="https://github.com/CuO-kokomi/toprail/releases/latest" class="button solid"><svg><use href="#down"/></svg><span data-zh>下载 Toprail</span><span data-en>Get Toprail</span></a>
- <button class="button play" id="watch" type="button"><svg><use href="#play"/></svg><span data-zh>看 15 秒演示</span><span data-en>Watch 15s demo</span></button></div>
- <p class="platforms">macOS &nbsp; · &nbsp; Windows &nbsp; · &nbsp; Linux <em></em> <a href="https://github.com/CuO-kokomi/toprail/blob/main/LICENSE"><span data-zh>MIT 开源</span><span data-en>Open source · MIT</span></a></p>
+<div class="mast">
+  <nav class="wrap" aria-label="Main navigation">
+    <a class="brand" href="#hero"><img src="media/icon.png" width="44" height="44" alt="">Toprail</a>
+    <div class="nav-pages" id="nav-links">
+      <a href="#agents">Agents</a>
+      <a href="#tasks">Tasks</a>
+      <a href="#usage">Usage</a>
+      <a href="#widgets">Widgets</a>
+      <a href="#translate">Translation</a>
+      <a href="#start">Get started</a>
+      <a class="nav-docs" href="#faq">FAQ</a>
+      <a class="nav-docs" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md">Docs <svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a>
+    </div>
+    <div class="nav-right">
+      <a id="guide" class="docs" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md">Docs</a>
+      <a class="gh" href="https://github.com/CuO-kokomi/toprail">GitHub <svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a>
+      <a id="lang" hreflang="zh-Hans" lang="zh-CN" aria-label="切换到中文" href="index.html">中文</a>
+      <button id="nav-switch" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Navigation menu"><svg aria-hidden="true" focusable="false"><use href="#i-Menu"/></svg><svg aria-hidden="true" focusable="false"><use href="#i-X"/></svg></button>
+    </div>
+  </nav>
 </div>
-</header>
-<main>
-<section class="walk wrap" id="tour">
- <div class="copy">
-  <p class="kicker"><i></i><span data-zh>任务中心 · 互动演示</span><span data-en>Task center · Try it</span></p>
-  <h2><span data-zh>点开看过，<br>不等于处理完。</span><span data-en>Seen isn’t <br>reviewed.</span></h2>
-  <p class="text"><span data-zh>Codex 和 Gemini 都跑完了。试试先展开 Codex 的报告，再点「标记处理」。还没看的那条，会继续等你。</span><span data-en>Codex and Gemini just finished. Open the Codex report and mark it reviewed. The Gemini task stays put.</span></p>
-  <div class="steps" role="group" aria-label="Task walkthrough">
-    <button type="button" data-stage="0" aria-pressed="true"><b>1</b><span data-zh>两条待回看</span><span data-en>Inbox</span></button>
-    <button type="button" data-stage="1" aria-pressed="false"><b>2</b><span data-zh>展开 Codex</span><span data-en>Open Codex</span></button>
-    <button type="button" data-stage="2" aria-pressed="false"><b>3</b><span data-zh>标记处理</span><span data-en>Review</span></button>
+<header id="hero">
+  <div class="sky" aria-hidden="true"><div class="grid"></div><div class="aura"></div><div class="left"></div><div class="right"></div></div>
+  <div class="intro wrap">
+    <button id="capsule" type="button" aria-pressed="true" aria-label="Collapse or expand the sample island" title="Click to switch between compact and expanded views">
+      <img class="tiny" alt="" width="312" height="144" src="media/compact-en.png">
+      <img class="long" src="media/island-en.png" width="1168" height="168" fetchpriority="high" alt="Codex is waiting for input. 2% of the five-hour quota and 69% of the weekly quota remain.">
+    </button>
+    <h1>Eight coding agents.<br class="narrow"> <span>One desktop island.</span></h1>
+    <p class="lead">Toprail puts progress, approvals and quotas for Codex, Claude Code and more at the top of your screen. See who needs you and what’s ready to review.</p>
+    <div class="actions">
+      <a href="https://github.com/CuO-kokomi/toprail/releases/latest" class="button solid"><svg aria-hidden="true" focusable="false"><use href="#i-Download"/></svg>Get Toprail</a>
+      <noscript><a class="button play" href="media/toprail-demo-en.mp4"><svg aria-hidden="true" focusable="false"><use href="#i-Play"/></svg>Watch 15s demo</a></noscript>
+      <button class="button play" id="watch" type="button"><svg aria-hidden="true" focusable="false"><use href="#i-Play"/></svg>Watch 15s demo</button>
+    </div>
+    <p class="platforms"><a href="#start">macOS <b>·</b> Windows <b>·</b> Linux</a> <em></em><a href="https://github.com/CuO-kokomi/toprail/blob/main/LICENSE">Open source · MIT</a></p>
   </div>
- </div>
- <div class="interactive">
-  <div class="stage-space">
-    <div id="picture">
-     <img id="scene" src="media/queue-en.png" alt="Completed tasks from Codex and Gemini">
-     <button id="hot" type="button" aria-label="Open the Codex report"></button>
+</header>
+<main id="main">
+<section class="agents wrap" id="agents" aria-labelledby="agent-title">
+    <h2 id="agent-title" class="rule">Choose an agent to see what it supports</h2>
+    <div class="logos" data-picker="agent" role="group" aria-label="Coding agents">
+      <button type="button" data-choice="codex" aria-pressed="true"><img src="media/agent-codex.png" alt="" width="24" height="24"><span>Codex</span></button>
+      <button type="button" data-choice="claude" aria-pressed="false"><img src="media/agent-claude.png" alt="" width="24" height="24"><span>Claude Code</span></button>
+      <button type="button" data-choice="gemini_cli" aria-pressed="false"><img src="media/agent-gemini_cli.svg" alt="" width="24" height="24"><span>Gemini CLI</span></button>
+      <button type="button" data-choice="opencode" aria-pressed="false"><img src="media/agent-opencode.svg" alt="" width="24" height="24"><span>OpenCode</span></button>
+      <button type="button" data-choice="antigravity" aria-pressed="false"><img src="media/agent-antigravity.png" alt="" width="24" height="24"><span>Antigravity</span></button>
+      <button type="button" data-choice="cursor" aria-pressed="false"><img src="media/agent-cursor.svg" alt="" width="24" height="24"><span>Cursor</span></button>
+      <button type="button" data-choice="workbuddy" aria-pressed="false"><img src="media/agent-workbuddy.png" alt="" width="24" height="24"><span>WorkBuddy</span></button>
+      <button type="button" data-choice="kiro" aria-pressed="false"><img src="media/agent-kiro.svg" alt="" width="24" height="24"><span>Kiro</span></button>
+    </div>
+    <div class="agent-line">
+      <div class="agent-copy" aria-live="polite">
+      <p data-panel="agent:codex"><strong>Codex</strong> Follow the current turn, model and tools. Allow or deny requests, then check the five-hour and weekly quota rings for remaining usage and reset times.</p>
+      <p data-panel="agent:claude"><strong>Claude Code</strong> Track tools, subagents, context usage and the cache countdown. For supported requests, allow once, always allow or deny.</p>
+      <p data-panel="agent:gemini_cli"><strong>Gemini CLI</strong> See the model and tool calls for each turn. Allow or deny a tool before it runs and include a reason.</p>
+      <p data-panel="agent:opencode"><strong>OpenCode</strong> See live tool activity, review permissions and answer structured questions right on the island.</p>
+      <p data-panel="agent:antigravity"><strong>Antigravity</strong> Follow sessions and subagents, check Gemini and Claude quotas separately and jump back into the workspace.</p>
+      <p data-panel="agent:cursor"><strong>Cursor</strong> Track plan limits and usage by quota window. Find a recent workspace session to pick up where you left off.</p>
+      <p data-panel="agent:workbuddy"><strong>WorkBuddy</strong> See monthly and bonus allowances separately, check the reset countdown and return to a recent workspace.</p>
+      <p data-panel="agent:kiro"><strong>Kiro</strong> Check the agent’s status and remaining credits before starting another task, or look up recent sessions.</p>
+      </div>
+      <a class="external" id="support" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md#supported-agents">Full comparison<svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a>
+    </div>
+  </section>
+<section class="wrap split tasks" id="tasks" aria-labelledby="task-title">
+  <span id="approvals" class="destination" aria-hidden="true"></span><span id="live" class="destination" aria-hidden="true"></span><span id="history" class="destination" aria-hidden="true"></span>
+  <div class="copy">
+    <p class="kicker"><i></i>Task center · Live &amp; history</p>
+    <h2 id="task-title">Who’s waiting on you?</h2>
+    <div class="flows" data-picker="flow" role="group" aria-label="Task examples">
+      <button type="button" data-choice="approve" aria-pressed="true" data-src="approve-en.jpg" data-alt="Claude Code requests permission to run npm test, showing the project, command and available choices."><svg aria-hidden="true" focusable="false"><use href="#i-ShieldCheck"/></svg><span><strong>Review requests in place</strong><span>Claude Code wants to run <code>npm test</code>? Check the project and command, then allow it once or deny it. Answer OpenCode questions here, too.</span></span></button>
+      <button type="button" data-choice="live" aria-pressed="false" data-src="live-en.jpg" data-alt="Live sessions grouped by project, with pin and return-to-terminal actions."><svg aria-hidden="true" focusable="false"><use href="#i-Pin"/></svg><span><strong>Follow live projects</strong><span>Pin a session to the island or scroll over the compact view to switch. If the original terminal is still running, jump right back.</span></span></button>
+      <button type="button" data-choice="history" aria-pressed="false" data-src="history-en.jpg" data-alt="Cross-agent history, workspace and agent filters, and resume controls."><svg aria-hidden="true" focusable="false"><use href="#i-Search"/></svg><span><strong>Find and resume a session</strong><span>Search local titles, projects and conversation text, even with just a line from an error. Filter by agent and resume a supported session.</span></span></button>
     </div>
   </div>
-  <div class="hint"><p id="stepnote" aria-live="polite"></p><button id="advance" type="button"><span></span><svg><use href="#arr"/></svg></button></div>
-  <div class="caption"><span data-zh>演示数据 · 报告按本地事件整理，不额外消耗 Token。</span><span data-en>Demo data · Local event reports use no extra model tokens.</span></div>
- </div>
+  <figure class="preview flow-shot">
+    <button class="show-image" data-zoom type="button" aria-label="Enlarge: Claude Code requests permission to run npm test, showing the project, command and available choices.">
+      <img id="flow-image" src="media/approve-en.jpg" alt="Claude Code requests permission to run npm test, showing the project, command and available choices." width="1920" height="1080" loading="lazy" decoding="async">
+      <span class="zoom-sign"><svg aria-hidden="true" focusable="false"><use href="#i-Expand"/></svg></span>
+    </button><figcaption>Select the screenshot to enlarge. Approvals and resume options vary by agent.</figcaption>
+  </figure>
 </section>
-<section class="examples wrap">
- <article>
-  <p class="kicker"><i></i><span data-zh>审批</span><span data-en>Approvals</span></p>
-  <h2><span data-zh>先看命令，再决定。</span><span data-en>Read the command first.</span></h2>
-  <p class="text"><span data-zh>Claude Code 想运行 <code>npm test</code>？在岛上核对项目和命令，再选「允许一次」或「拒绝」。</span><span data-en>Claude Code wants to run <code>npm test</code>? Check the project and command, then allow it once or deny it.</span></p>
-  <img id="approve" src="media/approve-en.jpg" loading="lazy" alt="Claude Code asks to run npm test">
- </article>
- <article>
-  <p class="kicker"><i></i><span data-zh>用量分析</span><span data-en>Usage</span></p>
-  <h2><span data-zh>这一周，还剩多少额度？</span><span data-en>How much quota is left?</span></h2>
-  <p class="text"><span data-zh>悬停看 Codex 的 5 小时和 7 天额度。打开工作台，再按模型对比估算费用和 Token 速度。</span><span data-en>Hover to check both Codex quota windows. Open the workbench to compare estimated costs and token speeds by model.</span></p>
-  <img id="usage" src="media/usage-en.png" data-art="usage" loading="lazy" alt="Usage dashboard with demo data">
- </article>
+<section class="wrap split walk" id="tour" aria-labelledby="tour-title">
+  <div class="copy">
+    <p class="kicker"><i></i>To review · Interactive demo</p>
+    <h2 id="tour-title">Finished together.<br>Reviewed one at a time.</h2>
+    <p class="text">Each completion or error Toprail sees gets its own entry. Open the Codex report, then mark it reviewed. The Gemini task stays put.</p>
+    <div class="steps" role="group" aria-label="Task walkthrough">
+      <button type="button" data-stage="0" aria-pressed="true"><b>1</b>Two to review</button>
+      <button type="button" data-stage="1" aria-pressed="false"><b>2</b>Open Codex</button>
+      <button type="button" data-stage="2" aria-pressed="false"><b>3</b>Mark reviewed</button>
+    </div>
+    <p class="aside-note">Opening a report doesn’t archive it. Marked it by mistake? Move it back from Reviewed.</p>
+  </div>
+  <div class="interactive">
+    <div class="stage-space">
+      <div id="picture">
+        <button type="button" class="report-zoom" data-zoom aria-label="Enlarge task demo image">
+          <img id="scene" src="media/queue-en.png" alt="Completed entries for Codex and Gemini." width="1324" height="466" loading="lazy">
+        </button>
+        <button id="hot" type="button" aria-label="Open the Codex report"></button>
+      </div>
+    </div>
+    <div class="hint"><p id="stepnote" aria-live="polite"></p><button id="advance" type="button"><span>Open Codex</span><svg aria-hidden="true" focusable="false"><use href="#i-ArrowRight"/></svg></button></div>
+    <p class="caption"><svg aria-hidden="true" focusable="false"><use href="#i-ShieldCheck"/></svg>Demo data · Reports use local events. No model calls or extra tokens.</p>
+  </div>
 </section>
-<section class="cta wrap"><h2><span data-zh>从你常用的助手开始。</span><span data-en>Start with the agents you use.</span></h2>
-<p class="text">Claude Code · Codex · OpenCode · Gemini CLI · Antigravity · Cursor · WorkBuddy · Kiro</p>
-<a class="support" id="support" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md"><span data-zh>各助手支持的功能不同，查看对照表</span><span data-en>Features vary by agent. See the comparison</span><svg><use href="#ext"/></svg></a>
-<div class="actions"><a class="button solid" href="https://github.com/CuO-kokomi/toprail/releases/latest"><svg><use href="#down"/></svg><span data-zh>选择系统并下载</span><span data-en>Choose your download</span></a></div></section>
+<section class="usage" id="usage" aria-labelledby="usage-title">
+  <span id="quota" class="destination" aria-hidden="true"></span><span id="cost" class="destination" aria-hidden="true"></span><span id="speed" class="destination" aria-hidden="true"></span><span id="heatmap" class="destination" aria-hidden="true"></span>
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker"><i></i>Usage analytics · Explore the data</p>
+      <h2 id="usage-title">Will your quota last? Which model is faster?</h2>
+      <p class="text">Check your remaining quota, estimated costs and request speeds, then drill down by agent, model or project.</p>
+    </div>
+    <div class="switch metrics" data-picker="metric" role="group" aria-label="Usage views">
+      <button type="button" data-choice="quota" aria-pressed="true" data-src="quota-en.jpg" data-alt="Codex has 2% left in its short window, about seven minutes at this pace. The weekly quota should last until reset."><svg aria-hidden="true" focusable="false"><use href="#i-Gauge"/></svg><span class="tab-name">Quota forecast</span><span class="tab-short">Quotas</span></button>
+      <button type="button" data-choice="usage" aria-pressed="false" data-src="usage-en.png" data-alt="Estimated spend, token counts, cache hits and mean speed by model over seven days."><svg aria-hidden="true" focusable="false"><use href="#i-ChartNoAxesColumn"/></svg><span class="tab-name">Cost &amp; cache</span><span class="tab-short">Costs</span></button>
+      <button type="button" data-choice="speed" aria-pressed="false" data-src="speed-en.jpg" data-alt="Request counts, weighted averages, medians and P90 speeds for several models over the same week."><svg aria-hidden="true" focusable="false"><use href="#i-Activity"/></svg><span class="tab-name">Token speed</span><span class="tab-short">Speed</span></button>
+      <button type="button" data-choice="calendar" aria-pressed="false" data-src="calendar-en.jpg" data-alt="A 26-week heatmap with daily output and request counts by model."><svg aria-hidden="true" focusable="false"><use href="#i-CalendarDays"/></svg><span class="tab-name">Heatmap</span><span class="tab-short">Heatmap</span></button>
+    </div>
+    <div class="usage-body">
+      <figure class="preview">
+    <button class="show-image" data-zoom type="button" aria-label="Enlarge: Codex has 2% left in its short window, about seven minutes at this pace. The weekly quota should last until reset.">
+      <img id="metric-image" src="media/quota-en.jpg" alt="Codex has 2% left in its short window, about seven minutes at this pace. The weekly quota should last until reset." width="1640" height="922" loading="lazy" decoding="async">
+      <span class="zoom-sign"><svg aria-hidden="true" focusable="false"><use href="#i-Expand"/></svg></span>
+    </button><figcaption>Sample data · Select the screenshot to enlarge</figcaption>
+  </figure>
+      <div class="metric-story" aria-live="polite">
+        <article data-panel="metric:quota">
+          <h3>Will that last 2% get you to reset?</h3>
+          <p>Select a quota ring for the five-hour or weekly window. Once it has enough samples, Toprail estimates when you’ll run out based on recent usage.</p>
+          <div class="readout">
+            <div><span>5 hours · 2% left</span><strong>~7 minutes left</strong></div>
+            <div><span>7 days · 69% left</span><strong>On track for reset</strong></div>
+          </div>
+        </article>
+        <article data-panel="metric:usage">
+          <h3>Where did this week’s tokens go?</h3>
+          <p>Choose today, the last 7 or 30 days. Break down usage by project, agent or model. Open the cost and token totals for trends and cache details.</p>
+          <div class="readout">
+            <div><span>7 days · Estimated cost</span><strong>$86.42</strong></div>
+            <div><span>Cache hit rate</span><strong>82.3%</strong></div>
+          </div>
+          <small>Estimates use local records and known prices, not your subscription bill.</small>
+        </article>
+        <article data-panel="metric:speed">
+          <h3>Fast output, slow to start?</h3>
+          <p>Compare weighted mean, median and P90 speeds for Codex and Claude Code. Open a model to see output, duration and estimated time to first token for up to 24 recent requests.</p>
+          <div class="switch timing" data-picker="timing" role="group" aria-label="Compare timing methods">
+      <button type="button" data-choice="speed" aria-pressed="true" data-src="speed-en.jpg" data-alt="Request counts, weighted averages, medians and P90 speeds for several models over the same week.">All models</button>
+      <button type="button" data-choice="model" aria-pressed="false" data-src="model-en.jpg" data-alt="41 gpt-5.4 requests, about 70.3 tok/s from the first estimated output token.">Generation</button>
+      <button type="button" data-choice="wait" aria-pressed="false" data-src="wait-en.jpg" data-alt="The same 41 requests at about 64.5 tok/s including time to first token.">With wait</button>
+    </div>
+          <p class="speed-meter" data-panel="timing:speed"><strong>73.4 <span>tok/s</span></strong>Weighted mean · 109 requests in 7 days</p>
+          <p class="speed-meter" data-panel="timing:model"><strong>70.3 <span>tok/s</span></strong>gpt-5.4 · 41 requests, from first output</p>
+          <p class="speed-meter" data-panel="timing:wait"><strong>64.5 <span>tok/s</span></strong>Same requests, timed from request start</p>
+        </article>
+        <article data-panel="metric:calendar">
+          <h3>Find your busiest day.</h3>
+          <p>Switch between output tokens and request counts across 26 weeks. Filter by model or choose a day to see which models drove the spike.</p>
+          <div class="readout">
+            <div><span>Active days</span><strong>132 days</strong></div>
+            <div><span>Longest streak</span><strong>32 days</strong></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="widgets" class="wrap widgets" aria-labelledby="widgets-title">
+  <span id="themes" class="destination" aria-hidden="true"></span><span id="dev" class="destination" aria-hidden="true"></span><span id="tools" class="destination" aria-hidden="true"></span>
+  <div class="section-head">
+    <p class="kicker"><i></i>Desktop island · Six themes</p>
+    <h2 id="widgets-title">11 widgets. Keep the ones you use.</h2>
+    <p class="text">Select the center of the island to expand it. Drag widgets to reorder them; hiding a widget pauses its polling. Try three sample layouts below.</p>
+  </div>
+  <div class="switch layouts" data-picker="layout" role="group" aria-label="Example widget layouts">
+      <button type="button" data-choice="code" aria-pressed="true"><svg aria-hidden="true" focusable="false"><use href="#i-Layers"/></svg>Track tasks</button>
+      <button type="button" data-choice="dev" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#i-SquareTerminal"/></svg>Local dev</button>
+      <button type="button" data-choice="desk" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#i-Timer"/></svg>Desktop tools</button>
+    </div>
+  <div class="rail-box" data-finish="ice">
+    <section class="rail-scroll" tabindex="0" aria-label="Widget preview. Scroll horizontally on small screens.">
+      <div class="rail-stage">
+        <figure class="preview rail-shot">
+    <button class="show-image" data-zoom type="button" aria-label="Enlarge: Ice Mist: agents, usage, sessions, Git and system widgets.">
+      <img id="rail-image" src="media/rail-code-ice-en.jpg" alt="Ice Mist: agents, usage, sessions, Git and system widgets." width="1844" height="364" loading="lazy" decoding="async">
+      <span class="zoom-sign"><svg aria-hidden="true" focusable="false"><use href="#i-Expand"/></svg></span>
+    </button>
+  </figure>
+      </div>
+    </section>
+    <p class="rail-mobile-hint">Swipe to explore · Tap to enlarge</p>
+    <div class="finishes" data-picker="finish" role="group" aria-label="Theme preview">
+      <button type="button" data-choice="ice" aria-pressed="true"><i aria-hidden="true"></i>Ice Mist</button>
+      <button type="button" data-choice="light" aria-pressed="false"><i aria-hidden="true"></i>Light Frost</button>
+      <button type="button" data-choice="frosted" aria-pressed="false"><i aria-hidden="true"></i>Frosted</button>
+      <button type="button" data-choice="obsidian" aria-pressed="false"><i aria-hidden="true"></i>Obsidian</button>
+      <button type="button" data-choice="pure-black" aria-pressed="false"><i aria-hidden="true"></i>Pitch Black</button>
+      <button type="button" data-choice="clear" aria-pressed="false"><i aria-hidden="true"></i>Clear</button>
+    </div>
+  </div>
+  <div class="catalog">
+    <dl data-catalog="code">
+      <div class="widget" data-widget="code">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Bot"/></svg>Agents &amp; approvals</dt>
+        <dd>See tools, subagents, context usage and time left on the cache.</dd>
+      </div>
+      <div class="widget" data-widget="code">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Gauge"/></svg>Usage &amp; cost</dt>
+        <dd>Check resets or open analytics for the selected date range.</dd>
+      </div>
+      <div class="widget" data-widget="code">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-History"/></svg>Sessions</dt>
+        <dd>Search across agents and resume past work.</dd>
+      </div>
+    </dl>
+    <dl data-catalog="dev">
+      <div class="widget" data-widget="dev">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-GitBranch"/></svg>Git status</dt>
+        <dd>Follow the active project’s branch, commits and changed files.</dd>
+      </div>
+      <div class="widget" data-widget="dev">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Cpu"/></svg>System</dt>
+        <dd>Watch CPU, memory and network throughput.</dd>
+      </div>
+      <div class="widget" data-widget="dev">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Network"/></svg>Ports</dt>
+        <dd>What’s on port 3000? Inspect the process, visit localhost or confirm before stopping it.</dd>
+      </div>
+      <div class="widget" data-widget="dev">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Box"/></svg>Docker</dt>
+        <dd>Start, stop or restart containers. Podman, OrbStack and Colima work too.</dd>
+      </div>
+    </dl>
+    <dl data-catalog="desk">
+      <div class="widget" data-widget="desk">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Timer"/></svg>Focus timer</dt>
+        <dd>Use a stopwatch, countdown or Pomodoro timer with desktop alerts.</dd>
+      </div>
+      <div class="widget" data-widget="desk">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-ClipboardList"/></svg>Clipboard</dt>
+        <dd>Opt in to keep 30 recent items in memory. Search, pin, pause or clear them.</dd>
+      </div>
+      <div class="widget" data-widget="desk">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Languages"/></svg>Translator</dt>
+        <dd>Translate selected text or an error in a screenshot.</dd>
+      </div>
+      <div class="widget" data-widget="desk">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Rocket"/></svg>Quick Launch</dt>
+        <dd>Set up eight shortcuts to terminals, editors, links or project folders.</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="appearance" id="appearance">
+    <p><svg aria-hidden="true" focusable="false"><use href="#i-Palette"/></svg><span><strong>Match or mix themes.</strong> The compact capsule follows the panel by default or uses its own finish. Dock it for agent and status icons, or hover in floating mode to see quotas.</span></p>
+    <p><svg aria-hidden="true" focusable="false"><use href="#i-SlidersHorizontal"/></svg><span><strong>Choose the center text.</strong> Show the project, model, elapsed time or latest speed. Customize four status labels. Approvals, questions, errors and completions take priority.</span></p>
+  </div>
+</section>
+<section class="translator wrap split" id="translate" aria-labelledby="translate-title">
+  <div class="copy">
+    <p class="kicker"><i></i>Developer translation · Shortcuts</p>
+    <h2 id="translate-title">Select an error. Translate it in place.</h2>
+    <p class="text">Select a line in your terminal or copy a paragraph from the docs. Translate with a shortcut, or capture text from an image on macOS and Windows.</p>
+    <div class="switch os" data-picker="os" role="group" aria-label="Default shortcuts by operating system">
+      <button type="button" data-choice="mac" aria-pressed="true">macOS</button>
+      <button type="button" data-choice="windows" aria-pressed="false">Windows</button>
+      <button type="button" data-choice="linux" aria-pressed="false">Linux</button>
+    </div>
+    <div class="shortcuts" aria-live="polite">
+      <div data-panel="os:mac">
+        <h3 class="fallback-platform">macOS</h3>
+        <dl class="keys"><div><dt>Translate a selection or clipboard</dt><dd><span class="keycaps"><span class="sr-only">Option + D</span><kbd aria-hidden="true">⌥</kbd> <kbd aria-hidden="true">D</kbd></span></dd></div><div><dt>Open the translator</dt><dd><span class="keycaps"><span class="sr-only">Option + A</span><kbd aria-hidden="true">⌥</kbd> <kbd aria-hidden="true">A</kbd></span></dd></div><div><dt>Translate a screenshot</dt><dd><span class="keycaps"><span class="sr-only">Option + S</span><kbd aria-hidden="true">⌥</kbd> <kbd aria-hidden="true">S</kbd></span></dd></div><div><dt>Toggle command palette</dt><dd><span class="keycaps"><span class="sr-only">Shift + Command + K</span><kbd aria-hidden="true">⇧</kbd> <kbd aria-hidden="true">⌘</kbd> <kbd aria-hidden="true">K</kbd></span></dd></div></dl>
+      </div>
+      <div data-panel="os:windows">
+        <h3 class="fallback-platform">Windows</h3>
+        <dl class="keys"><div><dt>Translate a selection or clipboard</dt><dd><span class="keycaps"><span class="sr-only">Alt + D</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">D</kbd></span></dd></div><div><dt>Open the translator</dt><dd><span class="keycaps"><span class="sr-only">Alt + A</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">A</kbd></span></dd></div><div><dt>Translate a screenshot</dt><dd><span class="keycaps"><span class="sr-only">Alt + S</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">S</kbd></span></dd></div><div><dt>Toggle command palette</dt><dd><span class="keycaps"><span class="sr-only">Ctrl + Shift + K</span><kbd aria-hidden="true">Ctrl</kbd> <kbd aria-hidden="true">Shift</kbd> <kbd aria-hidden="true">K</kbd></span></dd></div></dl>
+      </div>
+      <div data-panel="os:linux">
+        <h3 class="fallback-platform">Linux</h3>
+        <dl class="keys"><div><dt>Translate a selection or clipboard</dt><dd><span class="keycaps"><span class="sr-only">Alt + D</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">D</kbd></span></dd></div><div><dt>Open the translator</dt><dd><span class="keycaps"><span class="sr-only">Alt + A</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">A</kbd></span></dd></div><div><dt>Toggle command palette</dt><dd><span class="keycaps"><span class="sr-only">Ctrl + Shift + K</span><kbd aria-hidden="true">Ctrl</kbd> <kbd aria-hidden="true">Shift</kbd> <kbd aria-hidden="true">K</kbd></span></dd></div></dl>
+      </div>
+    </div>
+    <p class="caption">Change or disable individual shortcuts in Settings.</p>
+  </div>
+  <div class="translation-view">
+    <figure class="preview">
+    <button class="show-image" data-zoom type="button" aria-label="Enlarge: Toprail translates English into Simplified Chinese, with copy and read-aloud controls.">
+      <img id="translate-image" src="media/translate-en.jpg" alt="Toprail translates English into Simplified Chinese, with copy and read-aloud controls." width="1640" height="922" loading="lazy" decoding="async">
+      <span class="zoom-sign"><svg aria-hidden="true" focusable="false"><use href="#i-Expand"/></svg></span>
+    </button>
+  </figure>
+    <p class="tools-note"><strong>Stay on the island or open a floating window.</strong> Start with FreeInstant without setup, bring an API key, connect Ollama or LM Studio, or use an installed Claude or Codex CLI.</p>
+  </div>
+</section>
+<section class="getting" id="start" aria-labelledby="start-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker"><i></i>Get started · macOS / Windows / Linux</p>
+      <h2 id="start-title">Start with the agent you already use.</h2>
+    </div>
+    <ol class="start-steps">
+      <li><span>1</span><div><h3>Install Toprail</h3><p>macOS: DMG for Apple silicon or Intel. Windows x64: EXE or MSI. Linux: AppImage for amd64, or DEB for amd64 and arm64.</p></div></li>
+      <li><span>2</span><div><h3>Check your integrations</h3><p>Toprail detects installed agents on first launch. Open Hook Doctor to check local connections and manage your integrations.</p></div></li>
+      <li><span>3</span><div><h3>Run a task as usual</h3><p>Open your terminal or editor. Hover for progress, select a ring for reset times or open the center for widgets and the workbench.</p></div></li>
+    </ol>
+    <div class="actions">
+      <a class="button solid" href="https://github.com/CuO-kokomi/toprail/releases/latest"><svg aria-hidden="true" focusable="false"><use href="#i-Download"/></svg>Download on GitHub</a>
+      <a class="button play" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md#download--quick-start"><svg aria-hidden="true" focusable="false"><use href="#i-BookOpen"/></svg>Install guide</a>
+    </div>
+  </div>
+</section>
+<section class="faq wrap" id="faq" aria-labelledby="faq-title">
+  <div>
+    <h2 id="faq-title">FAQ</h2>
+    <a class="external" href="https://github.com/CuO-kokomi/toprail/issues">Report an issue<svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a>
+  </div>
+  <div class="questions">
+    <details><summary>How do I know an agent is connected?<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>Hook Doctor distinguishes detected apps, configuration and live activity. A configured hook does not mean a session is running. Preview changes before installing or removing hooks. In a terminal, use <code>toprail install --dry-run</code> to preview or <code>toprail doctor</code> to check.</p></details>
+    <details><summary>Do reports cost tokens? Can I undo a review?<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>No. Reports summarize local events such as elapsed time, observed tool calls and recent output. Opening one never archives it. In Reviewed, you can move up to 100 entries from the last 30 days back to To review.</p></details>
+    <details><summary>Which sessions can I resume?<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>Resume supported Codex, Claude Code, Gemini CLI and OpenCode sessions from local history. Antigravity and WorkBuddy can reopen a workspace. Cursor and Kiro show recent sessions. <a class="external" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md#supported-agents">Compare agents<svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a></p></details>
+    <details><summary>Why might forecasts or speeds be missing?<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>A forecast needs three distinct usage readings in one window, at least a one-point change and at least 10 minutes of history (one hour for weekly limits). Sampling restarts after reset. Speed estimates use Codex and Claude Code logs for requests with at least 200 output tokens and reliable timing of up to 10 minutes. Missing data doesn’t mean zero usage.</p></details>
+    <details><summary>Do I need an account? What leaves my computer?<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>Toprail needs no account and collects no usage analytics. Its session index stays on your machine. Clipboard history is off by default and stays in memory when enabled. Update checks contact the release service. Online translation sends the selected text to your provider. A local CLI may also call a cloud service. For offline translation, use a model running locally in Ollama or LM Studio.</p></details>
+    <details><summary>Why does macOS say the app is damaged?<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>The v1.4.2 community build is not notarized by Apple. Check that the download came from GitHub Releases and verify it against the accompanying SHA256SUMS.txt. <a class="external" href="https://github.com/CuO-kokomi/toprail/blob/main/README.md#download--quick-start">Installation and verification<svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a></p></details>
+    <details><summary>Which interface languages are available?<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>Toprail follows your system language on first launch. Choose English, 简体中文, 繁體中文, 日本語, 한국어, Deutsch, Français, Español, Português or Русский in Settings.</p></details>
+  </div>
+</section>
 </main>
-<footer class="wrap"><span>Toprail · MIT</span><div><a href="https://github.com/CuO-kokomi/toprail/issues"><span data-zh>反馈问题</span><span data-en>Report an issue</span></a><a href="https://github.com/CuO-kokomi/toprail">GitHub</a></div></footer>
-<dialog id="player" aria-label="Toprail 15-second demo"><div class="bar"><b>Toprail · 15s</b><a id="save" download href="media/toprail-demo-en.mp4"><span data-zh>保存视频</span><span data-en>Save video</span></a><button type="button" id="close" aria-label="Close"><svg><use href="#x"/></svg></button></div>
-<video id="video" controls playsinline muted preload="none"></video></dialog>
-<noscript><p><a href="media/toprail-demo-en.mp4">视频演示</a> · <a href="media/toprail-demo-en.mp4">Video demo</a></p></noscript>
-<script src="site.js"></script>
-</body></html>
+<footer class="wrap">
+  <span><img src="media/icon.png" width="31" height="31" alt="">Toprail <b>·</b> <a href="https://github.com/CuO-kokomi/toprail/blob/main/LICENSE">MIT</a></span>
+  <div>
+    <a href="https://github.com/CuO-kokomi/toprail/blob/main/README.md">Docs</a>
+    <a href="https://github.com/CuO-kokomi/toprail/blob/main/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/CuO-kokomi/toprail">GitHub</a>
+    <a class="to-top" href="#hero" aria-label="Back to top"><svg aria-hidden="true" focusable="false"><use href="#i-ArrowUp"/></svg></a>
+  </div>
+</footer>
+<dialog id="player" aria-label="Toprail 15-second demo">
+  <div class="bar"><b>Toprail · 15s</b><a id="save" download href="media/toprail-demo-en.mp4">Save video</a><button type="button" id="close" aria-label="Close" data-dismiss><svg aria-hidden="true" focusable="false"><use href="#i-X"/></svg></button></div>
+  <video id="video" controls playsinline muted preload="none"></video>
+</dialog>
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <div class="bar"><b id="viewer-title">Interface preview</b>
+    <button id="magnify" type="button" aria-label="Toggle zoom" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#i-ZoomIn"/></svg><svg aria-hidden="true" focusable="false"><use href="#i-ZoomOut"/></svg></button>
+    <button type="button" aria-label="Close" data-dismiss><svg aria-hidden="true" focusable="false"><use href="#i-X"/></svg></button>
+  </div>
+  <section class="scroll-view" tabindex="0" aria-label="Screenshot, scroll to pan when enlarged"></section>
+</dialog>
+<noscript><p class="wrap"><a href="media/toprail-demo-en.mp4">Watch the 15-second demo</a> · <a href="https://github.com/CuO-kokomi/toprail/blob/main/README.md">Full documentation</a></p></noscript>
+</body>
+</html>

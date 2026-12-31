@@ -1,10 +1,10 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Toprail · 给 AI 编程助手的桌面灵动岛</title>
-<meta name="description" content="用 Toprail 在屏幕顶部查看 Codex、Claude Code 等编程助手的进度、审批与额度。完成的任务逐条留在待回看中，支持 macOS、Windows 和 Linux。">
+<meta name="description" content="Toprail 是面向 Codex、Claude Code 等 8 个编程助手的开源桌面灵动岛。处理审批、回看任务、恢复会话，查看额度预测、费用、Token 速度和热力图。还有截图翻译与 11 个小组件，支持 macOS、Windows 和 Linux。">
 <link rel="canonical" href="https://cuo-kokomi.github.io/toprail/">
 <link rel="alternate" hreflang="zh-Hans" href="https://cuo-kokomi.github.io/toprail/">
 <link rel="alternate" hreflang="en" href="https://cuo-kokomi.github.io/toprail/en.html">
@@ -14,7 +14,7 @@
 <meta property="og:url" content="https://cuo-kokomi.github.io/toprail/">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="Toprail · 给 AI 编程助手的桌面灵动岛">
-<meta property="og:description" content="用 Toprail 在屏幕顶部查看 Codex、Claude Code 等编程助手的进度、审批与额度。完成的任务逐条留在待回看中，支持 macOS、Windows 和 Linux。">
+<meta property="og:description" content="Toprail 是面向 Codex、Claude Code 等 8 个编程助手的开源桌面灵动岛。处理审批、回看任务、恢复会话，查看额度预测、费用、Token 速度和热力图。还有截图翻译与 11 个小组件，支持 macOS、Windows 和 Linux。">
 <meta property="og:image" content="https://cuo-kokomi.github.io/toprail/media/toprail-zh.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1280">
@@ -22,84 +22,444 @@
 <meta property="og:image:alt" content="Toprail 桌面灵动岛显示 Claude 的当前状态和两个额度窗口。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Toprail · 给 AI 编程助手的桌面灵动岛">
-<meta name="twitter:description" content="用 Toprail 在屏幕顶部查看 Codex、Claude Code 等编程助手的进度、审批与额度。完成的任务逐条留在待回看中，支持 macOS、Windows 和 Linux。">
+<meta name="twitter:description" content="Toprail 是面向 Codex、Claude Code 等 8 个编程助手的开源桌面灵动岛。处理审批、回看任务、恢复会话，查看额度预测、费用、Token 速度和热力图。还有截图翻译与 11 个小组件，支持 macOS、Windows 和 Linux。">
 <meta name="twitter:image" content="https://cuo-kokomi.github.io/toprail/media/toprail-zh.png">
 <meta name="twitter:image:alt" content="Toprail 桌面灵动岛显示 Claude 的当前状态和两个额度窗口。">
 <meta name="theme-color" content="#f5f9ff">
-<link rel="icon" href="media/icon.png"><link rel="stylesheet" href="sky.css"><link rel="stylesheet" href="site.css">
-<script>if(location.hash==='#en'||location.hash==='#zh')document.documentElement.lang=location.hash==='#en'?'en':'zh-CN'</script>
+<link rel="icon" href="media/icon.png">
+<link rel="stylesheet" href="sky.css">
+<link rel="stylesheet" href="site.css?v=93ddc6a9b8">
+<link rel="license" href="LICENSE">
+<script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Toprail",
+  "url": "https://cuo-kokomi.github.io/toprail/",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": [
+    "macOS",
+    "Windows",
+    "Linux"
+  ],
+  "description": "Toprail 是面向 Codex、Claude Code 等 8 个编程助手的开源桌面灵动岛。处理审批、回看任务、恢复会话，查看额度预测、费用、Token 速度和热力图。还有截图翻译与 11 个小组件，支持 macOS、Windows 和 Linux。",
+  "license": "https://github.com/CuO-kokomi/toprail/blob/main/LICENSE",
+  "downloadUrl": "https://github.com/CuO-kokomi/toprail/releases/latest",
+  "sameAs": "https://github.com/CuO-kokomi/toprail",
+  "image": "https://cuo-kokomi.github.io/toprail/media/toprail-zh.png",
+  "featureList": [
+    "多助手任务中心",
+    "权限审批",
+    "会话搜索和恢复",
+    "额度预测",
+    "Token 速度和热力图",
+    "11 个桌面组件",
+    "截图和划词翻译"
+  ]
+}</script>
+<script>
+  // Keep existing #en and #zh bookmarks working on both Pages and disk.
+  if (location.hash === '#en' || location.hash === '#zh') {
+    const file = location.hash === '#en' ? 'en.html' : 'index.html';
+    location.replace(file);
+  }
+</script>
+<script defer src="site.js?v=93ddc6a9b8"></script>
+<noscript><style>
+  #nav-switch, .logos, .switch, .finishes, #watch, #hot, .steps, .hint, .rail-mobile-hint, .zoom-sign, .rule { display: none }
+  .flows button, [data-zoom], #capsule { pointer-events: none }
+  .agent-copy p { line-height: 1.7 }
+  .usage-body { align-items: start }
+  .shortcuts h3 { margin-top: 24px }
+</style></noscript>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-<symbol id="arr" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
-<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3c0 1 .7 2 2 2h12c1.3 0 2-1 2-2v-3"/></symbol>
-<symbol id="ext" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
-<symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12z" fill="currentColor" stroke="none"/></symbol>
-<symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.5 7M4 4v6h6"/></symbol>
-<symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+<a class="skip" href="#main">跳到主要内容</a>
+<!-- Line icons: Lucide. See media/lucide-license.txt. -->
+<svg class="symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-Activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></symbol>
+  <symbol id="i-ArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></symbol>
+  <symbol id="i-ArrowUp" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></symbol>
+  <symbol id="i-ArrowUpRight" viewBox="0 0 24 24"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></symbol>
+  <symbol id="i-BookOpen" viewBox="0 0 24 24"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></symbol>
+  <symbol id="i-Bot" viewBox="0 0 24 24"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></symbol>
+  <symbol id="i-Box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5"></path><path d="M12 22V12"></path></symbol>
+  <symbol id="i-CalendarDays" viewBox="0 0 24 24"><path d="M8 2v4"></path><path d="M16 2v4"></path><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M3 10h18"></path><path d="M8 14h.01"></path><path d="M12 14h.01"></path><path d="M16 14h.01"></path><path d="M8 18h.01"></path><path d="M12 18h.01"></path><path d="M16 18h.01"></path></symbol>
+  <symbol id="i-ChartNoAxesColumn" viewBox="0 0 24 24"><line x1="18" x2="18" y1="20" y2="10"></line><line x1="12" x2="12" y1="20" y2="4"></line><line x1="6" x2="6" y1="20" y2="14"></line></symbol>
+  <symbol id="i-ChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+  <symbol id="i-ClipboardList" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M12 11h4"></path><path d="M12 16h4"></path><path d="M8 11h.01"></path><path d="M8 16h.01"></path></symbol>
+  <symbol id="i-Cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"></rect><rect width="6" height="6" x="9" y="9" rx="1"></rect><path d="M15 2v2"></path><path d="M15 20v2"></path><path d="M2 15h2"></path><path d="M2 9h2"></path><path d="M20 15h2"></path><path d="M20 9h2"></path><path d="M9 2v2"></path><path d="M9 20v2"></path></symbol>
+  <symbol id="i-Download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" x2="12" y1="15" y2="3"></line></symbol>
+  <symbol id="i-Expand" viewBox="0 0 24 24"><path d="m15 15 6 6"></path><path d="m15 9 6-6"></path><path d="M21 16.2V21h-4.8"></path><path d="M21 7.8V3h-4.8"></path><path d="M3 16.2V21h4.8"></path><path d="m3 21 6-6"></path><path d="M3 7.8V3h4.8"></path><path d="M9 9 3 3"></path></symbol>
+  <symbol id="i-Gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"></path><path d="M3.34 19a10 10 0 1 1 17.32 0"></path></symbol>
+  <symbol id="i-GitBranch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></symbol>
+  <symbol id="i-History" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></symbol>
+  <symbol id="i-Languages" viewBox="0 0 24 24"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></symbol>
+  <symbol id="i-Layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></symbol>
+  <symbol id="i-Menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></symbol>
+  <symbol id="i-Network" viewBox="0 0 24 24"><rect x="16" y="16" width="6" height="6" rx="1"></rect><rect x="2" y="16" width="6" height="6" rx="1"></rect><rect x="9" y="2" width="6" height="6" rx="1"></rect><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"></path><path d="M12 12V8"></path></symbol>
+  <symbol id="i-Palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path></symbol>
+  <symbol id="i-Pin" viewBox="0 0 24 24"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></symbol>
+  <symbol id="i-Play" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-Rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"></path><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path></symbol>
+  <symbol id="i-Search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></symbol>
+  <symbol id="i-ShieldCheck" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></symbol>
+  <symbol id="i-SlidersHorizontal" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"></line><line x1="10" x2="3" y1="4" y2="4"></line><line x1="21" x2="12" y1="12" y2="12"></line><line x1="8" x2="3" y1="12" y2="12"></line><line x1="21" x2="16" y1="20" y2="20"></line><line x1="12" x2="3" y1="20" y2="20"></line><line x1="14" x2="14" y1="2" y2="6"></line><line x1="8" x2="8" y1="10" y2="14"></line><line x1="16" x2="16" y1="18" y2="22"></line></symbol>
+  <symbol id="i-SquareTerminal" viewBox="0 0 24 24"><path d="m7 11 2-2-2-2"></path><path d="M11 13h4"></path><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect></symbol>
+  <symbol id="i-Timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"></line><line x1="12" x2="15" y1="14" y2="11"></line><circle cx="12" cy="14" r="8"></circle></symbol>
+  <symbol id="i-X" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+  <symbol id="i-ZoomIn" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" x2="16.65" y1="21" y2="16.65"></line><line x1="11" x2="11" y1="8" y2="14"></line><line x1="8" x2="14" y1="11" y2="11"></line></symbol>
+  <symbol id="i-ZoomOut" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" x2="16.65" y1="21" y2="16.65"></line><line x1="8" x2="14" y1="11" y2="11"></line></symbol>
 </svg>
-<header id="hero">
-<div class="sky" aria-hidden="true"><div class="grid"></div><div class="aura"></div><div class="left"></div><div class="right"></div></div>
-<nav class="wrap">
- <a class="brand" href="https://github.com/CuO-kokomi/toprail"><img src="media/icon.png" width="44" height="44" alt="">Toprail</a>
- <div class="nav-right"><a id="guide" class="docs" href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md"><span data-zh>使用说明</span><span data-en>Docs</span></a>
- <a class="gh" href="https://github.com/CuO-kokomi/toprail">GitHub <svg><use href="#ext"/></svg></a>
- <a id="lang" href="en.html"><span data-zh lang="en">English</span><span data-en lang="zh-CN">中文</span></a></div>
-</nav>
-<div class="intro wrap">
- <button id="capsule" type="button" aria-pressed="true" aria-label="切换演示胶囊" title="切换演示胶囊"><img class="tiny" alt="" data-art="compact"><img class="long" data-art="island" src="media/island-zh.png" alt="Codex · 待输入 · 5 小时与 7 天额度"></button>
- <h1><span data-zh>任务跑完了，<br class="sm">你<span class="teal">都看过了吗？</span></span><span data-en>Your agents finished.<br><span class="teal">Did you miss one?</span></span></h1>
- <p class="lead"><span data-zh>Toprail 把 Codex、Claude Code 等助手的进度、额度和审批放在屏幕顶部。<br class="wide">同时跑完的任务，留在「待回看」里，等你逐条处理。</span><span data-en>Check Codex and Claude Code progress, quotas and approvals at the top of your screen. Finished tasks stay in your inbox until you mark them reviewed.</span></p>
- <div class="actions"><a href="https://github.com/CuO-kokomi/toprail/releases/latest" class="button solid"><svg><use href="#down"/></svg><span data-zh>下载 Toprail</span><span data-en>Get Toprail</span></a>
- <button class="button play" id="watch" type="button"><svg><use href="#play"/></svg><span data-zh>看 15 秒演示</span><span data-en>Watch 15s demo</span></button></div>
- <p class="platforms">macOS &nbsp; · &nbsp; Windows &nbsp; · &nbsp; Linux <em></em> <a href="https://github.com/CuO-kokomi/toprail/blob/main/LICENSE"><span data-zh>MIT 开源</span><span data-en>Open source · MIT</span></a></p>
+<div class="mast">
+  <nav class="wrap" aria-label="主导航">
+    <a class="brand" href="#hero"><img src="media/icon.png" width="44" height="44" alt="">Toprail</a>
+    <div class="nav-pages" id="nav-links">
+      <a href="#agents">支持的助手</a>
+      <a href="#tasks">任务中心</a>
+      <a href="#usage">用量分析</a>
+      <a href="#widgets">小组件</a>
+      <a href="#translate">翻译</a>
+      <a href="#start">快速上手</a>
+      <a class="nav-docs" href="#faq">常见问题</a>
+      <a class="nav-docs" href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md">使用说明 <svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a>
+    </div>
+    <div class="nav-right">
+      <a id="guide" class="docs" href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md">使用说明</a>
+      <a class="gh" href="https://github.com/CuO-kokomi/toprail">GitHub <svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a>
+      <a id="lang" hreflang="en" lang="en" aria-label="Switch to English" href="en.html">English</a>
+      <button id="nav-switch" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="导航菜单"><svg aria-hidden="true" focusable="false"><use href="#i-Menu"/></svg><svg aria-hidden="true" focusable="false"><use href="#i-X"/></svg></button>
+    </div>
+  </nav>
 </div>
-</header>
-<main>
-<section class="walk wrap" id="tour">
- <div class="copy">
-  <p class="kicker"><i></i><span data-zh>任务中心 · 互动演示</span><span data-en>Task center · Try it</span></p>
-  <h2><span data-zh>点开看过，<br>不等于处理完。</span><span data-en>Seen isn’t <br>reviewed.</span></h2>
-  <p class="text"><span data-zh>Codex 和 Gemini 都跑完了。试试先展开 Codex 的报告，再点「标记处理」。还没看的那条，会继续等你。</span><span data-en>Codex and Gemini just finished. Open the Codex report and mark it reviewed. The Gemini task stays put.</span></p>
-  <div class="steps" role="group" aria-label="任务演示">
-    <button type="button" data-stage="0" aria-pressed="true"><b>1</b><span data-zh>两条待回看</span><span data-en>Inbox</span></button>
-    <button type="button" data-stage="1" aria-pressed="false"><b>2</b><span data-zh>展开 Codex</span><span data-en>Open Codex</span></button>
-    <button type="button" data-stage="2" aria-pressed="false"><b>3</b><span data-zh>标记处理</span><span data-en>Review</span></button>
+<header id="hero">
+  <div class="sky" aria-hidden="true"><div class="grid"></div><div class="aura"></div><div class="left"></div><div class="right"></div></div>
+  <div class="intro wrap">
+    <button id="capsule" type="button" aria-pressed="true" aria-label="收起或拉伸演示胶囊" title="点击切换极简态和拉伸态">
+      <img class="tiny" alt="" width="312" height="144" src="media/compact-zh.png">
+      <img class="long" src="media/island-zh.png" width="1168" height="168" fetchpriority="high" alt="Codex 待输入，5 小时额度剩 2%，7 天额度剩 69%。">
+    </button>
+    <h1>八个 AI 助手，<br class="narrow"><span>一座灵动岛。</span></h1>
+    <p class="lead">Toprail 把 Codex、Claude Code 等编程助手的进度、审批和额度放在屏幕顶部。<br class="wide">不用来回切换终端，也知道谁在等你、哪些任务还没回看。</p>
+    <div class="actions">
+      <a href="https://github.com/CuO-kokomi/toprail/releases/latest" class="button solid"><svg aria-hidden="true" focusable="false"><use href="#i-Download"/></svg>下载 Toprail</a>
+      <noscript><a class="button play" href="media/toprail-demo-zh.mp4"><svg aria-hidden="true" focusable="false"><use href="#i-Play"/></svg>看 15 秒演示</a></noscript>
+      <button class="button play" id="watch" type="button"><svg aria-hidden="true" focusable="false"><use href="#i-Play"/></svg>看 15 秒演示</button>
+    </div>
+    <p class="platforms"><a href="#start">macOS <b>·</b> Windows <b>·</b> Linux</a> <em></em><a href="https://github.com/CuO-kokomi/toprail/blob/main/LICENSE">MIT 开源</a></p>
   </div>
- </div>
- <div class="interactive">
-  <div class="stage-space">
-    <div id="picture">
-     <img id="scene" src="media/queue-zh.png" alt="Codex 和 Gemini 两条已完成的任务">
-     <button id="hot" type="button" aria-label="展开 Codex 报告"></button>
+</header>
+<main id="main">
+<section class="agents wrap" id="agents" aria-labelledby="agent-title">
+    <h2 id="agent-title" class="rule">选择助手，查看支持的功能</h2>
+    <div class="logos" data-picker="agent" role="group" aria-label="编程助手">
+      <button type="button" data-choice="codex" aria-pressed="true"><img src="media/agent-codex.png" alt="" width="24" height="24"><span>Codex</span></button>
+      <button type="button" data-choice="claude" aria-pressed="false"><img src="media/agent-claude.png" alt="" width="24" height="24"><span>Claude Code</span></button>
+      <button type="button" data-choice="gemini_cli" aria-pressed="false"><img src="media/agent-gemini_cli.svg" alt="" width="24" height="24"><span>Gemini CLI</span></button>
+      <button type="button" data-choice="opencode" aria-pressed="false"><img src="media/agent-opencode.svg" alt="" width="24" height="24"><span>OpenCode</span></button>
+      <button type="button" data-choice="antigravity" aria-pressed="false"><img src="media/agent-antigravity.png" alt="" width="24" height="24"><span>Antigravity</span></button>
+      <button type="button" data-choice="cursor" aria-pressed="false"><img src="media/agent-cursor.svg" alt="" width="24" height="24"><span>Cursor</span></button>
+      <button type="button" data-choice="workbuddy" aria-pressed="false"><img src="media/agent-workbuddy.png" alt="" width="24" height="24"><span>WorkBuddy</span></button>
+      <button type="button" data-choice="kiro" aria-pressed="false"><img src="media/agent-kiro.svg" alt="" width="24" height="24"><span>Kiro</span></button>
+    </div>
+    <div class="agent-line">
+      <div class="agent-copy" aria-live="polite">
+      <p data-panel="agent:codex"><strong>Codex</strong> 查看模型、当前轮次和工具调用，允许或拒绝请求。点额度环查看 5 小时和 7 天的余量与重置时间。</p>
+      <p data-panel="agent:claude"><strong>Claude Code</strong> 跟进工具和子智能体，留意上下文占用和缓存倒计时。工具请求可选允许一次、始终允许或拒绝。</p>
+      <p data-panel="agent:gemini_cli"><strong>Gemini CLI</strong> 按轮次查看模型和工具调用。执行前允许或拒绝工具请求，还能附上理由。</p>
+      <p data-panel="agent:opencode"><strong>OpenCode</strong> 工具正在做什么、还缺哪项权限，都能在岛上看到。遇到结构化提问，直接选答案继续。</p>
+      <p data-panel="agent:antigravity"><strong>Antigravity</strong> 跟进会话和子智能体，分别查看 Gemini 和 Claude 的额度。需要接手时，一键跳回工作区。</p>
+      <p data-panel="agent:cursor"><strong>Cursor</strong> 查看套餐额度周期和用量统计，从近期会话找回上次工作的项目。</p>
+      <p data-panel="agent:workbuddy"><strong>WorkBuddy</strong> 区分每月额度和赠送额度，查看重置倒计时。找到最近的会话后，直接回到工作区。</p>
+      <p data-panel="agent:kiro"><strong>Kiro</strong> 查看助手状态、积分余量与最近会话，开始下一项任务前先确认可用积分。</p>
+      </div>
+      <a class="external" id="support" href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md#八个智能体各自能做什么">完整对照表<svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a>
+    </div>
+  </section>
+<section class="wrap split tasks" id="tasks" aria-labelledby="task-title">
+  <span id="approvals" class="destination" aria-hidden="true"></span><span id="live" class="destination" aria-hidden="true"></span><span id="history" class="destination" aria-hidden="true"></span>
+  <div class="copy">
+    <p class="kicker"><i></i>任务中心 · 进行中与历史会话</p>
+    <h2 id="task-title">谁在跑，谁在等你？</h2>
+    <div class="flows" data-picker="flow" role="group" aria-label="查看任务操作示例">
+      <button type="button" data-choice="approve" aria-pressed="true" data-src="approve-zh-CN.jpg" data-alt="Claude Code 请求执行 npm test，列出项目、命令与可选操作。"><svg aria-hidden="true" focusable="false"><use href="#i-ShieldCheck"/></svg><span><strong>在岛上处理审批</strong><span>Claude Code 想运行 <code>npm test</code>？先核对项目和命令，再选「允许一次」或「拒绝」。OpenCode 提问也能就地回答。</span></span></button>
+      <button type="button" data-choice="live" aria-pressed="false" data-src="live-zh.jpg" data-alt="三个项目中的活跃会话，带有固定到岛上和回到终端按钮。"><svg aria-hidden="true" focusable="false"><use href="#i-Pin"/></svg><span><strong>按项目看进度</strong><span>把当前会话固定到岛上，在收起的胶囊上滚动切换。原终端还在运行时，可以直接切回去。</span></span></button>
+      <button type="button" data-choice="history" aria-pressed="false" data-src="history-zh.jpg" data-alt="跨助手的历史会话搜索、项目筛选与恢复入口。"><svg aria-hidden="true" focusable="false"><use href="#i-Search"/></svg><span><strong>搜到上次的对话，接着做</strong><span>记得一句报错就能搜。按标题、项目或对话内容全文检索，再按助手筛选，恢复支持的会话。</span></span></button>
     </div>
   </div>
-  <div class="hint"><p id="stepnote" aria-live="polite"></p><button id="advance" type="button"><span></span><svg><use href="#arr"/></svg></button></div>
-  <div class="caption"><span data-zh>演示数据 · 报告按本地事件整理，不额外消耗 Token。</span><span data-en>Demo data · Local event reports use no extra model tokens.</span></div>
- </div>
+  <figure class="preview flow-shot">
+    <button class="show-image" data-zoom type="button" aria-label="放大截图：Claude Code 请求执行 npm test，列出项目、命令与可选操作。">
+      <img id="flow-image" src="media/approve-zh-CN.jpg" alt="Claude Code 请求执行 npm test，列出项目、命令与可选操作。" width="1920" height="1080" loading="lazy" decoding="async">
+      <span class="zoom-sign"><svg aria-hidden="true" focusable="false"><use href="#i-Expand"/></svg></span>
+    </button><figcaption>点击放大界面示例。审批和恢复方式因助手而异。</figcaption>
+  </figure>
 </section>
-<section class="examples wrap">
- <article>
-  <p class="kicker"><i></i><span data-zh>审批</span><span data-en>Approvals</span></p>
-  <h2><span data-zh>先看命令，再决定。</span><span data-en>Read the command first.</span></h2>
-  <p class="text"><span data-zh>Claude Code 想运行 <code>npm test</code>？在岛上核对项目和命令，再选「允许一次」或「拒绝」。</span><span data-en>Claude Code wants to run <code>npm test</code>? Check the project and command, then allow it once or deny it.</span></p>
-  <img id="approve" src="media/approve-zh-CN.jpg" loading="lazy" alt="Claude Code 请求运行 npm test">
- </article>
- <article>
-  <p class="kicker"><i></i><span data-zh>用量分析</span><span data-en>Usage</span></p>
-  <h2><span data-zh>这一周，还剩多少额度？</span><span data-en>How much quota is left?</span></h2>
-  <p class="text"><span data-zh>悬停看 Codex 的 5 小时和 7 天额度。打开工作台，再按模型对比估算费用和 Token 速度。</span><span data-en>Hover to check both Codex quota windows. Open the workbench to compare estimated costs and token speeds by model.</span></p>
-  <img id="usage" src="media/usage-zh.png" data-art="usage" loading="lazy" alt="用量工作台示例数据">
- </article>
+<section class="wrap split walk" id="tour" aria-labelledby="tour-title">
+  <div class="copy">
+    <p class="kicker"><i></i>待回看 · 互动演示</p>
+    <h2 id="tour-title">一起跑完，<br>也能逐条回看。</h2>
+    <p class="text">任务完成或报错时，Toprail 会分别留下一条记录。试着展开 Codex 的报告，再点「标记处理」。Gemini 的任务还在原地。</p>
+    <div class="steps" role="group" aria-label="任务演示步骤">
+      <button type="button" data-stage="0" aria-pressed="true"><b>1</b>两条待回看</button>
+      <button type="button" data-stage="1" aria-pressed="false"><b>2</b>展开 Codex</button>
+      <button type="button" data-stage="2" aria-pressed="false"><b>3</b>标记处理</button>
+    </div>
+    <p class="aside-note">点开不等于归档。误标了？从「已处理」移回来。</p>
+  </div>
+  <div class="interactive">
+    <div class="stage-space">
+      <div id="picture">
+        <button type="button" class="report-zoom" data-zoom aria-label="放大任务演示截图">
+          <img id="scene" src="media/queue-zh.png" alt="Codex 和 Gemini 两条已完成的任务" width="1324" height="466" loading="lazy">
+        </button>
+        <button id="hot" type="button" aria-label="展开 Codex 报告"></button>
+      </div>
+    </div>
+    <div class="hint"><p id="stepnote" aria-live="polite"></p><button id="advance" type="button"><span>展开 Codex</span><svg aria-hidden="true" focusable="false"><use href="#i-ArrowRight"/></svg></button></div>
+    <p class="caption"><svg aria-hidden="true" focusable="false"><use href="#i-ShieldCheck"/></svg>示例数据 · 报告由本地事件整理，不调用模型，不额外消耗 Token。</p>
+  </div>
 </section>
-<section class="cta wrap"><h2><span data-zh>从你常用的助手开始。</span><span data-en>Start with the agents you use.</span></h2>
-<p class="text">Claude Code · Codex · OpenCode · Gemini CLI · Antigravity · Cursor · WorkBuddy · Kiro</p>
-<a class="support" id="support" href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md"><span data-zh>各助手支持的功能不同，查看对照表</span><span data-en>Features vary by agent. See the comparison</span><svg><use href="#ext"/></svg></a>
-<div class="actions"><a class="button solid" href="https://github.com/CuO-kokomi/toprail/releases/latest"><svg><use href="#down"/></svg><span data-zh>选择系统并下载</span><span data-en>Choose your download</span></a></div></section>
+<section class="usage" id="usage" aria-labelledby="usage-title">
+  <span id="quota" class="destination" aria-hidden="true"></span><span id="cost" class="destination" aria-hidden="true"></span><span id="speed" class="destination" aria-hidden="true"></span><span id="heatmap" class="destination" aria-hidden="true"></span>
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker"><i></i>用量分析 · 交互示例</p>
+      <h2 id="usage-title">额度还够吗？哪个模型更快？</h2>
+      <p class="text">把剩余额度、估算费用和请求速度放在一起看，再按助手、模型或项目查看明细。</p>
+    </div>
+    <div class="switch metrics" data-picker="metric" role="group" aria-label="用量分析视图">
+      <button type="button" data-choice="quota" aria-pressed="true" data-src="quota-zh.jpg" data-alt="Codex 的短周期剩余 2%，按近期使用速度约 7 分钟后用尽，周额度预计能用到重置。"><svg aria-hidden="true" focusable="false"><use href="#i-Gauge"/></svg>额度预测</button>
+      <button type="button" data-choice="usage" aria-pressed="false" data-src="usage-zh.png" data-alt="过去 7 天的模型费用、Token、缓存命中率和平均速度。"><svg aria-hidden="true" focusable="false"><use href="#i-ChartNoAxesColumn"/></svg>费用与缓存</button>
+      <button type="button" data-choice="speed" aria-pressed="false" data-src="speed-zh.jpg" data-alt="同一周多款模型的请求数、加权均速、中位数和 P90。"><svg aria-hidden="true" focusable="false"><use href="#i-Activity"/></svg>Token 速度</button>
+      <button type="button" data-choice="calendar" aria-pressed="false" data-src="calendar-zh.jpg" data-alt="26 周热力图，按天查看各模型的输出或请求数。"><svg aria-hidden="true" focusable="false"><use href="#i-CalendarDays"/></svg>热力图</button>
+    </div>
+    <div class="usage-body">
+      <figure class="preview">
+    <button class="show-image" data-zoom type="button" aria-label="放大截图：Codex 的短周期剩余 2%，按近期使用速度约 7 分钟后用尽，周额度预计能用到重置。">
+      <img id="metric-image" src="media/quota-zh.jpg" alt="Codex 的短周期剩余 2%，按近期使用速度约 7 分钟后用尽，周额度预计能用到重置。" width="1640" height="922" loading="lazy" decoding="async">
+      <span class="zoom-sign"><svg aria-hidden="true" focusable="false"><use href="#i-Expand"/></svg></span>
+    </button><figcaption>演示数据 · 点击截图放大</figcaption>
+  </figure>
+      <div class="metric-story" aria-live="polite">
+        <article data-panel="metric:quota">
+          <h3>剩下的 2%，能撑到重置吗？</h3>
+          <p>点岛上的额度环，分别看 5 小时和 7 天的剩余量。样本足够后，Toprail 会按最近的消耗速度估算耗尽时间。</p>
+          <div class="readout">
+            <div><span>5 小时 · 剩 2%</span><strong>约 7 分钟后用尽</strong></div>
+            <div><span>7 天 · 剩 69%</span><strong>预计可用到重置</strong></div>
+          </div>
+        </article>
+        <article data-panel="metric:usage">
+          <h3>这周的 Token 用在哪了？</h3>
+          <p>看今天、近 7 天或近 30 天的开销，按项目、助手或模型拆分。点费用和 Token 可展开趋势，再看缓存命中了多少。</p>
+          <div class="readout">
+            <div><span>近 7 天 · 估算费用</span><strong>$86.42</strong></div>
+            <div><span>缓存命中率</span><strong>82.3%</strong></div>
+          </div>
+          <small>费用按本地记录和已知价格估算，不是订阅账单。</small>
+        </article>
+        <article data-panel="metric:speed">
+          <h3>生成快，为什么还在等？</h3>
+          <p>对比 Codex 和 Claude Code 的加权均速、中位数与 P90。点开模型，查看最近 24 次请求的输出、耗时和首字等待估计。</p>
+          <div class="switch timing" data-picker="timing" role="group" aria-label="切换示例速度口径">
+      <button type="button" data-choice="speed" aria-pressed="true" data-src="speed-zh.jpg" data-alt="同一周多款模型的请求数、加权均速、中位数和 P90。">模型对比</button>
+      <button type="button" data-choice="model" aria-pressed="false" data-src="model-zh.jpg" data-alt="gpt-5.4 的 41 个请求，从估算的首个输出起计时，约 70.3 tok/s。">仅生成</button>
+      <button type="button" data-choice="wait" aria-pressed="false" data-src="wait-zh.jpg" data-alt="同样 41 个请求，计入首字等待后约 64.5 tok/s。">含等待</button>
+    </div>
+          <p class="speed-meter" data-panel="timing:speed"><strong>73.4 <span>tok/s</span></strong>近 7 天 · 109 次请求的加权均速</p>
+          <p class="speed-meter" data-panel="timing:model"><strong>70.3 <span>tok/s</span></strong>gpt-5.4 · 41 次请求，从首个输出起算</p>
+          <p class="speed-meter" data-panel="timing:wait"><strong>64.5 <span>tok/s</span></strong>同一组请求，从发出请求时算起</p>
+        </article>
+        <article data-panel="metric:calendar">
+          <h3>回到输出最多的那一天。</h3>
+          <p>在最近 26 周的热力图上，切换输出量和请求数。按模型筛选，点一天展开明细，看看当时主要用了哪个模型。</p>
+          <div class="readout">
+            <div><span>活跃天数</span><strong>132 天</strong></div>
+            <div><span>最长连续天数</span><strong>32 天</strong></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="widgets" class="wrap widgets" aria-labelledby="widgets-title">
+  <span id="themes" class="destination" aria-hidden="true"></span><span id="dev" class="destination" aria-hidden="true"></span><span id="tools" class="destination" aria-hidden="true"></span>
+  <div class="section-head">
+    <p class="kicker"><i></i>桌面灵动岛 · 六种主题</p>
+    <h2 id="widgets-title">11 个小组件，只留顺手的。</h2>
+    <p class="text">点岛的中间展开，拖动组件就能排序。隐藏不用的组件，对应的后台轮询也会暂停。试试下面三种搭配。</p>
+  </div>
+  <div class="switch layouts" data-picker="layout" role="group" aria-label="选择小组件搭配示例">
+      <button type="button" data-choice="code" aria-pressed="true"><svg aria-hidden="true" focusable="false"><use href="#i-Layers"/></svg>跟进任务</button>
+      <button type="button" data-choice="dev" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#i-SquareTerminal"/></svg>本地开发</button>
+      <button type="button" data-choice="desk" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#i-Timer"/></svg>桌面工具</button>
+    </div>
+  <div class="rail-box" data-finish="ice">
+    <section class="rail-scroll" tabindex="0" aria-label="组件截图，窄屏可横向滚动">
+      <div class="rail-stage">
+        <figure class="preview rail-shot">
+    <button class="show-image" data-zoom type="button" aria-label="放大截图：冰雾玻璃：智能体、配额、会话、Git 和系统监控。">
+      <img id="rail-image" src="media/rail-code-ice-zh.jpg" alt="冰雾玻璃：智能体、配额、会话、Git 和系统监控。" width="1844" height="364" loading="lazy" decoding="async">
+      <span class="zoom-sign"><svg aria-hidden="true" focusable="false"><use href="#i-Expand"/></svg></span>
+    </button>
+  </figure>
+      </div>
+    </section>
+    <p class="rail-mobile-hint">左右滑动查看 · 轻点放大</p>
+    <div class="finishes" data-picker="finish" role="group" aria-label="选择主题">
+      <button type="button" data-choice="ice" aria-pressed="true"><i aria-hidden="true"></i>冰雾玻璃</button>
+      <button type="button" data-choice="light" aria-pressed="false"><i aria-hidden="true"></i>浅色毛玻璃</button>
+      <button type="button" data-choice="frosted" aria-pressed="false"><i aria-hidden="true"></i>雾面玻璃</button>
+      <button type="button" data-choice="obsidian" aria-pressed="false"><i aria-hidden="true"></i>曜石黑</button>
+      <button type="button" data-choice="pure-black" aria-pressed="false"><i aria-hidden="true"></i>纯黑流光</button>
+      <button type="button" data-choice="clear" aria-pressed="false"><i aria-hidden="true"></i>透明</button>
+    </div>
+  </div>
+  <div class="catalog">
+    <dl data-catalog="code">
+      <div class="widget" data-widget="code">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Bot"/></svg>智能体与审批</dt>
+        <dd>追踪工具、子智能体、上下文占用和缓存倒计时。</dd>
+      </div>
+      <div class="widget" data-widget="code">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Gauge"/></svg>配额与费用</dt>
+        <dd>看余量与重置时间，从费用卡进入所选时段的分析。</dd>
+      </div>
+      <div class="widget" data-widget="code">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-History"/></svg>会话历史</dt>
+        <dd>跨助手搜索，恢复上次的工作。</dd>
+      </div>
+    </dl>
+    <dl data-catalog="dev">
+      <div class="widget" data-widget="dev">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-GitBranch"/></svg>Git 状态</dt>
+        <dd>跟随当前项目，查看分支、提交和文件变动。</dd>
+      </div>
+      <div class="widget" data-widget="dev">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Cpu"/></svg>系统监控</dt>
+        <dd>看 CPU、内存和网卡实时吞吐。</dd>
+      </div>
+      <div class="widget" data-widget="dev">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Network"/></svg>端口监控</dt>
+        <dd>谁占着 3000？查看进程，打开本地页面，确认后可结束进程。</dd>
+      </div>
+      <div class="widget" data-widget="dev">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Box"/></svg>Docker</dt>
+        <dd>启动、停止或重启容器，也兼容 Podman、OrbStack 和 Colima。</dd>
+      </div>
+    </dl>
+    <dl data-catalog="desk">
+      <div class="widget" data-widget="desk">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Timer"/></svg>专注计时</dt>
+        <dd>秒表、倒计时和番茄钟，到点桌面提醒。</dd>
+      </div>
+      <div class="widget" data-widget="desk">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-ClipboardList"/></svg>剪贴板</dt>
+        <dd>开启后在内存中保存最近 30 项，支持搜索、置顶、暂停和清空。</dd>
+      </div>
+      <div class="widget" data-widget="desk">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Languages"/></svg>开发者翻译</dt>
+        <dd>选中文字或截取报错，直接看译文。</dd>
+      </div>
+      <div class="widget" data-widget="desk">
+        <dt><svg aria-hidden="true" focusable="false"><use href="#i-Rocket"/></svg>快捷启动</dt>
+        <dd>自定义 8 个入口，直达终端、编辑器、链接或项目目录。</dd>
+      </div>
+    </dl>
+  </div>
+  <div class="appearance" id="appearance">
+    <p><svg aria-hidden="true" focusable="false"><use href="#i-Palette"/></svg><span><strong>面板和胶囊可以不同。</strong> 收起时默认跟随面板，也能单独挑材质。贴顶保留助手和状态图标，悬浮时拉伸看额度。</span></p>
+    <p><svg aria-hidden="true" focusable="false"><use href="#i-SlidersHorizontal"/></svg><span><strong>中间那行字由你定。</strong> 显示项目、模型、会话时长或最近速度，也可自定义四种状态文字。审批、提问、错误和完成提示优先。</span></p>
+  </div>
+</section>
+<section class="translator wrap split" id="translate" aria-labelledby="translate-title">
+  <div class="copy">
+    <p class="kicker"><i></i>开发者翻译 · 全局快捷键</p>
+    <h2 id="translate-title">选中报错，原地翻译。</h2>
+    <p class="text">选中终端日志或复制文档片段，按快捷键就能翻译。遇到图片里的文字，macOS 和 Windows 还支持截图识别。</p>
+    <div class="switch os" data-picker="os" role="group" aria-label="查看不同操作系统的默认快捷键">
+      <button type="button" data-choice="mac" aria-pressed="true">macOS</button>
+      <button type="button" data-choice="windows" aria-pressed="false">Windows</button>
+      <button type="button" data-choice="linux" aria-pressed="false">Linux</button>
+    </div>
+    <div class="shortcuts" aria-live="polite">
+      <div data-panel="os:mac">
+        <h3 class="fallback-platform">macOS</h3>
+        <dl class="keys"><div><dt>翻译选区或剪贴板</dt><dd><span class="keycaps"><span class="sr-only">Option + D</span><kbd aria-hidden="true">⌥</kbd> <kbd aria-hidden="true">D</kbd></span></dd></div><div><dt>打开翻译输入框</dt><dd><span class="keycaps"><span class="sr-only">Option + A</span><kbd aria-hidden="true">⌥</kbd> <kbd aria-hidden="true">A</kbd></span></dd></div><div><dt>截图识别并翻译</dt><dd><span class="keycaps"><span class="sr-only">Option + S</span><kbd aria-hidden="true">⌥</kbd> <kbd aria-hidden="true">S</kbd></span></dd></div><div><dt>切换命令面板</dt><dd><span class="keycaps"><span class="sr-only">Shift + Command + K</span><kbd aria-hidden="true">⇧</kbd> <kbd aria-hidden="true">⌘</kbd> <kbd aria-hidden="true">K</kbd></span></dd></div></dl>
+      </div>
+      <div data-panel="os:windows">
+        <h3 class="fallback-platform">Windows</h3>
+        <dl class="keys"><div><dt>翻译选区或剪贴板</dt><dd><span class="keycaps"><span class="sr-only">Alt + D</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">D</kbd></span></dd></div><div><dt>打开翻译输入框</dt><dd><span class="keycaps"><span class="sr-only">Alt + A</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">A</kbd></span></dd></div><div><dt>截图识别并翻译</dt><dd><span class="keycaps"><span class="sr-only">Alt + S</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">S</kbd></span></dd></div><div><dt>切换命令面板</dt><dd><span class="keycaps"><span class="sr-only">Ctrl + Shift + K</span><kbd aria-hidden="true">Ctrl</kbd> <kbd aria-hidden="true">Shift</kbd> <kbd aria-hidden="true">K</kbd></span></dd></div></dl>
+      </div>
+      <div data-panel="os:linux">
+        <h3 class="fallback-platform">Linux</h3>
+        <dl class="keys"><div><dt>翻译选区或剪贴板</dt><dd><span class="keycaps"><span class="sr-only">Alt + D</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">D</kbd></span></dd></div><div><dt>打开翻译输入框</dt><dd><span class="keycaps"><span class="sr-only">Alt + A</span><kbd aria-hidden="true">Alt</kbd> <kbd aria-hidden="true">A</kbd></span></dd></div><div><dt>切换命令面板</dt><dd><span class="keycaps"><span class="sr-only">Ctrl + Shift + K</span><kbd aria-hidden="true">Ctrl</kbd> <kbd aria-hidden="true">Shift</kbd> <kbd aria-hidden="true">K</kbd></span></dd></div></dl>
+      </div>
+    </div>
+    <p class="caption">默认快捷键均可在设置里更改或关闭。</p>
+  </div>
+  <div class="translation-view">
+    <figure class="preview">
+    <button class="show-image" data-zoom type="button" aria-label="放大截图：Toprail 翻译工作台：左侧是英文原文，右侧是简体中文译文，底部可复制或朗读。">
+      <img id="translate-image" src="media/translate-zh.jpg" alt="Toprail 翻译工作台：左侧是英文原文，右侧是简体中文译文，底部可复制或朗读。" width="1640" height="922" loading="lazy" decoding="async">
+      <span class="zoom-sign"><svg aria-hidden="true" focusable="false"><use href="#i-Expand"/></svg></span>
+    </button>
+  </figure>
+    <p class="tools-note"><strong>在岛内翻译，或打开居中浮窗。</strong> FreeInstant 免配置，也可以用自己的 API 密钥，连接 Ollama、LM Studio，或调用本机的 Claude、Codex CLI。</p>
+  </div>
+</section>
+<section class="getting" id="start" aria-labelledby="start-title">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker"><i></i>快速上手 · macOS / Windows / Linux</p>
+      <h2 id="start-title">从你常用的助手开始。</h2>
+    </div>
+    <ol class="start-steps">
+      <li><span>1</span><div><h3>安装对应版本</h3><p>macOS：Apple 芯片或 Intel 的 DMG。Windows x64：EXE 或 MSI。Linux：amd64 的 AppImage，或 amd64 / arm64 的 DEB。</p></div></li>
+      <li><span>2</span><div><h3>检查接入状态</h3><p>首次启动会自动检测已安装的助手。在「Hook 诊断」中检查配置和本地连接，按需管理接入。</p></div></li>
+      <li><span>3</span><div><h3>照常开始任务</h3><p>打开你常用的终端或编辑器。悬停看进度，点额度环看重置时间，点中间展开组件和工作台。</p></div></li>
+    </ol>
+    <div class="actions">
+      <a class="button solid" href="https://github.com/CuO-kokomi/toprail/releases/latest"><svg aria-hidden="true" focusable="false"><use href="#i-Download"/></svg>前往 GitHub 下载</a>
+      <a class="button play" href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md#下载与快速开始"><svg aria-hidden="true" focusable="false"><use href="#i-BookOpen"/></svg>安装说明</a>
+    </div>
+  </div>
+</section>
+<section class="faq wrap" id="faq" aria-labelledby="faq-title">
+  <div>
+    <h2 id="faq-title">常见问题</h2>
+    <a class="external" href="https://github.com/CuO-kokomi/toprail/issues">反馈问题<svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a>
+  </div>
+  <div class="questions">
+    <details><summary>怎么知道助手已经接入？<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>「Hook 诊断」会列出检测到的应用、配置和本地连接状态。已配置不等于正在运行。可以先看配置差异，再为选中的助手接入或移除 Hook。喜欢命令行的话，用 <code>toprail install --dry-run</code> 预览，<code>toprail doctor</code> 检查。</p></details>
+    <details><summary>任务报告会额外用 Token 吗？误标处理了怎么办？<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>不会。报告只整理本地捕捉到的事件，例如耗时、工具调用和最近输出。展开报告不会归档。可在「已处理」中找回最近 30 天内最多 100 条记录，再移回「待回看」。</p></details>
+    <details><summary>哪些会话可以接着聊？<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>可以从本地历史恢复 Codex、Claude Code、Gemini CLI 和 OpenCode 支持的会话。Antigravity 与 WorkBuddy 可以跳回工作区；Cursor 和 Kiro 可查看近期会话。<a class="external" href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md#八个智能体各自能做什么">按助手查看<svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a></p></details>
+    <details><summary>为什么有时看不到额度预测或速度？<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>预测需要同一周期至少 3 个不同用量值，累计变化至少 1 个百分点，覆盖 10 分钟以上（周额度为 1 小时）。重置后会重新采样。速度根据 Codex 和 Claude Code 的本地日志估算，只纳入输出至少 200 个 Token、有效耗时不超过 10 分钟且计时可靠的请求。缺少数据不代表用量为零。</p></details>
+    <details><summary>需要注册吗？哪些数据会离开电脑？<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>Toprail 无需注册，不收集使用分析。会话索引保存在本机，剪贴板默认关闭，开启后也只存于内存。检查更新会访问发布服务。在线翻译会把待翻译内容发给所选服务；本机 CLI 也可能访问云端。若要离线翻译，可选在本机运行模型的 Ollama 或 LM Studio。</p></details>
+    <details><summary>macOS 第一次打开提示「已损坏」怎么办？<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>v1.4.2 社区构建尚未经过 Apple 公证。请先确认安装包来自项目的 GitHub Releases，并核对随版本提供的 SHA256SUMS.txt。<a class="external" href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md#下载与快速开始">查看安装与验证步骤<svg aria-hidden="true" focusable="false"><use href="#i-ArrowUpRight"/></svg></a></p></details>
+    <details><summary>可以换成其他语言吗？<svg aria-hidden="true" focusable="false"><use href="#i-ChevronDown"/></svg></summary><p>首次启动时跟随系统语言，也可在设置中切换。支持简体中文、繁體中文、English、日本語、한국어、Deutsch、Français、Español、Português 和 Русский。</p></details>
+  </div>
+</section>
 </main>
-<footer class="wrap"><span>Toprail · MIT</span><div><a href="https://github.com/CuO-kokomi/toprail/issues"><span data-zh>反馈问题</span><span data-en>Report an issue</span></a><a href="https://github.com/CuO-kokomi/toprail">GitHub</a></div></footer>
-<dialog id="player" aria-label="Toprail 15 秒演示"><div class="bar"><b>Toprail · 15s</b><a id="save" download href="media/toprail-demo-zh.mp4"><span data-zh>保存视频</span><span data-en>Save video</span></a><button type="button" id="close" aria-label="关闭"><svg><use href="#x"/></svg></button></div>
-<video id="video" controls playsinline muted preload="none"></video></dialog>
-<noscript><p><a href="media/toprail-demo-zh.mp4">视频演示</a> · <a href="media/toprail-demo-en.mp4">Video demo</a></p></noscript>
-<script src="site.js"></script>
-</body></html>
+<footer class="wrap">
+  <span><img src="media/icon.png" width="31" height="31" alt="">Toprail <b>·</b> <a href="https://github.com/CuO-kokomi/toprail/blob/main/LICENSE">MIT</a></span>
+  <div>
+    <a href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md">使用说明</a>
+    <a href="https://github.com/CuO-kokomi/toprail/blob/main/CHANGELOG.md">更新日志</a>
+    <a href="https://github.com/CuO-kokomi/toprail">GitHub</a>
+    <a class="to-top" href="#hero" aria-label="回到顶部"><svg aria-hidden="true" focusable="false"><use href="#i-ArrowUp"/></svg></a>
+  </div>
+</footer>
+<dialog id="player" aria-label="Toprail 15 秒演示">
+  <div class="bar"><b>Toprail · 15s</b><a id="save" download href="media/toprail-demo-zh.mp4">保存视频</a><button type="button" id="close" aria-label="关闭" data-dismiss><svg aria-hidden="true" focusable="false"><use href="#i-X"/></svg></button></div>
+  <video id="video" controls playsinline muted preload="none"></video>
+</dialog>
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <div class="bar"><b id="viewer-title">界面示例</b>
+    <button id="magnify" type="button" aria-label="放大或缩回" aria-pressed="false"><svg aria-hidden="true" focusable="false"><use href="#i-ZoomIn"/></svg><svg aria-hidden="true" focusable="false"><use href="#i-ZoomOut"/></svg></button>
+    <button type="button" aria-label="关闭" data-dismiss><svg aria-hidden="true" focusable="false"><use href="#i-X"/></svg></button>
+  </div>
+  <section class="scroll-view" tabindex="0" aria-label="截图，可放大后滚动查看"></section>
+</dialog>
+<noscript><p class="wrap"><a href="media/toprail-demo-zh.mp4">查看 15 秒演示</a> · <a href="https://github.com/CuO-kokomi/toprail/blob/main/README.zh-CN.md">完整使用说明</a></p></noscript>
+</body>
+</html>
